@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hashira UI とプラグイン</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* layout: 暗いタイトルバー → リボン(タブ + パネル) → オプションバー → [プロジェクトブラウザ | 図面ビュー + ドック | プロパティ] → ステータスバー。CAD 業務アプリとして明るい単一テーマ */
+:root{
+  --chrome:#272b31; --chrome2:#363b43; --chrome-line:#4a5059; --chrome-ink:#e6e8eb; --chrome-mute:#a0a7b0;
+  --bg:#dfe2e6; --rib:#f5f6f7; --panel:#ffffff; --panel2:#eceef1; --line:#c5cad0; --line2:#e3e6e9;
+  --ink:#1d2126; --mute:#5f6873; --ic:#2f4760; --hover:#e1edf9; --hover-line:#9cc3ec;
+  --accent:#0a6ccf; --accent-ink:#ffffff; --sel:#0a6ccf; --opt:#e2760c; --ctxtab:#3f8a35; --lowr:#8aa0b8;
+  --py:#2f7d47; --wasm:#7650b5; --native:#0a6ccf; --script:#a0761a;
+  --ok:#2f8f5b; --warn:#c98a10; --bad:#cc3a2f;
+  --plan:#ffffff; --planline:#98a0a9; --poche:#c4c9cf;
+  --f-body:"Noto Sans JP",system-ui,"Segoe UI",sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:12px/1.45 var(--f-body);display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+kbd{font:10.5px var(--f-mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 4px;background:var(--panel);color:var(--mute)}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+/* ---- タイトルバー ---- */
+.top{display:flex;align-items:center;gap:8px;height:34px;padding:0 8px 0 0;background:var(--chrome);color:var(--chrome-ink);flex:none}
+.appbtn{width:46px;height:34px;border:0;background:var(--accent);color:#fff;font:700 16px/1 var(--f-body)}
+.appbtn:hover{filter:brightness(1.1)}
+.qat{display:flex;align-items:center;gap:1px}
+.qat button{width:26px;height:26px;border:0;border-radius:3px;background:none;color:var(--chrome-ink);display:grid;place-items:center}
+.qat button:hover{background:var(--chrome2)}
+.qat .sep{width:1px;height:16px;background:var(--chrome-line);margin:0 4px}
+.ttl{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--chrome-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl b{color:var(--chrome-ink);font-weight:500}
+.vtabs{display:flex;border:1px solid var(--chrome-line);border-radius:4px;overflow:hidden;flex:none}
+.vtabs a{color:var(--chrome-mute);text-decoration:none;padding:2px 10px;font-size:12px}
+.vtabs a[aria-current="page"]{background:var(--chrome2);color:var(--chrome-ink)}
+.palbtn{display:flex;align-items:center;gap:8px;border:1px solid var(--chrome-line);background:#1d2025;border-radius:4px;height:24px;padding:0 6px 0 8px;min-width:250px;color:var(--chrome-mute);font-size:12px}
+.palbtn:hover{border-color:#6a727c}
+.palbtn kbd{margin-left:auto;background:none;border-color:var(--chrome-line);color:var(--chrome-mute)}
+.view{flex:1;min-height:0;display:none}
+.view.on{display:flex}
+/* ---- リボン ---- */
+#mock{flex-direction:column}
+.wsbar{display:flex;align-items:flex-end;height:28px;padding:0 6px;background:var(--rib);overflow-x:auto;flex:none}
+.wsbar button{border:1px solid transparent;border-bottom:0;background:none;height:25px;padding:0 14px;white-space:nowrap;font-size:12.5px;border-radius:2px 2px 0 0}
+.wsbar button:hover{color:var(--accent)}
+.wsbar button[aria-pressed="true"]{background:var(--panel);border-color:var(--line);font-weight:700;position:relative;top:1px}
+.wsbar .ctxtab{background:#e6f1e3;border-color:var(--ctxtab);color:var(--ctxtab);font-weight:700;margin-left:12px;cursor:default}
+.wsbar .ctxtab:hover{color:var(--ctxtab)}
+.ribbon{display:flex;gap:4px;padding:4px 6px;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow-x:auto;flex:none;height:102px}
+.rpanel{display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:3px;background:var(--panel);flex:none}
+.rbody{flex:1;display:flex;gap:1px;padding:3px 3px 0}
+.rtitle{height:18px;line-height:17px;font-size:11px;color:var(--mute);text-align:center;background:var(--panel2);border-top:1px solid var(--line2);padding:0 8px;white-space:nowrap}
+.rpanel.ctxp{border-color:var(--ctxtab);background:#f6faf5}
+.rpanel.ctxp .rtitle{background:var(--ctxtab);border-color:var(--ctxtab);color:#fff;font-weight:700}
+.rb{border:1px solid transparent;background:none;border-radius:3px;color:var(--ink)}
+.rb:hover:not(:disabled){border-color:var(--hover-line);background:var(--hover)}
+.rb:active:not(:disabled){background:#cde1f6}
+.rb:disabled{opacity:.36;cursor:default}
+.rb .ico{position:relative;color:var(--ic)}
+.rb .bdg{position:absolute;right:-6px;bottom:-3px;font:700 8px/1 var(--f-mono);color:#fff;border-radius:2px;padding:1px 2px}
+.rb.L{display:flex;flex-direction:column;align-items:center;gap:4px;width:72px;padding:5px 2px 2px;font-size:11.5px;line-height:1.2;text-align:center}
+.rb.L svg.i{width:30px;height:30px;stroke-width:1.3}
+.rb.L>span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stack{display:flex;flex-direction:column}
+.rb.S{display:flex;align-items:center;gap:6px;height:24px;padding:0 8px 0 4px;font-size:11.5px;white-space:nowrap;text-align:left}
+/* ---- オプションバー ---- */
+.ctx{display:flex;align-items:center;gap:10px;padding:0 10px;height:30px;background:var(--rib);border-bottom:1px solid var(--line);flex:none;overflow-x:auto;white-space:nowrap}
+.ctx .mode{font-weight:700}
+.ctx .mode.on{color:var(--ctxtab)}
+.ctx .fld{display:flex;align-items:center;gap:6px;color:var(--mute)}
+.ctx .box{border:1px solid var(--line);background:var(--panel);border-radius:2px;padding:0 6px;height:22px;line-height:20px;min-width:96px;color:var(--ink)}
+.ctx .vs{width:1px;height:18px;background:var(--line);flex:none}
+/* ---- 作業領域 ---- */
+.work{flex:1;min-height:0;display:grid;grid-template-columns:44px 252px minmax(0,1fr) 296px;grid-template-rows:minmax(0,1fr) 216px;gap:3px;padding:3px}
+.dock{background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}
+.ph{display:flex;align-items:center;gap:6px;height:24px;padding:0 2px 0 8px;background:var(--panel2);border-bottom:1px solid var(--line);font-weight:700;font-size:12px;flex:none;white-space:nowrap;overflow:hidden}
+.ph .x{margin-left:auto;color:var(--mute);font-weight:400;border:0;background:none;width:22px;height:22px;border-radius:2px}
+.ph .x:hover{background:var(--line2)}
+.left{grid-column:1;grid-row:1 / span 2;display:flex;flex-direction:column;gap:3px;min-height:0}
+.left>.dock{flex:1}
+.canvas{grid-column:3;grid-row:1}
+.right{grid-column:4;grid-row:1 / span 2}
+.bottom{grid-column:3;grid-row:2}
+.scroll{flex:1;min-height:0;overflow:auto}
+/* プロジェクトブラウザ */
+.tree{padding:3px 0}
+.tree details{padding-left:12px}
+.tree>details{padding-left:2px}
+.tree summary{list-style:none;cursor:pointer;padding:1px 4px;display:flex;align-items:center;gap:5px;border-radius:2px;white-space:nowrap}
+.tree summary::-webkit-details-marker{display:none}
+.tree summary::before{content:"";border-left:4.5px solid var(--mute);border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;transition:transform .1s}
+.tree details[open]>summary::before{transform:rotate(90deg)}
+.tree .lf{display:flex;align-items:center;gap:5px;padding:1px 4px 1px 14px;cursor:pointer;border-radius:2px;white-space:nowrap}
+.tree .lf svg.i,.tree summary svg.i{width:14px;height:14px;color:var(--ic)}
+.tree .lf:hover,.tree summary:hover{background:var(--hover)}
+.tree .lf.cur{font-weight:700;background:#d5e6f8}
+.subh{display:flex;gap:6px;font-size:11px;color:var(--mute);padding:7px 8px 2px;font-weight:700}
+.li{display:flex;align-items:center;gap:6px;padding:2px 8px;font-size:12px}
+.li:hover{background:var(--hover)}
+.li .n{margin-left:auto;color:var(--mute);font:11px var(--f-mono)}
+.sw{width:11px;height:11px;border-radius:2px;border:1px solid rgba(0,0,0,.2);flex:none}
+.tier{font:10px var(--f-mono);border:1px solid currentColor;border-radius:2px;padding:0 4px;white-space:nowrap}
+.li .tier{margin-left:auto}
+.t-native{color:var(--native)} .t-wasm{color:var(--wasm)} .t-python{color:var(--py)} .t-script{color:var(--script)}
+/* プロパティ */
+.tsel{display:flex;gap:9px;align-items:center;padding:8px;border-bottom:1px solid var(--line2)}
+.tsel .thumb{width:46px;height:46px;border:1px solid var(--line);background:linear-gradient(#fff,#e9edf1);display:grid;place-items:center;color:var(--ic);flex:none}
+.tsel .thumb svg.i{width:30px;height:30px;stroke-width:1.25}
+.tsel .fam{font-weight:700;font-size:12.5px}
+.tsel .typ{color:var(--mute)}
+.tsel .car{margin-left:auto;color:var(--mute);font-size:10px}
+.pfil{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.pfil .box{flex:1;border:1px solid var(--line);border-radius:2px;padding:0 6px;height:22px;line-height:20px;background:var(--panel);white-space:nowrap;overflow:hidden}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:3px;padding:0 10px;height:22px;font-size:12px;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--hover-line);background:var(--hover)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.pri{background:var(--py);border-color:var(--py);color:#fff}
+.btn.pri:hover:not(:disabled){background:#286b3d;border-color:#286b3d}
+.pcat{display:flex;align-items:center;gap:6px;padding:3px 8px;background:var(--panel2);border-bottom:1px solid var(--line2);font-weight:700}
+.pcat .from{margin-left:auto;font:400 10px var(--f-mono);color:var(--mute)}
+.prow{display:grid;grid-template-columns:44% 56%;border-bottom:1px solid var(--line2)}
+.prow span{padding:2px 8px;min-width:0;overflow-wrap:anywhere}
+.prow span+span{border-left:1px solid var(--line2);font-variant-numeric:tabular-nums}
+.prow.hl span+span{color:var(--opt);font-weight:700}
+.note{color:var(--mute);margin:8px;font-size:11.5px;line-height:1.55}
+.pfoot{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-top:1px solid var(--line);flex:none}
+.pfoot a{color:var(--accent);font-size:11.5px}
+/* 図面ビュー */
+.doctabs{display:flex;height:26px;background:var(--panel2);border-bottom:1px solid var(--line);flex:none;overflow-x:auto}
+.doctabs span{display:flex;align-items:center;gap:8px;padding:0 10px;border-right:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.doctabs span.cur{background:var(--plan);color:var(--ink);box-shadow:inset 0 2px 0 var(--accent)}
+.doctabs i{font-style:normal;font-size:11px;color:var(--mute)}
+.vp{flex:1;min-height:0;position:relative;background:var(--plan);overflow:hidden}
+.vp svg#plan{width:100%;height:100%;display:block}
+.navbar{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:3px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.navbar button,.vcb button{border:0;background:none;display:grid;place-items:center;color:var(--ic);border-radius:2px}
+.navbar button{width:28px;height:28px}
+.navbar button:hover,.vcb button:hover{background:var(--hover)}
+.vcb{display:flex;align-items:center;gap:1px;height:24px;padding:0 6px;background:var(--panel2);border-top:1px solid var(--line);flex:none;font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden}
+.vcb button{width:22px;height:20px}
+.vcb .scale{color:var(--ink);padding-right:8px;margin-right:4px;border-right:1px solid var(--line)}
+.vcb .xy{margin-left:auto;padding-left:12px}
+/* 下部ドック */
+.btabs{display:flex;height:24px;background:var(--panel2);border-bottom:1px solid var(--line);flex:none}
+.btabs button{border:0;border-right:1px solid var(--line);background:none;padding:0 12px;color:var(--mute);font-size:12px}
+.btabs button[aria-selected="true"]{background:var(--panel);color:var(--ink);font-weight:700;box-shadow:inset 0 2px 0 var(--accent)}
+.bpane{flex:1;min-height:0;display:none}
+.bpane.on{display:flex}
+.pyed{flex:1.2;display:flex;flex-direction:column;border-right:1px solid var(--line);min-width:0}
+.pybar{display:flex;gap:4px;align-items:center;padding:3px 6px;border-bottom:1px solid var(--line2);background:var(--rib);flex-wrap:wrap}
+.pybar select{border:1px solid var(--line);background:var(--panel);border-radius:2px;height:22px;padding:0 4px;font-size:12px}
+textarea#code{flex:1;resize:none;border:0;background:#fbfbfc;padding:6px 10px;font:12px/1.55 var(--f-mono);tab-size:4;outline:none;min-height:0}
+.pyout{flex:1;overflow:auto;padding:6px 10px;font:12px/1.55 var(--f-mono);white-space:pre-wrap;min-width:0;background:#fbfbfc}
+.pyout .e{color:var(--bad)} .pyout .m{color:var(--mute)} .pyout .i{color:var(--py)}
+.joblist{flex:1;overflow:auto;padding:6px 10px;font:12px/1.6 var(--f-mono)}
+.joblist .t{color:var(--mute)} .joblist .k{color:var(--accent)}
+.pyst{margin-left:auto;font-size:11.5px;color:var(--mute)}
+/* ステータスバー */
+.status{display:flex;align-items:center;height:22px;background:var(--rib);border-top:1px solid var(--line);font-size:11.5px;color:var(--mute);flex:none;padding:0 0 0 8px;white-space:nowrap;overflow:hidden}
+.status .msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.status .it{padding:0 10px;border-left:1px solid var(--line)}
+.status .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px}
+/* アクティビティバーとサイドパネル */
+.abar{grid-column:1;grid-row:1 / span 2;background:var(--chrome);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;min-height:0;overflow:auto}
+.abar button{position:relative;width:38px;height:38px;border:0;border-radius:4px;background:none;color:#aab2bc;display:grid;place-items:center;flex:none}
+.abar button svg.i{width:22px;height:22px;stroke-width:1.5}
+.abar button:hover{color:#fff;background:var(--chrome2)}
+.abar button[aria-pressed="true"]{color:#fff;background:var(--chrome2);box-shadow:inset 3px 0 0 var(--accent)}
+.abar .sepr{width:24px;height:1px;background:var(--chrome-line);margin:4px 0;flex:none}
+.abar .end{margin-top:auto;display:flex;flex-direction:column;gap:2px}
+.abar .bdg{position:absolute;right:2px;bottom:3px;font:700 8px/1 var(--f-mono);color:#fff;padding:1px 2px;border-radius:2px}
+.abar .cnt{position:absolute;right:1px;top:2px;min-width:15px;height:15px;border-radius:8px;background:var(--opt);color:#fff;font:700 9px/15px var(--f-mono);text-align:center;padding:0 3px}
+.side{grid-column:2;grid-row:1 / span 2}
+.side .ph svg.i{width:15px;height:15px;color:var(--ic)}
+.ph .from{margin-left:auto;font:400 10px var(--f-mono);color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.ph .from+.x{margin-left:0}
+.work.collapsed{grid-template-columns:44px 0 minmax(0,1fr) 296px}
+.work.collapsed .side{display:none}
+.srch{padding:6px 8px;border-bottom:1px solid var(--line2)}
+.srch input{width:100%;height:26px;border:1px solid var(--line);border-radius:2px;padding:0 8px}
+.addin{border-bottom:1px solid var(--line2);padding:3px 0}
+.addin b{font-weight:500}
+.am{font-size:10.5px;color:var(--mute);padding:0 8px 2px 29px}
+.acts{display:flex;gap:6px;padding:8px;flex-wrap:wrap}
+.st{font-size:10.5px;border-radius:2px;padding:0 6px;border:1px solid currentColor;white-space:nowrap}
+.st.ok{color:var(--ok)} .st.warn{color:var(--warn)} .st.wait{color:var(--mute)}
+.chk{padding:6px 8px;border-bottom:1px solid var(--line2)}
+.chk .ct{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.chk .am{padding:0}
+.t4d{padding:10px 8px 4px}
+.t4d input{width:100%}
+.t4n{font-size:12px;margin-top:2px}
+.gantt{padding:4px 8px}
+.gr{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:6px;font-size:11px;color:var(--mute);height:20px}
+.gr i{display:block;height:8px;width:22%;background:var(--line);border-radius:1px}
+.gr.done{color:var(--ink)} .gr.done i{background:var(--accent)}
+.vtools{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:3px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.vtools button{width:30px;height:30px;border:0;background:none;display:grid;place-items:center;color:var(--ic)}
+.vtools button:hover{background:var(--hover)}
+.vtools button[aria-pressed="true"]{background:#d5e6f8;box-shadow:inset 2px 0 0 var(--accent)}
+/* ドメイン別ビューポート */
+#vp2{position:absolute;inset:0}
+.vp[data-kind="plan"] #vp2{display:none}
+.vp:not([data-kind="plan"]) svg#plan{display:none}
+.vp[data-kind="struct"] #vp2{bottom:40%}
+.vp[data-kind="struct"] svg#plan{display:block;position:absolute;left:0;right:0;bottom:0;height:40%;border-top:1px solid var(--line)}
+.vp:not([data-kind="plan"]):not([data-kind="struct"]) .vtools{display:none}
+.vtools,.navbar{z-index:2}
+.c2,.c3{display:block}
+.stv{width:100%;height:100%;display:block}
+.vp[data-kind="mech"] #vp2{background:linear-gradient(180deg,#fbfcfd 0%,#dde3ea 100%)}
+.vp[data-kind="render"] #vp2{background:linear-gradient(180deg,#6f9cc9 0%,#b9cfe3 55%,#dbe6ef 100%)}
+.vmsg{margin:20px;color:var(--mute)}
+.vcube{position:absolute;right:46px;top:10px;width:76px;height:76px}
+.triad{position:absolute;left:12px;bottom:12px;width:56px;height:56px}
+.hud{position:absolute;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:3px;padding:3px 9px;font-size:11.5px;color:var(--ink);white-space:nowrap}
+.hud.tl{left:10px;top:10px} .hud.br{right:10px;bottom:10px} .hud.bl2{left:76px;bottom:14px}
+.vp[data-kind="render"] .hud{background:rgba(20,24,29,.72);border-color:rgba(255,255,255,.2);color:#eef1f4}
+.frame{position:absolute;inset:6% 4%;border:1px solid rgba(255,255,255,.55);pointer-events:none}
+.frame i{position:absolute;background:rgba(255,255,255,.28)}
+.frame i:nth-child(1){left:33.3%;top:0;bottom:0;width:1px}.frame i:nth-child(2){left:66.6%;top:0;bottom:0;width:1px}
+.frame i:nth-child(3){top:33.3%;left:0;right:0;height:1px}.frame i:nth-child(4){top:66.6%;left:0;right:0;height:1px}
+.spark{display:block;width:calc(100% - 16px);height:60px;margin:2px 8px 4px}
+.ftree{padding:4px 0}
+.fr{display:grid;grid-template-columns:16px auto 1fr;gap:6px;align-items:center;padding:2px 8px;cursor:pointer}
+.fr svg.i{width:15px;height:15px;color:var(--ic)} .fr b{font-weight:500} .fr span{color:var(--mute);font-size:11px;text-align:right}
+.fr:hover{background:var(--hover)} .fr.cur{background:#d5e6f8} .fr.cur b{font-weight:700} .fr.off{opacity:.5}
+.fend{margin:4px 8px;padding-top:3px;border-top:2px solid var(--opt);color:var(--opt);font-size:11px}
+.curli{background:#d5e6f8;font-weight:700}
+.li svg.i{width:15px;height:15px;color:var(--ic)}
+.prog{height:6px;margin:8px 8px 0;background:var(--line2);border-radius:3px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent)}
+.thumbs{display:flex;gap:6px;padding:4px 8px 10px}
+.thumbs i{width:68px;height:40px;border:1px solid var(--line);border-radius:2px}
+.qto{position:absolute;inset:0;overflow:auto;padding:14px 18px;background:#fff}
+.qhd{display:flex;gap:28px;margin-bottom:12px}
+.qk{font-size:11px;color:var(--mute)} .qv{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums} .qv.ok{color:var(--ok)}
+.qbars{display:grid;gap:4px;margin-bottom:14px;max-width:720px}
+.qb{display:grid;grid-template-columns:56px 1fr 110px;align-items:center;gap:8px;font-size:12px}
+.qb i{display:block;height:12px;background:var(--accent);border-radius:1px} .qb b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
+.qt{border-collapse:collapse;width:100%;font-size:12px}
+.qt th{background:var(--panel2);text-align:left;font-weight:700;padding:3px 8px;border:1px solid var(--line2)}
+.qt td{padding:3px 8px;border:1px solid var(--line2);font-variant-numeric:tabular-nums}
+.qt .r{text-align:right} .qt tr.st td{background:#fafbfc;font-weight:500} .qt tr.tt td{background:var(--panel2);font-weight:700}
+.src{font-size:10.5px;color:var(--mute);border:1px solid var(--line);border-radius:2px;padding:0 5px;white-space:nowrap} .src.m{color:var(--accent);border-color:var(--hover-line);background:#eef5fc}
+.vp[data-kind="qto"] .navbar,.vp[data-kind="elec"] .navbar{display:none}
+.mini{width:calc(100% - 16px);margin:0 8px 6px;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
+.mini th,.mini td{border:1px solid var(--line2);padding:1px 5px;text-align:right} .mini th{background:var(--panel2);font-weight:700} .mini td:first-child,.mini th:first-child{text-align:center}
+pre.nc{margin:0 8px 6px;padding:6px 8px;background:#1f2328;color:#d7dde3;font:11px/1.5 var(--f-mono);border-radius:3px;overflow:auto;max-height:190px}
+/* パレット */
+.pal{position:fixed;inset:0;background:rgba(10,14,18,.35);display:none;align-items:flex-start;justify-content:center;padding-top:9vh;z-index:20}
+.pal.on{display:flex}
+.palbox{width:min(640px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 18px 48px rgba(0,0,0,.28);overflow:hidden}
+.palbox input{width:100%;border:0;border-bottom:1px solid var(--line);padding:12px 14px;font-size:15px;background:var(--panel);outline:none}
+.palres{max-height:52vh;overflow:auto}
+.pr{display:grid;grid-template-columns:auto 1fr auto;gap:0 10px;padding:6px 14px;cursor:pointer;border-left:3px solid transparent}
+.pr .pico{grid-row:1 / span 2;align-self:center;color:var(--ic)}
+.pr.act{background:var(--hover);border-left-color:var(--accent)}
+.pr .tt{font-size:13.5px}
+.pr .tt mark{background:none;color:var(--accent);font-weight:700}
+.pr .meta{grid-column:2;font-size:11.5px;color:var(--mute)}
+.pr .rk{grid-row:1 / span 2;grid-column:3;align-self:center;display:flex;gap:6px;align-items:center}
+.pr.dis .tt,.pr.dis .pico{color:var(--mute);opacity:.7}
+.palfoot{display:flex;gap:14px;padding:6px 14px;font-size:11.5px;color:var(--mute);border-top:1px solid var(--line);background:var(--rib)}
+/* ---- architecture ---- */
+#arch{overflow:auto;display:none}
+#arch.on{display:block}
+.doc{max-width:1120px;margin:0 auto;padding:28px 20px 64px}
+.doc h1{font-size:25px;margin:0 0 6px;line-height:1.3;text-wrap:balance}
+.doc h2{font-size:18px;margin:40px 0 8px;text-wrap:balance;display:flex;gap:10px;align-items:baseline}
+.doc h2 .no{font:600 13px var(--f-mono);color:var(--accent)}
+.doc h3{font-size:14px;margin:18px 0 6px}
+.doc p,.doc li{max-width:78ch;font-size:14px;line-height:1.7}
+.doc .lede{color:var(--mute)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card h3{margin:0 0 4px;font-size:14px}
+.card p{margin:0;font-size:13px;color:var(--mute)}
+.card .k{font:11px var(--f-mono);color:var(--accent)}
+pre.code{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font:12px/1.6 var(--f-mono);overflow-x:auto;margin:0}
+.tblw{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-size:12px;font-weight:600}
+td code,p code,li code{font:12px var(--f-mono);background:var(--panel2);border-radius:3px;padding:0 4px}
+.diagram{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto}
+.diagram svg{display:block;min-width:760px;width:100%;height:auto}
+.diagram text{font-family:var(--f-body);fill:var(--ink)}
+.diagram .m{fill:var(--mute)}
+.diagram .box{fill:var(--panel2);stroke:var(--line)}
+.diagram .acc{fill:none;stroke:var(--accent);stroke-width:1.5}
+.diagram .hub{fill:var(--accent)}
+.diagram .hubt{fill:var(--accent-ink);font-weight:600}
+.diagram .ar{stroke:var(--mute);stroke-width:1.2;fill:none;marker-end:url(#ah)}
+.diagram .py{fill:none;stroke:var(--py);stroke-width:1.5}
+@media (max-width:980px){
+  .work{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  .abar,.side,.right,.canvas,.bottom{grid-column:1;grid-row:auto}
+  .abar{flex-direction:row;height:44px}.abar .end{margin:0 0 0 auto;flex-direction:row}.abar .sepr{width:1px;height:24px}
+  .side{max-height:320px} .work.collapsed{grid-template-columns:minmax(0,1fr)}
+  .canvas{grid-row:1;min-height:420px}
+  .right{max-height:440px}
+  .bottom{min-height:300px}
+  html,body{height:auto} body{min-height:100%} #mock.on{min-height:100vh}
+  .ttl,.qat{display:none} .palbtn{min-width:0} .palbtn span.txt{display:none}
+  #pyPane{flex-direction:column} .pyed{border-right:0;border-bottom:1px solid var(--line);min-height:220px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top">
+  <button class="appbtn" id="appBtn" title="コマンドを検索(Ctrl+K)" aria-label="コマンドを検索">H</button>
+  <div class="qat" aria-label="クイック アクセス ツールバー">
+    <button data-ic="open" data-qat="開く" title="開く" aria-label="開く"></button>
+    <button data-ic="save" data-qat="保存" title="保存(Ctrl+S)" aria-label="保存"></button>
+    <button data-ic="sync" data-qat="中央モデルと同期" title="中央モデルと同期" aria-label="中央モデルと同期"></button>
+    <span class="sep"></span>
+    <button data-ic="undo" data-run="core.undo" title="元に戻す(Ctrl+Z)" aria-label="元に戻す"></button>
+    <button data-ic="redo" data-qat="やり直し" title="やり直し(Ctrl+Y)" aria-label="やり直し"></button>
+    <span class="sep"></span>
+    <button data-ic="ruler" data-run="core.measure" title="距離を測る(M)" aria-label="距離を測る"></button>
+    <button data-ic="print" data-qat="印刷" title="印刷" aria-label="印刷"></button>
+  </div>
+  <div class="ttl" id="ttl"><b>Hashira 2027</b> &nbsp;·&nbsp; 第2工場 新築計画.hsr &nbsp;·&nbsp; 平面図: 1FL</div>
+  <nav class="vtabs" aria-label="表示">
+    <a href="#mock" id="lnkMock">モック</a>
+    <a href="#architecture" id="lnkArch">アーキテクチャ</a>
+  </nav>
+  <button class="palbtn" id="openPal" aria-label="コマンドを検索"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M21 21l-6-6"/></svg><span class="txt">コマンド・ヘルプを検索</span><kbd>Ctrl K</kbd></button>
+</div>
+
+<!-- ================= モック ================= -->
+<section class="view" id="mock">
+  <div class="wsbar" id="wsbar" role="toolbar" aria-label="ワークスペース"></div>
+  <div class="ribbon" id="ribbon" aria-label="リボン"></div>
+  <div class="ctx" id="ctx" aria-live="polite"></div>
+  <div class="work">
+    <nav class="abar" id="abar" aria-label="パネルとアドインの切り替え"></nav>
+    <aside class="side dock" aria-label="サイドパネル"><div class="ph" id="sideH"></div><div class="scroll" id="sideB"></div></aside>
+    <template id="treeTpl">
+          <details open><summary>ビュー (すべて)</summary>
+            <details open><summary>平面図</summary>
+              <span class="lf" data-ic="plan">GL</span><span class="lf cur" data-ic="plan">1FL</span><span class="lf" data-ic="plan">2FL(事務所)</span><span class="lf" data-ic="plan">RFL</span>
+            </details>
+            <details><summary>構造伏図</summary>
+              <span class="lf" data-ic="plan">2FL 梁伏図</span><span class="lf" data-ic="plan">RFL 梁伏図</span>
+            </details>
+            <details open><summary>3D ビュー</summary><span class="lf" data-ic="cube">{3D}</span><span class="lf" data-ic="cube">鳥瞰パース</span></details>
+            <details><summary>立面図</summary><span class="lf" data-ic="secmark">東</span><span class="lf" data-ic="secmark">西</span><span class="lf" data-ic="secmark">南</span><span class="lf" data-ic="secmark">北</span></details>
+            <details open><summary>断面図</summary><span class="lf" data-ic="secmark">断面 A(X5)</span><span class="lf" data-ic="secmark">断面 B(YC)</span></details>
+          </details>
+          <details open><summary>集計表</summary><span class="lf" data-ic="table">建具表</span><span class="lf" data-ic="table">鉄骨数量</span><span class="lf" data-ic="table">設備リスト</span></details>
+          <details><summary>シート</summary><span class="lf" data-ic="docout">A-101 配置図</span><span class="lf" data-ic="docout">A-201 1階平面図</span><span class="lf" data-ic="docout">S-301 梁伏図</span></details>
+          <details><summary>ファミリ</summary><span class="lf" data-ic="column">柱</span><span class="lf" data-ic="beam">構造フレーム</span><span class="lf" data-ic="wall">壁</span><span class="lf" data-ic="machine">生産設備</span></details>
+          <details><summary>リンク</summary><span class="lf" data-ic="cloud">現況点群 2026-10.e57</span><span class="lf" data-ic="terrain">造成計画.xml</span></details>
+        </template>
+    <div class="canvas dock">
+      <div class="doctabs" id="doctabs" role="tablist" aria-label="開いているビュー"></div>
+      <div class="vp" id="vp">
+        <div class="vtools" id="vtools" aria-label="ツール"><button data-ic="select" data-tool="select" aria-pressed="true" title="選択(V)" aria-label="選択"></button><button data-ic="ruler" data-tool="measure" aria-pressed="false" title="計測(M)" aria-label="計測"></button><button data-ic="dim" data-tool="dim" aria-pressed="false" title="寸法(D)" aria-label="寸法"></button><button data-ic="text" data-tool="text" aria-pressed="false" title="文字注記(T)" aria-label="文字注記"></button><button data-ic="cube" data-tool="sbox" aria-pressed="false" title="断面ボックス" aria-label="断面ボックス"></button></div>
+        <svg id="plan" viewBox="-55 -37 110 72" preserveAspectRatio="xMidYMid meet" aria-label="平面図。クリックで選択、Shift で追加選択"></svg>
+        <div id="vp2"></div>
+        <div class="navbar" aria-label="ナビゲーション">
+          <button data-ic="wheel" title="ステアリング ホイール" aria-label="ステアリング ホイール"></button>
+          <button data-ic="pan" title="画面移動" aria-label="画面移動"></button>
+          <button data-ic="zoom" title="ズーム" aria-label="ズーム"></button>
+          <button data-ic="fit" title="全体表示" aria-label="全体表示"></button>
+        </div>
+      </div>
+      <div class="vcb" aria-label="ビュー コントロール">
+        <span class="scale mono" id="vscale">1 : 200</span>
+        <button data-ic="detail" title="詳細レベル: 中" aria-label="詳細レベル"></button>
+        <button data-ic="cube" title="表示スタイル: 隠線処理" aria-label="表示スタイル"></button>
+        <button data-ic="sun" title="日影: オフ" aria-label="日影"></button>
+        <button data-ic="crop" title="トリミング領域" aria-label="トリミング領域"></button>
+        <button data-ic="hide" title="一時的に非表示 / 選択要素を分離" aria-label="一時的に非表示"></button>
+        <button data-ic="eye" title="非表示要素を表示" aria-label="非表示要素を表示"></button>
+        <span class="xy mono" id="xy">X — Y —</span>
+      </div>
+    </div>
+    <aside class="right dock" aria-label="プロパティ">
+      <div class="ph">プロパティ<button class="x" aria-label="閉じる">×</button></div>
+      <div class="scroll" id="insp"></div>
+      <div class="pfoot"><a href="#architecture">プロパティの仕組み</a><button class="btn" disabled>適用</button></div>
+    </aside>
+    <div class="bottom dock">
+      <div class="btabs" role="tablist">
+        <button role="tab" aria-selected="true" data-b="py">Python コンソール</button>
+        <button role="tab" aria-selected="false" data-b="job">ジョブ・ログ</button>
+      </div>
+      <div class="bpane on" id="pyPane">
+        <div class="pyed">
+          <div class="pybar">
+            <select id="sample" aria-label="サンプル"></select>
+            <button class="btn pri" id="run">実行 <kbd style="color:inherit;border-color:rgba(255,255,255,.5);background:none">Ctrl ⏎</kbd></button>
+            <button class="btn" id="boot">Python を起動</button>
+            <span class="pyst" id="pyst">未起動(実行時は JS 版で再現)</span>
+          </div>
+          <textarea id="code" spellcheck="false" aria-label="Python コード"></textarea>
+        </div>
+        <div class="pyout" id="pyout" aria-live="polite"></div>
+      </div>
+      <div class="bpane" id="jobPane"><div class="joblist" id="jobs"></div></div>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+</section>
+
+<!-- パレット -->
+<div class="pal" id="pal" role="dialog" aria-modal="true" aria-label="コマンドパレット">
+  <div class="palbox">
+    <input id="palq" placeholder="コマンド名・プラグイン・ワークスペースで検索(例: 梁 最適, 点群, py)" autocomplete="off">
+    <div class="palres" id="palres" role="listbox"></div>
+    <div class="palfoot"><span><kbd>↑</kbd><kbd>↓</kbd> 移動</span><span><kbd>Enter</kbd> 実行</span><span><kbd>Esc</kbd> 閉じる</span><span id="palcnt" style="margin-left:auto"></span></div>
+  </div>
+</div>
+
+<!-- ================= アーキテクチャ ================= -->
+<section class="view" id="arch">
+<div class="doc">
+  <h1>大量の機能を1つのアプリに載せるための UI・プラグイン・Python 設計</h1>
+  <p class="lede">機能が 60 を超え、プラグインで増え続ける前提にした設計。中心にあるのは、すべての操作が通る1つのコマンドレジストリ。UI もプラグインも Python も、このレジストリに登録し、ここから呼び出す。</p>
+
+  <h2><span class="no">01</span>UI の原則</h2>
+  <div class="grid3">
+    <div class="card"><div class="k">Workspace</div><h3>アプリを分けずにワークスペースを切り替える</h3><p>意匠・構造・土木・点群・施工・工場は、同じドキュメントの見せ方の違い。リボン、パネル配置、既定の表示スタイル、選択フィルタをワークスペース単位でまとめて保存する。</p></div>
+    <div class="card"><div class="k">Command palette</div><h3>全コマンドをパレットから呼べる</h3><p>リボンに載らないコマンドも含めて、すべてを <kbd>Ctrl K</kbd> で検索できる。現在のワークスペース、選択状態、最近の利用で順位を付け、使えないものは理由を添えて下位に出す。</p></div>
+    <div class="card"><div class="k">Context bar</div><h3>選択に応じたコマンドだけを出す</h3><p>梁を選べば断面変更・検定・最適化が、壁を選べば開口・仕上げ・法規チェックが出る。どのコマンドを出すかは、各コマンドの <code>when</code> 条件で決まる。</p></div>
+    <div class="card"><div class="k">Inspector</div><h3>プロパティはプラグインごとのセクションに分ける</h3><p>要素に付いた component ごとに、担当プラグインがセクションを提供する。どのプラグインが表示しているかを常に明記するので、項目が増えても出どころを追える。</p></div>
+    <div class="card"><div class="k">Non-blocking</div><h3>重い処理はジョブにする</h3><p>解析・最適化・点群処理・Python スクリプトはジョブとして実行し、UI をブロックしない。進捗とログはジョブパネルに集約する。結果は ChangeSet として届き、確認してから適用する。</p></div>
+    <div class="card"><div class="k">Scriptable</div><h3>UI の操作はすべて Python に書き出せる</h3><p>UI の操作もコマンドの実行なので、操作ログをそのまま Python マクロとして記録できる。逆に、Python で書いたコマンドはパレットとリボンに並ぶ。</p></div>
+  </div>
+
+  <h2><span class="no">02</span>1つのレジストリと複数の入口</h2>
+  <div class="diagram">
+  <svg viewBox="0 0 980 300" role="img" aria-label="コマンドレジストリを中心に、左に入口、右に実装">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" class="m"/></marker></defs>
+    <text x="20" y="22" class="m" font-size="12">入口(呼び出し側)</text>
+    <g font-size="13">
+      <rect class="box" x="20" y="34" width="190" height="30" rx="5"/><text x="34" y="54">リボン / メニュー</text>
+      <rect class="box" x="20" y="72" width="190" height="30" rx="5"/><text x="34" y="92">コマンドパレット</text>
+      <rect class="box" x="20" y="110" width="190" height="30" rx="5"/><text x="34" y="130">コンテキストバー / 右クリック</text>
+      <rect class="box" x="20" y="148" width="190" height="30" rx="5"/><text x="34" y="168">キーボードショートカット</text>
+      <rect class="box" x="20" y="186" width="190" height="30" rx="5"/><text x="34" y="206">Python / マクロ</text>
+      <rect class="box" x="20" y="224" width="190" height="30" rx="5"/><text x="34" y="244">MCP(AI エージェント)</text>
+      <rect class="box" x="20" y="262" width="190" height="30" rx="5"/><text x="34" y="282">HTTP API / CLI(headless)</text>
+    </g>
+    <g>
+      <path class="ar" d="M210,49 C280,49 290,150 360,150"/><path class="ar" d="M210,87 C280,87 290,150 360,150"/><path class="ar" d="M210,125 C280,125 300,150 360,150"/>
+      <path class="ar" d="M210,163 L360,152"/><path class="ar" d="M210,201 C280,201 300,154 360,154"/><path class="ar" d="M210,239 C280,239 290,156 360,156"/><path class="ar" d="M210,277 C280,277 290,158 360,158"/>
+    </g>
+    <rect class="hub" x="365" y="104" width="250" height="100" rx="10"/>
+    <text x="490" y="134" text-anchor="middle" class="hubt" font-size="15">Command Registry</text>
+    <text x="490" y="156" text-anchor="middle" class="hubt" font-size="12">id・タイトル・when 条件・権限</text>
+    <text x="490" y="174" text-anchor="middle" class="hubt" font-size="12">引数スキーマ・Undo 可否</text>
+    <text x="490" y="192" text-anchor="middle" class="hubt" font-size="12">実行 → Tx → 操作ログ</text>
+    <text x="700" y="22" class="m" font-size="12">実装(登録側)</text>
+    <g font-size="13">
+      <rect class="box" x="700" y="40" width="260" height="34" rx="5"/><text x="714" y="62">Native プラグイン(Rust)</text>
+      <rect class="box" x="700" y="84" width="260" height="34" rx="5"/><text x="714" y="106">WASM プラグイン(サンドボックス)</text>
+      <rect class="box" x="700" y="128" width="260" height="34" rx="5" style="stroke:var(--py)"/><text x="714" y="150">Python プラグイン(別プロセス)</text>
+      <rect class="box" x="700" y="172" width="260" height="34" rx="5" style="stroke:var(--py)"/><text x="714" y="194">Python コンソール・ノートブック</text>
+      <rect class="box" x="700" y="216" width="260" height="34" rx="5"/><text x="714" y="238">Rhai スクリプト / マクロ</text>
+    </g>
+    <path class="ar" d="M700,57 C650,57 660,140 617,140"/><path class="ar" d="M700,101 C660,101 660,146 617,146"/>
+    <path class="ar" d="M700,145 L617,152"/><path class="ar" d="M700,189 C660,189 660,160 617,160"/><path class="ar" d="M700,233 C650,233 660,166 617,166"/>
+    <text x="490" y="238" text-anchor="middle" class="m" font-size="12">リボン・パレット・ショートカットは、レジストリの「ビュー」にすぎない</text>
+    <text x="490" y="256" text-anchor="middle" class="m" font-size="12">どの入口から呼んでも、同じ権限チェック・同じ Undo・同じ操作ログを通る</text>
+  </svg>
+  </div>
+
+  <h2><span class="no">03</span>プラグインの貢献点(contribution points)</h2>
+  <p>プラグインは manifest で「何を提供するか」を宣言する。ホストは manifest だけを読んで、リボン・パレット・インスペクタを組み立てる。コードを読み込むのは、そのコマンドが初めて呼ばれたとき(遅延アクティベーション)。そのため、プラグインが 200 個入っていても起動は速い。</p>
+  <div class="tblw"><table>
+    <thead><tr><th>貢献点</th><th>宣言する内容</th><th>UI での現れ方</th><th>例</th></tr></thead>
+    <tbody>
+      <tr><td><code>commands</code></td><td>id、タイトル、引数スキーマ、<code>when</code>、Undo 可否</td><td>パレット・リボン・コンテキストバー</td><td>梁断面最適化</td></tr>
+      <tr><td><code>menus</code></td><td>どのワークスペースのどのリボングループに置くか、順序</td><td>リボン・右クリックメニュー</td><td>構造 &gt; 検定</td></tr>
+      <tr><td><code>keybindings</code></td><td>キー、<code>when</code></td><td>ショートカット(衝突はホストが検出)</td><td><kbd>Shift W</kbd> 壁</td></tr>
+      <tr><td><code>workspaces</code></td><td>リボン構成、パネル配置、表示スタイル、選択フィルタ</td><td>ワークスペースのタブ</td><td>点群</td></tr>
+      <tr><td><code>tools</code></td><td>ビューポートでの対話操作(クリック・ドラッグ・スナップ)</td><td>操作モード</td><td>壁を描く</td></tr>
+      <tr><td><code>inspectors</code></td><td>対象の component、表示するフィールド(宣言的なスキーマ)</td><td>インスペクタのセクション</td><td>断面・検定</td></tr>
+      <tr><td><code>panels</code></td><td>宣言的なパネル定義、または Native の egui パネル</td><td>ドック可能なパネル</td><td>工程表</td></tr>
+      <tr><td><code>components</code> / <code>rules</code></td><td>データ型、導出関数、依存する入力</td><td>(モデル)</td><td>Load 表現</td></tr>
+      <tr><td><code>validators</code></td><td>チェック対象、重要度</td><td>問題パネル・ビューポートのマーカー</td><td>建築基準法 採光</td></tr>
+      <tr><td><code>optimizers</code> / <code>solvers</code></td><td>入力の読み取り範囲、出力の型(ChangeSet / 場 / 時系列)</td><td>ジョブ</td><td>GPU-LBM 気流</td></tr>
+      <tr><td><code>io</code></td><td>拡張子、MIME、import / export</td><td>開く・書き出しダイアログ</td><td>IFC 4.3</td></tr>
+      <tr><td><code>settings</code> / <code>l10n</code></td><td>設定スキーマ、翻訳</td><td>設定画面</td><td>単位・言語</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="grid2" style="margin-top:14px">
+    <div>
+      <h3>manifest の例</h3>
+<pre class="code"># plugin.toml
+id      = "acme.beam-opt"
+version = "1.3.0"
+api     = "^0.9"              # ホスト API の semver
+tier    = "python"            # native | wasm | python | script
+entry   = "beam_opt:plugin"
+requires = ["hashira.struct ^1"]
+activation = ["onCommand:acme.beam-opt.*",
+              "onWorkspace:struct"]
+
+[permissions]
+read  = ["Beam", "Section", "rep:Load"]
+write = ["Section"]           # 宣言外の書き込みは拒否
+net   = false
+fs    = ["$project/opt-cache"]
+
+[[contributes.commands]]
+id    = "acme.beam-opt.run"
+title = "梁断面最適化"
+when  = "workspace == struct && selection.any(Beam)"
+undo  = true
+
+[[contributes.menus]]
+command = "acme.beam-opt.run"
+at      = "ribbon/struct/最適化"
+
+[[contributes.inspectors]]
+component = "Beam"
+title     = "最適化結果"
+fields    = ["opt.section", "opt.ratio", "opt.saved_kg"]</pre>
+    </div>
+    <div>
+      <h3>ライフサイクル</h3>
+      <ol>
+        <li><b>発見</b>: <code>plugins/</code> と登録済みのレジストリから manifest だけを読む。</li>
+        <li><b>解決</b>: <code>api</code> と <code>requires</code> の semver を解決する。衝突があればそのプラグインを無効にし、理由を表示する。</li>
+        <li><b>静的な登録</b>: コマンド、メニュー、インスペクタを、コードを読まずにレジストリへ登録する。</li>
+        <li><b>アクティベーション</b>: activation に書かれた事象(コマンドが呼ばれた、ワークスペースを開いた、拡張子を開いた)が起きたときに、初めてコードを読み込む。</li>
+        <li><b>実行</b>: 読み取り専用の Snapshot と権限付きのハンドルを渡す。書き込みは ChangeSet かコマンドだけで行う。</li>
+        <li><b>停止</b>: 一定時間呼ばれなければアンロードする(WASM・Python)。クラッシュしたらプロセスごと再起動し、ホストは落ちない。</li>
+      </ol>
+      <h3>UI の拡張は「宣言的」を基本にする</h3>
+      <p>サードパーティの UI はスキーマ(フィールド、表、グラフ、ボタン)で宣言させ、描画はホストが行う。見た目と操作感が統一され、Web 版・デスクトップ版・ヘッドレスで同じ定義が動く。自由に描画できる egui パネルは Native プラグインにだけ許可する。</p>
+    </div>
+  </div>
+
+  <h3>実行形態(tier)</h3>
+  <div class="tblw"><table>
+    <thead><tr><th>tier</th><th>隔離</th><th>速度</th><th>用途</th><th>配布</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tier t-native">native</span></td><td>なし(同一プロセス)</td><td>最速。再生成ループ内で動く</td><td>公式ドメイン、Rule、描画</td><td>ホストと同時にビルド(安定 ABI は持たない)</td></tr>
+      <tr><td><span class="tier t-wasm">wasm</span></td><td>wasmtime のサンドボックス、WIT</td><td>ネイティブの数割減</td><td>サードパーティのロジック、法規パック、Validator</td><td>署名付き .hpk、ホットリロード可</td></tr>
+      <tr><td><span class="tier t-python">python</span></td><td>別プロセス(プラグインごとの venv)</td><td>呼び出しに IPC。データは共有メモリ</td><td>最適化、ML、外部ライブラリ、社内ツール</td><td>pip / uv でのインストール、または .hpk</td></tr>
+      <tr><td><span class="tier t-script">script</span></td><td>Rhai のサンドボックス</td><td>軽い処理向け</td><td>マクロ、簡単なルール</td><td>ドキュメントに埋め込み可</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2><span class="no">04</span>Python 連携</h2>
+  <p>Python は3通りの使い方があるが、API は1つにそろえる。<code>import hashira</code> で書いたスクリプトは、コンソールでも、プラグインでも、UI のない環境でも同じように動く。</p>
+  <div class="diagram">
+  <svg viewBox="0 0 980 250" role="img" aria-label="Python 連携の3つのモード">
+    <g font-size="13">
+      <rect class="box" x="20" y="20" width="300" height="210" rx="8"/>
+      <text x="36" y="46" font-weight="600">A. 組み込みコンソール</text>
+      <text x="36" y="70" class="m" font-size="12">アプリ内の CPython(PyO3)</text>
+      <text x="36" y="100" font-size="12.5">・対話、マクロの記録と再生</text>
+      <text x="36" y="122" font-size="12.5">・Jupyter カーネルとして接続</text>
+      <text x="36" y="144" font-size="12.5">・UI スレッドとは別スレッドで実行</text>
+      <text x="36" y="166" font-size="12.5">・変更はコマンドキュー経由</text>
+      <text x="36" y="206" class="m" font-size="12">起動が速い / 隔離は弱い</text>
+      <rect class="box" x="340" y="20" width="300" height="210" rx="8" style="stroke:var(--py);stroke-width:1.5"/>
+      <text x="356" y="46" font-weight="600">B. Python プラグインホスト</text>
+      <text x="356" y="70" class="m" font-size="12">別プロセス(プラグインごとの venv)</text>
+      <text x="356" y="100" font-size="12.5">・numpy、scipy、optuna、torch</text>
+      <text x="356" y="122" font-size="12.5">・Arrow で共有メモリからゼロコピー</text>
+      <text x="356" y="144" font-size="12.5">・制御は msgpack RPC</text>
+      <text x="356" y="166" font-size="12.5">・落ちてもホストは無事</text>
+      <text x="356" y="206" class="m" font-size="12">依存の衝突がない / 権限で制限</text>
+      <rect class="box" x="660" y="20" width="300" height="210" rx="8"/>
+      <text x="676" y="46" font-weight="600">C. ヘッドレス(pip install hashira)</text>
+      <text x="676" y="70" class="m" font-size="12">コアを Python 拡張モジュール化(maturin)</text>
+      <text x="676" y="100" font-size="12.5">・バッチ処理、CI、サーバー</text>
+      <text x="676" y="122" font-size="12.5">・ノートブックでの解析</text>
+      <text x="676" y="144" font-size="12.5">・UI もプラグインも読み込まずに動く</text>
+      <text x="676" y="166" font-size="12.5">・大量のファイルを並列で処理</text>
+      <text x="676" y="206" class="m" font-size="12">アプリ本体は不要</text>
+    </g>
+  </svg>
+  </div>
+  <div class="grid2" style="margin-top:12px">
+    <div>
+      <h3>API の形</h3>
+<pre class="code">import hashira as hs
+
+doc = hs.active()                  # C では hs.open("plant.hsr")
+
+# クエリは列指向。数値列は numpy 配列(ゼロコピー)
+beams = doc.query("Beam").where(span__gte=8)
+M = beams.rep("Load").M            # ndarray
+
+# 変更は必ずトランザクション(= 1つの Undo)
+with doc.transaction("外周梁を H-300 に") as tx:
+    for b in beams.where(edge=True):
+        tx.set(b, section="H-300×150")
+
+# コマンド登録: パレットとリボンに並ぶ
+@hs.command("py.select_heavy", "重量設備を選択",
+            workspace="factory",
+            when="workspace == factory")
+def select_heavy(ctx):
+    ctx.select(doc.query("Equipment").where(mass__gt=20))
+
+# 最適化プラグイン: ChangeSet を返すだけ
+@hs.optimizer("acme.beam-opt", reads=["Beam","rep:Load"],
+              writes=["Section"])
+def optimize(snap) -&gt; hs.ChangeSet: ...</pre>
+    </div>
+    <div>
+      <h3>設計上の決まりごと</h3>
+      <ul>
+        <li><b>Python は再生成スレッドで動かさない。</b>GIL とレイテンシを、コアの 16ms 予算に持ち込まない。Python からの変更は、すべてコマンドキューに積む。</li>
+        <li><b>データは列で渡す。</b>要素ごとのオブジェクトを数万個作らない。<code>query()</code> は Arrow の列を返し、要素オブジェクトは必要になったときだけ作る。</li>
+        <li><b>型スタブを自動生成する。</b>プラグインが登録した component から <code>.pyi</code> を生成し、エディタで補完が効くようにする。</li>
+        <li><b>マクロ記録</b>: UI の操作ログを、そのまま上の形の Python コードとして出力する。</li>
+        <li><b>UI は宣言的に作る。</b><code>@hs.panel</code> が返すスキーマをホストが描画する。Qt や tkinter をアプリ内で使わせない。</li>
+        <li><b>同じテストで検証する。</b>ヘッドレス版(C)で pytest を回し、そのプラグインを B でアプリに読み込む。</li>
+      </ul>
+      <h3>Rust 側のクレート構成</h3>
+      <table>
+        <tbody>
+          <tr><td><code>hashira-command</code></td><td>レジストリ、when 式、引数スキーマ</td></tr>
+          <tr><td><code>hashira-contrib</code></td><td>manifest の解析、依存解決、遅延アクティベーション</td></tr>
+          <tr><td><code>hashira-shell</code></td><td>ワークスペース、リボン、パレット、ドック</td></tr>
+          <tr><td><code>hashira-declui</code></td><td>宣言的 UI スキーマと描画(egui / Web)</td></tr>
+          <tr><td><code>hashira-wasm-host</code></td><td>wasmtime、WIT の API</td></tr>
+          <tr><td><code>hashira-py</code></td><td>PyO3 バインディング(A と C で共有)</td></tr>
+          <tr><td><code>hashira-pyhost</code></td><td>B のプロセス管理、RPC、Arrow 共有メモリ</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2><span class="no">05</span>拡張性のルール</h2>
+  <div class="grid3">
+    <div class="card"><div class="k">安定性</div><h3>API は WIT と semver で固定する</h3><p>WASM と Python が見る API は WIT で定義し、そこからバインディングを生成する。破壊的な変更はメジャーバージョンでのみ行い、旧 API は1世代分並行して残す。</p></div>
+    <div class="card"><div class="k">権限</div><h3>読み書き範囲を manifest で宣言する</h3><p>component 単位で読み書き、ネットワーク、ファイルを宣言させ、インストール時に表示する。宣言外の操作は実行時に拒否する。</p></div>
+    <div class="card"><div class="k">衝突</div><h3>衝突はホストが調停する</h3><p>同じキーへの割り当てや、同じ component への書き込みは、ホストが検出して表示する。後から入れたものが黙って勝つことはない。</p></div>
+    <div class="card"><div class="k">性能</div><h3>プラグインにも予算を設ける</h3><p>Rule の実行時間、メモリ、呼び出し回数をプラグインごとに計測して表示する。予算を超えたものはジョブ側に回し、UI からは遅いプラグインが一目で分かるようにする。</p></div>
+    <div class="card"><div class="k">配布</div><h3>署名付きパッケージ</h3><p><code>.hpk</code> は manifest、WASM、Python wheel、アセットをまとめたもの。Ed25519 で署名し、社内レジストリにも置ける。</p></div>
+    <div class="card"><div class="k">ドキュメント</div><h3>ファイルは必要なプラグインを記録する</h3><p>ドキュメントは、使った component の提供元と版を記録する。プラグインがない環境で開いても、データは保持し、表示は代替メッシュで行う。</p></div>
+  </div>
+</div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+"use strict";
+// ================= モデル =================
+const NX=8, NY=4, SP=10, X0=-NX*SP/2, Y0=-NY*SP/2;
+const SECT = [["H-200×100",181,21.3],["H-250×125",317,29.6],["H-300×150",481,36.7],["H-350×175",775,49.6],["H-400×200",1190,66.0],["H-450×200",1490,76.0],["H-500×200",1910,89.6]];
+const secIdx = n => SECT.findIndex(s=>s[0]===n);
+const E = []; let uid = 1;
+const add = (kind, o) => { const e = {id:uid++, kind, ...o}; E.push(e); return e; };
+const L = i => String.fromCharCode(65+i);
+for (let i=0;i<=NX;i++) for (let j=0;j<=NY;j++) add("Column",{name:`柱 X${i+1}-Y${L(j)}`, x:X0+i*SP, y:Y0+j*SP, section:"□-400×400×19"});
+for (let j=0;j<=NY;j++) for (let i=0;i<NX;i++) add("Beam",{name:`大梁 Y${L(j)} ${i+1}-${i+2}`, x1:X0+i*SP,y1:Y0+j*SP,x2:X0+(i+1)*SP,y2:Y0+j*SP, span:SP, edge:j===0||j===NY, trib:(j===0||j===NY)?5:10, section:"H-500×200", crane: i>=4 && j>0 && j<NY});
+for (let i=0;i<=NX;i++) for (let j=0;j<NY;j++) add("Beam",{name:`大梁 X${i+1} ${L(j)}-${L(j+1)}`, x1:X0+i*SP,y1:Y0+j*SP,x2:X0+i*SP,y2:Y0+(j+1)*SP, span:SP, edge:i===0||i===NX, trib:(i===0||i===NX)?5:10, section:"H-500×200", crane:false});
+for (let i=0;i<NX;i++) for (const j of [0,NY]) add("Wall",{name:`外壁 ${j?"北":"南"} ${i+1}`, x1:X0+i*SP,y1:Y0+j*SP,x2:X0+(i+1)*SP,y2:Y0+j*SP, finish:"ALC 100", fire:"準耐火 45分", opening: j===0&&(i===2||i===5)?"シャッター 6.0×5.0":"なし"});
+for (let j=0;j<NY;j++) for (const i of [0,NX]) add("Wall",{name:`外壁 ${i?"東":"西"} ${j+1}`, x1:X0+i*SP,y1:Y0+j*SP,x2:X0+i*SP,y2:Y0+(j+1)*SP, finish:"ALC 100", fire:"準耐火 45分", opening:"なし"});
+const eqn = ["NC旋盤","マシニングセンタ","プレス 200t","射出成形機","洗浄機","検査ステーション"];
+let seed=11; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+for (let r=0;r<2;r++) for (let k=0;k<7;k++){ const w=3+rnd()*3, d=2.5+rnd()*2.5; add("Equipment",{name:`${eqn[(r*2+k)%6]} #${r*7+k+1}`, x:X0+6+k*10.5, y:-9+r*15, w, d, mass:+(w*d*(1.5+rnd()*2)).toFixed(1)}); }
+add("Pipe",{name:"冷却水 200A", x1:X0+2,y1:Y0+3,x2:-X0-2,y2:Y0+3, sys:"冷却水"});
+add("Pipe",{name:"圧縮空気 80A", x1:X0+2,y1:Y0+4.2,x2:-X0-2,y2:Y0+4.2, sys:"圧縮空気"});
+const KIND = {Column:"柱",Beam:"梁",Wall:"壁",Equipment:"設備",Pipe:"配管"};
+const load = b => { const w = 1.0*b.trib + (b.crane?6:0); return {w, M:w*b.span*b.span/8}; };
+const ratio = b => load(b).M*1e6/(SECT[secIdx(b.section)][1]*1e3)/156.7;
+const weight = b => SECT[secIdx(b.section)][2]*b.span;
+const doc = { checked:false, opt:new Map(), undo:[] };
+
+// ================= 状態 =================
+let ws = "arch"; const sel = new Set(); let filter = new Set(Object.keys(KIND));
+const recent = [];
+const WS = [
+  {id:"arch",name:"意匠"},{id:"struct",name:"構造計算"},{id:"mep",name:"設備"},{id:"elec",name:"電気"},{id:"civil",name:"土木"},{id:"mech",name:"機械設計"},{id:"cam",name:"CAM"},
+  {id:"cfd",name:"流体"},{id:"env",name:"環境"},{id:"render",name:"パース"},{id:"qto",name:"積算"},{id:"pc",name:"点群"},{id:"construct",name:"施工"},{id:"factory",name:"工場"},{id:"dev",name:"Python・開発"}];
+const wsName = id => (WS.find(w=>w.id===id)||{name:"全体"}).name;
+const ctxObj = () => { const c = {ws, n:sel.size}; for (const k in KIND) c[k]=0; sel.forEach(id=>{ const e=E[id-1]; c[e.kind]++; }); return c; };
+
+// ================= プラグインとコマンド =================
+// when: [説明, 関数]
+const W = {
+  any:["常に", ()=>true],
+  sel:["何か選択中", c=>c.n>0],
+  beam:["梁を選択中", c=>c.Beam>0],
+  wall:["壁を選択中", c=>c.Wall>0],
+  eq:["設備を選択中", c=>c.Equipment>0],
+  col:["柱を選択中", c=>c.Column>0],
+  undo:["元に戻せる変更がある", ()=>doc.undo.length>0],
+  opt:["最適化の結果がある", ()=>doc.opt.size>0],
+};
+const PLUGINS = [];
+const CMDS = [];
+function plugin(id, name, tier, cmds){ const p={id,name,tier,on:true,active:false,cmds:[]}; PLUGINS.push(p);
+  for (const [cid,title,grp,wss,when,opts] of cmds){ const c={id:cid,title,grp,ws:wss,when:W[when]||W.any,plugin:p,...(opts||{})}; p.cmds.push(c); CMDS.push(c); } return p; }
+const log = (k,msg) => { const t=new Date().toTimeString().slice(0,8); jobsEl.insertAdjacentHTML("beforeend",`<div><span class="t">${t}</span> <span class="k">${k}</span> ${msg}</div>`); jobsEl.scrollTop=1e9; };
+const notimpl = c => () => log(c.plugin.id, `「${c.title}」を実行(モック: 動作の再現なし)`);
+
+plugin("core.edit","編集","native",[
+  ["core.undo","元に戻す","編集",["*"],"undo",{key:"Ctrl Z",ctx:true,run:()=>undo()}],
+  ["core.select.same","同じ種類をすべて選択","選択",["*"],"sel",{ctx:true,run:()=>{ const ks=new Set([...sel].map(i=>E[i-1].kind)); E.forEach(e=>{ if(ks.has(e.kind)&&filter.has(e.kind)) sel.add(e.id); }); refresh(); log("core.edit",`同種選択 → ${sel.size} 件`); }}],
+  ["core.select.none","選択解除","選択",["*"],"sel",{key:"Esc",run:()=>{ sel.clear(); refresh(); }}],
+  ["core.isolate","選択要素だけを表示","表示",["*"],"sel",{ctx:true}],
+  ["core.measure","距離を測る","表示",["*"],"any",{key:"M"}],
+  ["core.section","断面ボックス","表示",["*"],"any"],
+]);
+plugin("hashira.arch","建築意匠","native",[
+  ["arch.wall","壁","作成",["arch"],"any",{key:"Shift W"}],
+  ["arch.slab","床","作成",["arch"],"any"],
+  ["arch.roof","屋根","作成",["arch"],"any"],
+  ["arch.opening","開口を追加","開口",["arch"],"wall",{ctx:true}],
+  ["arch.door","ドア / シャッター","開口",["arch"],"wall"],
+  ["arch.finish","仕上げを変更","仕上げ",["arch"],"wall",{ctx:true}],
+  ["arch.room","室を配置","空間",["arch"],"any"],
+  ["arch.plan","平面図を作成","図面",["arch","construct"],"any"],
+  ["arch.sectionview","断面図を作成","図面",["arch","struct"],"any"],
+  ["arch.schedule","建具表","図面",["arch"],"any"],
+]);
+plugin("hashira.struct","構造","native",[
+  ["struct.column","柱","部材",["struct"],"any"],
+  ["struct.beam","梁","部材",["struct"],"any"],
+  ["struct.brace","ブレース","部材",["struct"],"any"],
+  ["struct.section","断面を変更","断面",["struct"],"beam",{ctx:true,run:()=>bulkSection()}],
+  ["struct.loads","荷重を推定","解析",["struct"],"any",{run:()=>log("hashira.struct",`Load 表現を ${E.filter(e=>e.kind==="Beam").length} 本に導出`)}],
+  ["struct.check","断面検定","解析",["struct"],"any",{ctx:true,run:()=>{ doc.checked=true; refresh(); const ng=E.filter(e=>e.kind==="Beam"&&ratio(e)>1).length; log("hashira.struct",`検定完了: NG ${ng} 本 / 梁は検定比で色分け`); }}],
+  ["struct.frame","骨組解析","解析",["struct"],"any",{run:()=>log("hashira.struct","骨組解析: 節点 54 / 要素 71 / 荷重ケース 3, faer LDLᵀ 0.6 ms")}],
+  ["struct.steel","鉄骨詳細・接合部","詳細",["struct"],"beam"],
+]);
+plugin("hashira.civil","土木","native",[
+  ["civil.tin","地形 TIN を作成","地形",["civil"],"any"],
+  ["civil.align","平面線形","線形",["civil"],"any"],
+  ["civil.profile","縦断","線形",["civil"],"any"],
+  ["civil.corridor","コリドー","線形",["civil"],"any"],
+  ["civil.grading","造成","造成",["civil"],"any"],
+  ["civil.volume","土量計算","造成",["civil","pc"],"any"],
+  ["civil.cross","横断図","線形",["civil"],"any"],
+]);
+plugin("hashira.pointcloud","点群","native",[
+  ["pc.import","点群を読み込む","入力",["pc"],"any"],
+  ["pc.register","位置合わせ","処理",["pc"],"any"],
+  ["pc.filter","ノイズ除去","処理",["pc"],"any"],
+  ["pc.section","点群から断面","抽出",["pc"],"any"],
+  ["pc.fit","点群から柱・梁を当てはめ","抽出",["pc","struct"],"any"],
+  ["pc.compare","設計との差分","比較",["pc","construct"],"any"],
+  ["pc.gs","3D Gaussian Splatting 出力","出力",["pc"],"any"],
+]);
+plugin("hashira.construct","施工","native",[
+  ["con.4d","工程を割り当て","4D",["construct"],"sel",{ctx:true}],
+  ["con.play","施工ステップを再生","4D",["construct"],"any"],
+  ["con.clash","干渉チェック","調整",["construct","struct"],"any"],
+  ["con.qty","数量を拾う","積算",["construct"],"any"],
+  ["con.crane","揚重計画","仮設",["construct"],"any"],
+]);
+plugin("hashira.factory","工場レイアウト","native",[
+  ["fac.place","設備を配置","レイアウト",["factory"],"any"],
+  ["fac.align","設備を整列","レイアウト",["factory"],"eq",{ctx:true}],
+  ["fac.flow","動線を描く","搬送",["factory"],"any"],
+  ["fac.des","離散事象シミュレーション","解析",["factory"],"any"],
+  ["fac.clear","保守エリアの干渉","解析",["factory"],"eq",{ctx:true}],
+]);
+plugin("jp.regs","日本法規パック","wasm",[
+  ["jp.fire","防火区画・耐火チェック","法規",["arch"],"any",{run:()=>log("jp.regs","耐火チェック: 外壁 24 面 OK / 準耐火 45分")}],
+  ["jp.light","採光・換気チェック","法規",["arch"],"any"],
+  ["jp.apply","確認申請図書を出力","申請",["arch"],"any"],
+  ["jp.nouhin","電子納品(SXF)を出力","納品",["civil","construct"],"any"],
+  ["jp.board","電子小黒板と写真を紐付け","写真",["construct"],"any"],
+]);
+plugin("acme.beam-opt","梁断面最適化","python",[
+  ["acme.beam-opt.run","梁断面最適化","最適化",["struct"],"any",{ctx:true,run:()=>beamOpt()}],
+  ["acme.beam-opt.apply","最適化結果を適用","最適化",["struct"],"opt",{ctx:true,run:()=>applyOpt()}],
+]);
+plugin("core.io","入出力","native",[
+  ["io.ifc","IFC 4.3 で書き出し","交換",["*"],"any"],
+  ["io.landxml","LandXML を読み込む","交換",["civil"],"any"],
+  ["io.dwg","DWG で書き出し","交換",["arch","civil"],"any"],
+]);
+plugin("core.python","Python","native",[
+  ["py.console","Python コンソールを開く","Python",["dev"],"any",{run:()=>btab("py")}],
+  ["py.record","マクロ記録を開始","Python",["dev"],"any",{run:()=>log("core.python","マクロ記録: 以降の操作を Python として記録(モック)")}],
+  ["py.stubs","型スタブ(.pyi)を生成","Python",["dev"],"any",{run:()=>log("core.python","hashira/_generated.pyi を生成: component 34 種")}],
+  ["py.jupyter","Jupyter カーネルを起動","Python",["dev"],"any"],
+  ["dev.reload","プラグインを再読み込み","開発",["dev"],"any",{key:"Ctrl Shift R"}],
+  ["dev.profile","プラグインの実行時間","開発",["dev"],"any",{run:()=>log("core.python","Rule 予算: hashira.struct 0.8ms / jp.regs 2.1ms / acme.beam-opt 待機中")}],
+]);
+plugin("hashira.mech","機械設計","native",[
+  ["mech.sketch","2D スケッチ","スケッチ",["mech"],"any",{key:"S"}],
+  ["mech.extrude","押し出し","作成",["mech"],"any",{key:"E"}],
+  ["mech.revolve","回転","作成",["mech"],"any"],
+  ["mech.hole","穴","修正",["mech"],"any",{key:"H"}],
+  ["mech.fillet","フィレット","修正",["mech"],"any"],
+  ["mech.chamfer","面取り","修正",["mech"],"any"],
+  ["mech.shell","シェル","修正",["mech"],"any"],
+  ["mech.pattern","矩形パターン","パターン",["mech"],"any"],
+  ["mech.mirror","ミラー","パターン",["mech"],"any"],
+  ["mech.constraint","拘束","アセンブリ",["mech"],"any"],
+  ["mech.drawing","図面を作成","図面",["mech"],"any"],
+  ["mech.fea","応力解析(FEA)","解析",["mech"],"any"],
+  ["mech.step","STEP で書き出し","交換",["mech"],"any"],
+]);
+plugin("hashira.render","パース","native",[
+  ["rd.camera","カメラを追加","カメラ",["render"],"any"],
+  ["rd.material","マテリアル","外観",["render"],"any"],
+  ["rd.sun","日照・時刻","外観",["render"],"any"],
+  ["rd.env","背景・空","外観",["render"],"any"],
+  ["rd.start","レンダリング開始","レンダリング",["render"],"any",{run:()=>{ log("hashira.render","パストレースを開始(GPU, 512 spp)"); startRender(); }}],
+  ["rd.save","画像を保存","出力",["render"],"any"],
+  ["rd.movie","ウォークスルー動画","出力",["render"],"any"],
+  ["rd.usd","USD で書き出し","出力",["render"],"any"],
+]);
+plugin("hashira.cfd","気流解析","native",[
+  ["cfd.domain","解析領域","設定",["cfd"],"any"],
+  ["cfd.bc","境界条件","設定",["cfd"],"any"],
+  ["cfd.heat","発熱源","設定",["cfd"],"any"],
+  ["cfd.mesh","格子を生成","格子",["cfd"],"any"],
+  ["cfd.run","解析を実行","解析",["cfd"],"any",{run:()=>log("hashira.cfd","GPU-LBM D3Q27: 2,150 万セル, 18,000 ステップ, 3 分 12 秒で収束(モック)")}],
+  ["cfd.contour","断面コンター","結果",["cfd"],"any"],
+  ["cfd.stream","流線","結果",["cfd"],"any"],
+  ["cfd.probe","プローブ","結果",["cfd"],"any"],
+]);
+plugin("ext.openfoam","OpenFOAM 連携","python",[
+  ["ofoam.run","OpenFOAM で詳細解析","詳細解析",["cfd"],"any",{run:()=>log("ext.openfoam","snappyHexMesh → simpleFoam を別プロセスで投入(ジョブ #2041, 推定 2 時間)")}],
+]);
+plugin("hashira.mep","設備(空調・衛生)","native",[
+  ["mep.duct","ダクト","作成",["mep"],"any"],["mep.pipe","配管","作成",["mep"],"any"],["mep.terminal","吹出口・吸込口","作成",["mep"],"any"],["mep.route","自動ルーティング","作成",["mep"],"any"],
+  ["mep.size","ダクトサイズ計算","計算",["mep"],"any"],["mep.pressure","静圧計算","計算",["mep"],"any"],["mep.load","空調負荷計算","計算",["mep","env"],"any"],
+  ["mep.clash","干渉チェック","調整",["mep"],"any",{run:()=>log("hashira.mep","干渉チェック: ダクト × 構造 2 件(YB 2-3: -120 mm, YD 6-7: -80 mm)")}],["mep.system","系統図を作成","図面",["mep"],"any"],
+]);
+plugin("hashira.elec","電気","native",[
+  ["el.sld","単線結線図","図面",["elec"],"any"],["el.load","負荷計算","計算",["elec"],"any"],["el.cable","ケーブルサイズ","計算",["elec"],"any"],["el.short","短絡電流","計算",["elec"],"any"],
+  ["el.coord","保護協調","計算",["elec"],"any"],["el.light","照度計算","照明",["elec"],"any"],["el.panel","盤リスト","出力",["elec"],"any"],
+]);
+plugin("hashira.env","環境・省エネ","native",[
+  ["env.shadow","日影図","日影",["env"],"any"],["env.isochrone","等時間日影図","日影",["env"],"any"],["env.sky","天空率","日影",["env"],"any"],
+  ["env.solar","日射量","日射",["env"],"any"],["env.energy","省エネ計算(BEI)","省エネ",["env"],"any"],["env.report","日影図を出力","出力",["env"],"any"],
+]);
+plugin("hashira.cam","CAM","native",[
+  ["cam.setup","段取り・原点","段取り",["cam"],"any"],["cam.face","面削り","2.5 軸",["cam"],"any"],["cam.contour","輪郭","2.5 軸",["cam"],"any"],["cam.pocket","ポケット","2.5 軸",["cam"],"any"],
+  ["cam.drill","穴あけ","穴",["cam"],"any"],["cam.sim","加工シミュレーション","検証",["cam"],"any"],["cam.post","ポスト処理(NC 出力)","出力",["cam"],"any"],["cam.sheet","段取り指示書","出力",["cam"],"any"],
+]);
+plugin("hashira.qto","積算","native",[
+  ["qto.take","数量を拾う","数量",["qto"],"any"],["qto.price","単価を適用","単価",["qto"],"any"],["qto.compare","前回と比較","比較",["qto"],"any"],["qto.excel","内訳書を出力(Excel)","出力",["qto"],"any"],
+]);
+CMDS.forEach(c => { if (!c.run) c.run = notimpl(c); });
+
+// ================= 実処理 =================
+function bulkSection(){
+  const bs=[...sel].map(i=>E[i-1]).filter(e=>e.kind==="Beam"); if(!bs.length) return;
+  const prev=new Map(bs.map(b=>[b.id,b.section]));
+  bs.forEach(b=>b.section=SECT[Math.max(0,secIdx(b.section)-1)][0]);
+  doc.undo.push({name:"断面を1サイズ下げる",prev}); refresh(); log("hashira.struct",`${bs.length} 本の断面を1サイズ下げた(Undo 可)`);
+}
+function beamOpt(){
+  log("acme.beam-opt","プラグインを起動(Python プロセス, venv: acme-beam-opt)");
+  log("acme.beam-opt","Snapshot を共有メモリで受け取り: Beam 76 行 × 列 [span, trib, crane, rep:Load.M]");
+  doc.opt.clear(); let before=0, after=0;
+  E.filter(e=>e.kind==="Beam").forEach(b=>{ const M=load(b).M; let k=SECT.findIndex(s=>M*1e6/(s[1]*1e3)/156.7<=1); if(k<0) k=SECT.length-1;
+    before+=weight(b); after+=SECT[k][2]*b.span; if (SECT[k][0]!==b.section) doc.opt.set(b.id,SECT[k][0]); });
+  doc.checked=true;
+  log("acme.beam-opt",`ChangeSet: ${doc.opt.size} 件 / ${(before/1000).toFixed(1)} t → ${(after/1000).toFixed(1)} t(${((1-after/before)*100).toFixed(1)}% 減)。梁を選ぶとリボン左端の「修正」パネルの「最適化結果を適用」で反映`);
+  btab("job"); refresh();
+}
+function applyOpt(){
+  const prev=new Map(); doc.opt.forEach((s,id)=>{ prev.set(id,E[id-1].section); E[id-1].section=s; });
+  doc.undo.push({name:"梁断面最適化",prev}); log("tx",`commit「梁断面最適化」${prev.size} 要素`); doc.opt.clear(); refresh();
+}
+function undo(){ const u=doc.undo.pop(); if(!u) return; u.prev.forEach((s,id)=>E[id-1].section=s); log("tx",`undo「${u.name}」`); refresh(); }
+
+// ================= 描画 =================
+const $ = id => document.getElementById(id);
+const plan=$("plan"), jobsEl=$("jobs");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function rcol(r){ return r>1?css("--bad"):r>.85?css("--warn"):r>.6?css("--ok"):css("--lowr"); }
+
+// アイコン(24 グリッドの線画)
+const ICONS = {
+  undo:"M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4", redo:"M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h4",
+  select:"M5 3l13 8-6 1.5L9 19z", eye:"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+  hide:"M3 3l18 18M10.5 6.1A9 9 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3 3.6M6.6 7.6A17 17 0 0 0 2 12s4 6 10 6a9 9 0 0 0 4-1",
+  ruler:"M3 16 16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2", cube:"M12 2l9 5v10l-9 5-9-5V7zM12 12l9-5M12 12v10M12 12 3 7",
+  wall:"M2 9h20v6H2zM6 9l-4 4M11 9l-6 6M16 9l-6 6M21 9l-6 6", slab:"M2 14l6-5h14l-6 5zM2 14v3h14v-3M16 17l6-5v-3",
+  roof:"M2 12 12 4l10 8M5 10v10h14V10", opening:"M3 4h18v16H3zM8 9h8v6H8z", door:"M6 21V3h10v18M3 21h18M13 12h.01",
+  roller:"M4 4h13v5H4zM17 6h3v6h-8v3M11 15h2v6h-2z", room:"M3 3h18v18H3zM3 13h7v8M13 3v6h8",
+  plan:"M3 3h18v18H3zM3 10h8v11M15 3v8h6M11 15h4", secmark:"M2 12h6M16 12h6M12 6a6 6 0 1 1 0 12 6 6 0 0 1 0-12M12 6v12",
+  table:"M3 4h18v16H3zM3 9h18M3 14h18M9 4v16", column:"M8 4h8v16H8zM5 4h14M5 20h14",
+  beam:"M3 6h18M3 18h18M12 6v12M3 6v2M21 6v2M3 18v-2M21 18v-2", brace:"M4 3v18M20 3v18M4 3l16 18M20 3 4 21M2 3h20M2 21h20",
+  load:"M5 2v9M12 2v9M19 2v9M3 9l2 2 2-2M10 9l2 2 2-2M17 9l2 2 2-2M2 16h20M4 16v4M20 16v4", check:"M3 21h18M6 21V11M11 21V5M16 21v-7M20 21v-3",
+  frame:"M3 20V8h18v12M3 8l9-5 9 5M12 8v12M3 14h18", bolt:"M4 4h16v6H4zM10 10v10h4V10M7 7h.01M17 7h.01",
+  terrain:"M2 19l6-8 4 5 3-4 7 7zM2 19h20", align:"M3 20c7 0 4-14 11-14h7M6 17l2 2M12 9l2 2", profile:"M2 15l5-4 5 3 5-7 5 3M2 20h20",
+  corridor:"M5 21 10 3M19 21 14 3M12 5v2M12 10v2M12 15v2", grading:"M2 18h6l4-6h4l6-4M2 21h20",
+  cloud:"M5 8h.6M9 5h.6M13 7h.6M17 5h.6M7 12h.6M11 11h.6M15 12h.6M19 10h.6M4 16h.6M9 17h.6M13 15h.6M17 17h.6M11 20h.6M20 15h.6",
+  target:"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 1v6M12 17v6M1 12h6M17 12h6", funnel:"M3 4h18l-7 8v6l-4 2v-8z",
+  compare:"M3 3h12v12H3zM9 9h12v12H9z", gantt:"M3 4v16M3 6h8M7 11h10M12 16h9", play:"M7 4l13 8-13 8z",
+  clash:"M3 7h11v11H3zM10 3h11v11H10z", calc:"M5 2h14v20H5zM8 5h8v4H8zM8 13h.6M12 13h.6M16 13h.6M8 17h.6M12 17h.6M16 17h.6",
+  crane:"M6 21V3h14M6 7l14-4M16 3v7M14 10h4v3h-4zM3 21h7", machine:"M3 9h18v9H3zM7 9V5h10v4M6 18v3M18 18v3M7 13h4",
+  alignl:"M4 3v18M8 6h11v4H8zM8 14h7v4H8z", flow:"M3 18c6 0 5-11 11-11h7M18 4l3 3-3 3", clock:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2",
+  zone:"M3 3h18v18H3zM8 8h8v8H8zM3 3l5 5M21 3l-5 5M3 21l5-5M21 21l-5-5",
+  fire:"M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 1.5-4.5 3-6.5.5 2 1.5 3 2.5 3 .5-3-.5-5.5.5-8.5z",
+  sun:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
+  stamp:"M6 2h9l5 5v15H6zM15 2v5h5M9 14l2 2 4-4", docout:"M6 2h9l5 5v15H6zM15 2v5h5M12 11v7M9 15l3 3 3-3",
+  camera:"M3 7h4l2-3h6l2 3h4v13H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7",
+  opt:"M12 2l2.5 6.5L21 11l-6.5 2.5L12 20l-2.5-6.5L3 11l6.5-2.5zM19 17v4M17 19h4", apply:"M4 12l5 5L20 6",
+  exp:"M14 3h7v7M21 3l-9 9M19 14v7H3V5h7", imp:"M14 10 3 21M3 14v7h7M8 3h13v13",
+  term:"M3 4h18v16H3zM7 9l3 3-3 3M12 15h5", rec:"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+  braces:"M8 3C5 3 6 8 5 10s-2 2-2 2 1 0 2 2 0 8 3 8M16 3c3 0 2 5 3 7s2 2 2 2-1 0-2 2 0 8-3 8", nb:"M5 3h14v18H5zM9 3v18M12 8h4M12 12h4",
+  reload:"M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5", box:"M4 4h16v16H4z",
+  open:"M3 6h7l2 2h9v12H3z", save:"M4 3h13l3 3v15H4zM8 3v6h8V3M7 14h10v7H7z", sync:"M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5",
+  print:"M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z", fit:"M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M8 8h8v8H8z",
+  zoom:"M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M21 21l-6-6M7 10h6M10 7v6", pan:"M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3",
+  wheel:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 3v5M12 16v5M3 12h5M16 12h5",
+  detail:"M4 6h16M4 12h10M4 18h6", crop:"M6 2v16h16M2 6h16v16",
+};
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]||ICONS.box}"/></svg>`;
+const ICON_OF = [
+  [/^core\.undo/,"undo"],[/^core\.select/,"select"],[/^core\.isolate/,"eye"],[/^core\.measure/,"ruler"],[/^core\.section/,"cube"],
+  [/^arch\.wall/,"wall"],[/^arch\.slab/,"slab"],[/^arch\.roof/,"roof"],[/^arch\.opening/,"opening"],[/^arch\.door/,"door"],[/^arch\.finish/,"roller"],
+  [/^arch\.room/,"room"],[/^arch\.plan/,"plan"],[/^arch\.sectionview/,"secmark"],[/^arch\.schedule/,"table"],
+  [/^struct\.column/,"column"],[/^struct\.beam/,"beam"],[/^struct\.brace/,"brace"],[/^struct\.section/,"beam"],[/^struct\.loads/,"load"],
+  [/^struct\.check/,"check"],[/^struct\.frame/,"frame"],[/^struct\.steel/,"bolt"],
+  [/^civil\.tin/,"terrain"],[/^civil\.align/,"align"],[/^civil\.profile/,"profile"],[/^civil\.corridor/,"corridor"],[/^civil\.grading/,"grading"],[/^civil\.volume/,"cube"],
+  [/^pc\.import/,"cloud"],[/^pc\.register/,"target"],[/^pc\.filter/,"funnel"],[/^pc\.section/,"secmark"],[/^pc\.fit/,"column"],[/^pc\.compare/,"compare"],[/^pc\.gs/,"cloud"],
+  [/^con\.4d/,"gantt"],[/^con\.play/,"play"],[/^con\.clash/,"clash"],[/^con\.qty/,"calc"],[/^con\.crane/,"crane"],
+  [/^fac\.place/,"machine"],[/^fac\.align/,"alignl"],[/^fac\.flow/,"flow"],[/^fac\.des/,"clock"],[/^fac\.clear/,"zone"],
+  [/^jp\.fire/,"fire"],[/^jp\.light/,"sun"],[/^jp\.apply/,"stamp"],[/^jp\.nouhin/,"docout"],[/^jp\.board/,"camera"],
+  [/beam-opt\.run/,"opt"],[/beam-opt\.apply/,"apply"],[/^io\.landxml/,"imp"],[/^io\./,"exp"],
+  [/^py\.console/,"term"],[/^py\.record/,"rec"],[/^py\.stubs/,"braces"],[/^py\.jupyter/,"nb"],[/^dev\.reload/,"reload"],[/^dev\.profile/,"clock"],
+];
+const iconOf = c => (ICON_OF.find(([r])=>r.test(c.id)) || [0, c.plugin.tier==="python" ? "term" : "box"])[1];
+const selDesc = ctx => Object.keys(KIND).filter(k=>ctx[k]).map(k=>`${KIND[k]} ${ctx[k]}`).join("・");
+
+function drawPlan(){
+  const ink=css("--ink"), mute=css("--mute"), sc=css("--sel"), gl=css("--planline"), poche=css("--poche"), acc=css("--accent");
+  const emph = {arch:["Wall"],struct:["Beam","Column"],factory:["Equipment"],construct:[],civil:[],pc:[],dev:[]}[ws] || [];
+  const op = (k,e) => !filter.has(k) ? 0 : (emph.length && !emph.includes(k) ? .35 : 1) * (e && pluginOn("hashira.construct") && STAGE[k]>t4d ? .12 : 1);
+  const XR=-X0, YB=-Y0, T=(x,y,t,o="")=>`<text x="${x}" y="${y}" ${o}>${t}</text>`;
+  let s = `<g font-family="${css("--f-body")}" fill="${ink}">`;
+  // 通り芯と符号
+  for (let i=0;i<=NX;i++){ const x=X0+i*SP; s+=`<line x1="${x}" y1="${Y0-8.2}" x2="${x}" y2="${YB+4}" stroke="${gl}" stroke-width=".09" stroke-dasharray="3 .6 .5 .6"/><circle cx="${x}" cy="${Y0-10}" r="1.8" fill="#fff" stroke="${ink}" stroke-width=".12"/>`+T(x,Y0-9.55,"X"+(i+1),'font-size="1.25" text-anchor="middle"'); }
+  for (let j=0;j<=NY;j++){ const y=Y0+j*SP; s+=`<line x1="${X0-8.2}" y1="${y}" x2="${XR+4}" y2="${y}" stroke="${gl}" stroke-width=".09" stroke-dasharray="3 .6 .5 .6"/><circle cx="${X0-10}" cy="${y}" r="1.8" fill="#fff" stroke="${ink}" stroke-width=".12"/>`+T(X0-10,y+.45,"Y"+L(j),'font-size="1.25" text-anchor="middle"'); }
+  // 寸法線(mm)
+  const tick=(x,y)=>`<line x1="${x-.45}" y1="${y+.45}" x2="${x+.45}" y2="${y-.45}" stroke="${ink}" stroke-width=".14"/>`;
+  const dimH=(y,xs,lab)=>{ let d=`<line x1="${xs[0]-.8}" y1="${y}" x2="${xs[xs.length-1]+.8}" y2="${y}" stroke="${ink}" stroke-width=".07"/>`; xs.forEach(x=>d+=tick(x,y)); for(let k=0;k<xs.length-1;k++) d+=T((xs[k]+xs[k+1])/2,y-.5,lab(k),'font-size="1.05" text-anchor="middle"'); return d; };
+  const dimV=(x,ys,lab)=>{ let d=`<line x1="${x}" y1="${ys[0]-.8}" x2="${x}" y2="${ys[ys.length-1]+.8}" stroke="${ink}" stroke-width=".07"/>`; ys.forEach(y=>d+=tick(x,y)); for(let k=0;k<ys.length-1;k++){ const m=(ys[k]+ys[k+1])/2; d+=T(x-.5,m,lab(k),`font-size="1.05" text-anchor="middle" transform="rotate(-90 ${x-.5} ${m})"`); } return d; };
+  const gx=[...Array(NX+1)].map((_,i)=>X0+i*SP), gy=[...Array(NY+1)].map((_,j)=>Y0+j*SP);
+  s += dimH(Y0-4,gx,()=> (SP*1000).toLocaleString()) + dimH(Y0-6.4,[X0,XR],()=>(NX*SP*1000).toLocaleString());
+  s += dimV(X0-4,gy,()=> (SP*1000).toLocaleString()) + dimV(X0-6.4,[Y0,YB],()=>(NY*SP*1000).toLocaleString());
+  // ワークスペース固有の下敷き
+  if (ws==="civil"){ for(let k=0;k<7;k++){ const r=48+k*5; s+=`<ellipse cx="-6" cy="4" rx="${r}" ry="${r*.55}" fill="none" stroke="${css("--warn")}" stroke-width=".1" opacity=".6"/>`; } s+=T(XR+2,Y0-1,"等高線 1.0 m",`font-size="1.1" fill="${mute}"`); }
+  if (ws==="pc"||(pcOverlay&&pluginOn("hashira.pointcloud"))){ let ps=""; seed=5; for(let k=0;k<1400;k++){ const x=X0-4+rnd()*(NX*SP+8), y=Y0-4+rnd()*(NY*SP+8); ps+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r=".16"/>`; } s+=`<g fill="${css("--wasm")}" opacity=".5">${ps}</g>`; seed=99; }
+  // 室名
+  s += T(5,14.6,"製造エリア",`font-size="1.3" text-anchor="middle" fill="${mute}"`)+T(5,16.4,`${(NX*SP*NY*SP).toLocaleString()}.00 m²`,`font-size="1.05" text-anchor="middle" fill="${mute}"`);
+  // 要素(梁 → 設備 → 配管 → 壁 → 柱)
+  for (const e of E.filter(e=>e.kind==="Beam")){ if(!filter.has("Beam")) break; const on=sel.has(e.id), pending=doc.opt.has(e.id);
+    const sec = pending?doc.opt.get(e.id):e.section; const wdt=.12+SECT[secIdx(sec)][1]/1910*.5;
+    const strong = ws==="struct"; const col = on?sc : (strong&&doc.checked)? rcol(ratio({...e,section:sec})) : strong? "#4d5864" : mute;
+    s+=`<line data-id="${e.id}" x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${col}" stroke-width="${on?wdt+.3:strong?wdt:.1}" opacity="${op("Beam",e)}" ${pending?'stroke-dasharray="1.2 .5"':strong?"":'stroke-dasharray=".9 .45"'}/>`; }
+  for (const e of E.filter(e=>e.kind==="Equipment")){ if(!filter.has("Equipment")) break; const on=sel.has(e.id), x=e.x-e.w/2, y=e.y-e.d/2;
+    s+=`<g opacity="${op("Equipment",e)}"><rect data-id="${e.id}" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${e.w.toFixed(2)}" height="${e.d.toFixed(2)}" fill="${on?sc:acc}" fill-opacity="${on?.18:.06}" stroke="${on?sc:ink}" stroke-width="${on?.25:.1}" style="cursor:pointer"/>`
+      + `<rect x="${(x+.5).toFixed(2)}" y="${(y-.9).toFixed(2)}" width="${(e.w-1).toFixed(2)}" height=".9" fill="none" stroke="${mute}" stroke-width=".06" stroke-dasharray=".4 .3"/>`
+      + T(e.x.toFixed(2),(e.y+.35).toFixed(2),e.name.replace(/ #\d+$/,""),`font-size=".8" text-anchor="middle" fill="${on?sc:mute}" pointer-events="none"`)+`</g>`; }
+  for (const e of E.filter(e=>e.kind==="Pipe")){ if(!filter.has("Pipe")) break; const on=sel.has(e.id), c=on?sc:(e.sys==="冷却水"?"#2a7fb8":"#b06a12");
+    s+=`<g opacity="${op("Pipe",e)}"><line data-id="${e.id}" x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${c}" stroke-width="${on?.45:.22}" stroke-dasharray="${e.sys==="冷却水"?"":"2 .4 .3 .4"}"/>`+T(e.x1+1,e.y1-.35,e.name,`font-size=".85" fill="${c}"`)+`</g>`; }
+  for (const e of E.filter(e=>e.kind==="Wall")){ if(!filter.has("Wall")) break; const on=sel.has(e.id), o=op("Wall",e), sh=e.opening!=="なし";
+    s+=`<g opacity="${o}"><line data-id="${e.id}" x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${on?sc:ink}" stroke-width=".56"/><line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${sh?"#fff":on?"#cfe2f7":poche}" stroke-width=".36" pointer-events="none"/>`
+      + (sh?`<line x1="${e.x1+2}" y1="${e.y1}" x2="${e.x2-2}" y2="${e.y2}" stroke="${ink}" stroke-width=".08" stroke-dasharray=".5 .35" pointer-events="none"/>`+T((e.x1+e.x2)/2,e.y1-1.1,"SS 6000×5000",`font-size=".85" text-anchor="middle" fill="${mute}"`):"")+`</g>`; }
+  for (const e of E.filter(e=>e.kind==="Column")){ if(!filter.has("Column")) break; const on=sel.has(e.id);
+    s+=`<rect data-id="${e.id}" x="${e.x-.55}" y="${e.y-.55}" width="1.1" height="1.1" fill="${on?sc:ink}" opacity="${op("Column",e)}" style="cursor:pointer"/>`; }
+  // 図面の付帯情報: 方位・ビュー名・縮尺バー
+  s += `<g transform="translate(${XR+8} ${Y0-9})"><circle r="2.2" fill="none" stroke="${ink}" stroke-width=".1"/><path d="M0 -2.2 L.8 .8 L0 .2 L-.8 .8Z" fill="${ink}"/>`+T(0,-2.7,"N",'font-size="1.1" text-anchor="middle"')+`</g>`;
+  s += `<g transform="translate(${X0-10} ${YB+8.5})"><circle r="1.7" fill="none" stroke="${ink}" stroke-width=".12"/><line x1="-1.7" y1="0" x2="1.7" y2="0" stroke="${ink}" stroke-width=".1"/>`+T(0,-.4,"1",'font-size=".9" text-anchor="middle"')+T(0,1.2,"A-201",'font-size=".7" text-anchor="middle"')
+    + T(2.6,.1,"1FL 平面図",'font-size="1.6" font-weight="700"')+`<line x1="2.6" y1=".7" x2="20" y2=".7" stroke="${ink}" stroke-width=".14"/>`+T(2.6,2.2,"S = 1:200",`font-size="1" fill="${mute}"`)+`</g>`;
+  s += `<g transform="translate(${XR-10} ${YB+8.5})">`+[0,1,2,3,4].map(k=>`<rect x="${k*2}" y="0" width="2" height=".5" fill="${k%2?"#fff":ink}" stroke="${ink}" stroke-width=".06"/>`).join("")+T(0,-.5,"0",'font-size=".8" text-anchor="middle"')+T(10,-.5,"10 m",'font-size=".8" text-anchor="middle"')+`</g>`;
+  // 透明な当たり判定
+  for (const e of E){ if(!filter.has(e.kind)||!(e.kind==="Beam"||e.kind==="Wall"||e.kind==="Pipe")) continue; s+=`<line data-id="${e.id}" x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="transparent" stroke-width="1.4" style="cursor:pointer"/>`; }
+  plan.innerHTML = s + `</g>`;
+}
+plan.addEventListener("click", ev => { const id = +ev.target.getAttribute("data-id");
+  if (!ev.shiftKey) sel.clear(); if (id){ sel.has(id)&&ev.shiftKey ? sel.delete(id) : sel.add(id); } refresh(); });
+plan.addEventListener("mousemove", ev => { const m=plan.getScreenCTM(); if(!m) return; const p=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(m.inverse());
+  $("xy").textContent = `X ${(p.x*1000).toFixed(0).padStart(7)}  Y ${(-p.y*1000).toFixed(0).padStart(7)} mm`; });
+
+function drawWs(){
+  const ctx=ctxObj();
+  $("wsbar").innerHTML = WS.map(w=>`<button aria-pressed="${w.id===ws}" data-ws="${w.id}">${w.name}</button>`).join("")
+    + (sel.size ? `<button class="ctxtab" aria-pressed="false" tabindex="-1" title="選択に応じて現れるコンテキスト タブ">修正 | ${selDesc(ctx)}</button>` : "");
+  $("wsbar").querySelectorAll("[data-ws]").forEach(b=>b.onclick=()=>{ ws=b.dataset.ws; const W=WSV[ws]; if (W && pluginOn((VIEWS.find(v=>v.id===W.panel)||{}).plugin)){ view=W.panel; sideOpen=true; lastView=null; } refresh(); }); }
+const inWs = c => c.ws.includes("*") || c.ws.includes(ws);
+function rbtn(c, size, ok){
+  const bdg = c.plugin.tier==="python" ? `<span class="bdg" style="background:var(--py)">Py</span>` : c.plugin.tier==="wasm" ? `<span class="bdg" style="background:var(--wasm)">W</span>` : "";
+  return `<button class="rb ${size}" data-cmd="${c.id}" ${ok?"":"disabled"} title="${c.title}&#10;${c.plugin.name}(${c.plugin.id})${c.key?"&#10;ショートカット: "+c.key:""}${ok?"":"&#10;使用条件: "+c.when[0]}"><span class="ico">${ic(iconOf(c))}${bdg}</span><span>${c.title}</span></button>`;
+}
+function rpanel(title, cs, ctx, cls=""){
+  const big = cs.length<=3 ? cs : cs.slice(0,2), small = cs.length<=3 ? [] : cs.slice(2);
+  let b = big.map(c=>rbtn(c,"L",c.when[1](ctx))).join("");
+  for (let i=0;i<small.length;i+=3) b += `<div class="stack">${small.slice(i,i+3).map(c=>rbtn(c,"S",c.when[1](ctx))).join("")}</div>`;
+  return `<div class="rpanel ${cls}"><div class="rbody">${b}</div><div class="rtitle">${title}</div></div>`;
+}
+function drawRibbon(){
+  const ctx = ctxObj(); const groups = {};
+  CMDS.filter(c=>c.plugin.on && inWs(c) && !c.ws.includes("*")).forEach(c=>(groups[c.grp]=groups[c.grp]||[]).push(c));
+  CMDS.filter(c=>c.plugin.on && c.ws.includes("*") && ["編集","交換"].includes(c.grp)).forEach(c=>(groups[c.grp]=groups[c.grp]||[]).push(c));
+  const cs = sel.size ? CMDS.filter(c=>c.plugin.on && c.ctx && c.when[1](ctx) && inWs(c)) : [];
+  $("ribbon").innerHTML = (cs.length ? rpanel(`修正 | ${selDesc(ctx)}`, cs, ctx, "ctxp") : "") + Object.entries(groups).map(([g,list])=>rpanel(g,list,ctx)).join("");
+  $("ribbon").querySelectorAll("[data-cmd]").forEach(b=>b.onclick=()=>exec(b.dataset.cmd));
+}
+function drawCtx(){
+  const ctx = ctxObj(); const blocked = CMDS.filter(c=>c.plugin.on && inWs(c) && !c.when[1](ctx)).length;
+  const f = (k,v) => `<span class="fld">${k}<span class="box">${v}</span></span>`;
+  let h;
+  if (!sel.size) h = `<span class="mode">選択</span><span class="vs"></span>${f("ビュー",(WSV[ws]||WSV.arch).view)}${f("ワークスペース",wsName(ws))}<span class="vs"></span><span class="fld">図面の要素をクリックして選択。Shift+クリックで追加、Esc で解除</span>`;
+  else { const e = E[[...sel][0]-1], one = Object.keys(KIND).filter(k=>ctx[k]).length===1;
+    const extra = !one ? "" : e.kind==="Beam" ? f("タイプ",doc.opt.get(e.id)||e.section)+f("参照レベル","2FL")+f("オフセット","0.0")
+      : e.kind==="Wall" ? f("位置合わせ","壁芯")+f("高さ","12000")+f("仕上げ",e.finish) : e.kind==="Column" ? f("タイプ",e.section)+f("上部","RFL")
+      : e.kind==="Equipment" ? f("基準","1FL")+f("回転","0°") : f("系統",e.sys)+f("高さ","FL+8000");
+    h = `<span class="mode on">修正 | ${selDesc(ctx)}</span><span class="vs"></span>${extra}<span class="vs"></span><span class="fld">使えるコマンドはリボン左端の緑のパネル。条件を満たさない ${blocked} 件はグレー表示</span>`; }
+  $("ctx").innerHTML = h;
+}
+const KCOL = {Column:"#1d2126",Beam:"#6b7682",Wall:"#c4c9cf",Equipment:"#bcd6f2",Pipe:"#2a7fb8"};
+// ---- アクティビティバー: 左端の縦アイコン。コアとプラグインが「パネル」を貢献する ----
+Object.assign(ICONS, {
+  layers:"M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", search:"M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M21 21l-6-6",
+  puzzle:"M4 7h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4h-4a2 2 0 1 0-4 0H4v-4a2 2 0 1 0 0-4z",
+  gear:"M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M10 2h4l.6 2.8 2.5 1.4 2.7-.9 2 3.4-2.1 1.9v2.8l2.1 1.9-2 3.4-2.7-.9-2.5 1.4L14 22h-4l-.6-2.8-2.5-1.4-2.7.9-2-3.4L4.3 13.4v-2.8L2.2 8.7l2-3.4 2.7.9 2.5-1.4z",
+  text:"M5 5h14M12 5v15M9 20h6", dim:"M3 12h18M3 8v8M21 8v8M6 9l-3 3 3 3M18 9l3 3-3 3",
+});
+let view = "explorer", sideOpen = true, lastView = null, pcOverlay = false, t4d = 5, regsRun = false, tool = "select";
+const STAGE = {Column:1, Beam:2, Wall:3, Pipe:4, Equipment:5};
+const STAGE_NAME = ["着工前","鉄骨建方(柱) 2027-05","鉄骨建方(梁) 2027-06","外装 2027-07","設備配管 2027-08","設備搬入 2027-09"];
+const pluginOn = id => !id || (PLUGINS.find(p=>p.id===id)||{on:false}).on;
+const visibleV = v => !!v && pluginOn(v.plugin) && (!v.ws || v.ws.includes(ws));
+const beamTons = f => E.filter(e=>e.kind==="Beam").reduce((s,b)=>s+SECT[secIdx(f(b))][2]*b.span,0)/1000;
+const chip = (cls,t) => `<span class="st ${cls}">${t}</span>`;
+const VIEWS = [
+  {id:"explorer", title:"プロジェクト ブラウザ", icon:"open", grp:"core", static:true,
+   render:()=>`<div class="tree">${$("treeTpl").innerHTML}</div>`,
+   bind:b=>b.querySelectorAll(".lf").forEach(l=>{ l.insertAdjacentHTML("afterbegin",ic(l.dataset.ic)); l.onclick=()=>log("view",`ビュー「${l.textContent}」を開く(モック: 1FL のみ)`); })},
+  {id:"layers", title:"表示とカテゴリ", icon:"layers", grp:"core",
+   render:()=>{ const cnt={}; E.forEach(e=>cnt[e.kind]=(cnt[e.kind]||0)+1);
+     return `<div class="subh">カテゴリの表示</div>`+Object.entries(KIND).map(([k,n])=>`<label class="li"><input type="checkbox" data-f="${k}" ${filter.has(k)?"checked":""}><span class="sw" style="background:${KCOL[k]}"></span>${n}<span class="n">${cnt[k]}</span></label>`).join("")
+       + `<div class="subh">重ねて表示</div><label class="li"><input type="checkbox" id="ovPc" ${pcOverlay?"checked":""} ${pluginOn("hashira.pointcloud")?"":"disabled"}>現況点群(点群アドイン)</label>`
+       + `<p class="note">ワークスペースを切り替えると、そのワークスペースで主に扱うカテゴリが濃く、それ以外が薄く表示される。</p>`; },
+   bind:b=>{ b.querySelectorAll("[data-f]").forEach(i=>i.onchange=()=>{ i.checked?filter.add(i.dataset.f):filter.delete(i.dataset.f); [...sel].forEach(id=>{ if(!filter.has(E[id-1].kind)) sel.delete(id); }); refresh(); });
+     const o=b.querySelector("#ovPc"); if(o) o.onchange=()=>{ pcOverlay=o.checked; refresh(); }; }},
+  {id:"search", title:"コマンドを検索", icon:"search", grp:"core",
+   render:()=>`<div class="srch"><input id="sq" placeholder="例: 梁 最適、点群、py" autocomplete="off" aria-label="コマンドを検索"></div><div id="sres"></div>`,
+   bind:b=>{ const q=b.querySelector("#sq"); q.oninput=()=>VIEWS.find(v=>v.id==="search").update(b); },
+   update:b=>{ const q=b.querySelector("#sq").value.trim(), ctx=ctxObj();
+     const rs=CMDS.filter(c=>c.plugin.on).map(c=>{ const s=fuzzy(q,`${c.title} ${c.id} ${c.plugin.name} ${c.grp}`); return s?{c,s:s+(c.when[1](ctx)?8:-20)+(inWs(c)?6:0),ok:c.when[1](ctx)}:null; }).filter(Boolean).sort((a,b)=>b.s-a.s).slice(0,40);
+     b.querySelector("#sres").innerHTML = rs.map(r=>`<div class="pr ${r.ok?"":"dis"}" data-run2="${r.c.id}"><span class="pico">${ic(iconOf(r.c))}</span><span class="tt">${hl(r.c.title,q)}</span><span class="meta">${r.c.plugin.name}${r.ok?"":" · 条件: "+r.c.when[0]}</span></div>`).join("") || `<p class="note">該当なし</p>`;
+     b.querySelectorAll("[data-run2]").forEach(d=>d.onclick=()=>exec(d.dataset.run2)); }},
+  {id:"addins", title:"アドイン", icon:"puzzle", grp:"core",
+   render:()=>`<div class="subh">インストール済み <span class="mono">${PLUGINS.filter(p=>p.on).length}/${PLUGINS.length}</span></div>` + PLUGINS.map(p=>{ const nv=VIEWS.filter(v=>v.plugin===p.id).length;
+     return `<div class="addin"><label class="li" title="${p.id}"><input type="checkbox" data-p="${p.id}" ${p.on?"checked":""} ${p.id.startsWith("core.")?"disabled":""}><b>${p.name}</b><span class="tier t-${p.tier}">${p.tier}</span></label><div class="am mono">${p.id} · コマンド ${p.cmds.length}${nv?` · パネル ${nv}`:""} · ${p.active?"起動済み":"未起動"}</div></div>`; }).join("")
+     + `<p class="note">チェックを外すと、そのアドインが貢献したリボンのボタン、左端のアイコン、プロパティのグループがまとめて消える。</p>`,
+   bind:b=>b.querySelectorAll("[data-p]").forEach(i=>i.onchange=()=>{ const p=PLUGINS.find(x=>x.id===i.dataset.p); p.on=i.checked; log("plugins",`${p.id} を${p.on?"有効化":"無効化"}: リボン・アクティビティバー・プロパティの貢献を${p.on?"追加":"除去"}`); refresh(); })},
+  // ---- プラグインが貢献するパネル ----
+  {id:"beamopt", ws:["struct","qto"], plugin:"acme.beam-opt", title:"梁断面最適化", icon:"opt", grp:"plugin", badge:()=>doc.opt.size||"",
+   render:()=>{ const before=beamTons(b=>b.section), after=beamTons(b=>doc.opt.get(b.id)||b.section);
+     return pgroup("問題設定",[["目的","鋼材重量の最小化"],["制約","検定比 ≤ 1.00"],["許容応力度 fb","156.7 N/mm²"],["設計変数",`梁 ${E.filter(e=>e.kind==="Beam").length} 本 × H形鋼 ${SECT.length} 種`],["実行環境","Python(別プロセス)"]])
+       + `<div class="acts"><button class="btn pri" data-x="acme.beam-opt.run">最適化を実行</button></div>`
+       + (doc.opt.size ? pgroup("提案(ChangeSet)",[["変更する梁",doc.opt.size+" 本"],["鋼材量",`${before.toFixed(1)} t → ${after.toFixed(1)} t`],["削減率",((1-after/before)*100).toFixed(1)+" %"]],"",true)
+           + `<div class="acts"><button class="btn pri" data-x="acme.beam-opt.apply">すべて適用</button><button class="btn" id="optDrop">破棄</button></div><p class="note">平面図の破線が提案断面。梁を選ぶとプロパティに提案値が出る。適用は Undo できる。</p>`
+         : `<p class="note">実行すると、モデルのスナップショットをプラグインに渡し、変更案(ChangeSet)だけを受け取る。モデルは適用するまで変わらない。</p>`); },
+   bind:b=>{ b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>{ if(x.dataset.x.endsWith(".run")) ws="struct"; exec(x.dataset.x); }); const d=b.querySelector("#optDrop"); if(d) d.onclick=()=>{ doc.opt.clear(); log("acme.beam-opt","ChangeSet を破棄"); refresh(); }; }},
+  {id:"regs", ws:["arch","env"], plugin:"jp.regs", title:"法規チェック", icon:"stamp", grp:"plugin", badge:()=>regsRun?"":"!",
+   render:()=>{ const nobu=E.filter(e=>e.kind==="Wall"&&e.y1>0).length;
+     return `<div class="checks">`+[["防火区画・耐火",regsRun?chip("ok","適合"):chip("wait","未実行"),"外壁 24 面 / 準耐火 45 分"],["延焼のおそれのある部分",regsRun?chip("warn",`該当 ${nobu} 面`):chip("wait","未実行"),"北側隣地境界から 5 m 以内"],["採光・換気",chip("wait","未実行"),"工場用途: 換気のみ対象"],["確認申請図書",chip("wait","未作成"),"平面・立面・断面・求積"]].map(([a,s,d])=>`<div class="chk"><div class="ct"><b>${a}</b>${s}</div><div class="am">${d}</div></div>`).join("")+`</div>`
+       + `<div class="acts"><button class="btn pri" id="regRun">すべてチェック</button><button class="btn" data-x="jp.apply">申請図書を出力</button></div><p class="note">法規パックは WASM で動くため、ファイルやネットワークに触れない。読めるのは manifest で宣言した壁・開口・敷地の情報だけ。</p>`; },
+   bind:b=>{ b.querySelector("#regRun").onclick=()=>{ regsRun=true; exec("jp.fire"); refresh(); }; b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x)); }},
+  {id:"pc", ws:["pc","civil","arch"], plugin:"hashira.pointcloud", title:"点群", icon:"cloud", grp:"plugin",
+   render:()=>pgroup("読み込み済み",[["現況点群 2026-10.e57","1.2 億点 · 位置合わせ済み"],["ドローン 2026-11.las","3,800 万点 · 未位置合わせ"]],"")
+     + `<label class="li" style="margin-top:6px"><input type="checkbox" id="pcOv" ${pcOverlay?"checked":""}>平面図に重ねて表示</label>`
+     + `<div class="acts"><button class="btn" data-x="pc.register">位置合わせ</button><button class="btn" data-x="pc.compare">設計との差分</button></div><p class="note">点群は out-of-core の LOD ストリーミングで描く。モデル要素ではないので、ECS の要素数には入らない。</p>`,
+   bind:b=>{ b.querySelector("#pcOv").onchange=e=>{ pcOverlay=e.target.checked; refresh(); }; b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x)); }},
+  {id:"4d", ws:["construct","arch"], plugin:"hashira.construct", title:"工程 4D", icon:"gantt", grp:"plugin",
+   render:()=>`<div class="t4d"><input type="range" id="t4" min="0" max="5" step="1" value="${t4d}" aria-label="工程の時点"><div class="t4n"><b>${STAGE_NAME[t4d]}</b></div></div>`
+     + `<div class="gantt">`+STAGE_NAME.slice(1).map((n,i)=>`<div class="gr ${i+1<=t4d?"done":""}"><span>${n.replace(/ \d{4}-\d\d$/,"")}</span><i style="margin-left:${i*16}%"></i></div>`).join("")+`</div>`
+     + `<p class="note">スライダーを動かすと、その時点でまだ施工されていない要素が平面図で薄くなる。工程は要素ごとの「工程」コンポーネントに入っている。</p>`,
+   bind:b=>{ b.querySelector("#t4").oninput=e=>{ t4d=+e.target.value; refresh(); }; }},
+  // ---- ドメインのパネル(各ワークスペースの既定パネル) ----
+  {id:"structp", ws:["struct"], plugin:"hashira.struct", title:"構造解析", icon:"frame", grp:"plugin",
+   render:()=>{ const bs=E.filter(e=>e.kind==="Beam"), rmax=Math.max(...bs.map(b=>ratio(doc.opt.has(b.id)?{...b,section:doc.opt.get(b.id)}:b))), s=lc!=="G";
+     return `<div class="subh">荷重ケース</div>`+[["G","長期 G+P"],["KX+","短期 G+P+K(X+)"],["KX-","短期 G+P+K(X−)"]].map(([k,n])=>`<label class="li"><input type="radio" name="lc" value="${k}" ${lc===k?"checked":""}>${n}</label>`).join("")
+       + pgroup("結果(YB 通り)",[["梁 最大 M",(s?463:133)+" kN·m"],["柱脚 M",s?"330 kN·m":"70 kN·m"],["最大たわみ","18.4 mm(1/543)"],["層間変形角",s?`1/322 ${chip("ok","≤ 1/200")}`:"—"],["最大検定比",`${rmax.toFixed(2)} ${chip(rmax>1?"warn":"ok",rmax>1?"NG":"OK")}`]],"hashira.struct")
+       + `<div class="acts"><button class="btn pri" data-x="struct.frame">骨組解析を実行</button><button class="btn" data-x="struct.check">断面検定</button><button class="btn" id="toOpt">梁断面最適化へ</button></div>`
+       + `<p class="note">応力図は軸組図に直接描く。下は伏図(2FL)。梁をクリックすると両方の図で選択される。</p>`; },
+   bind:b=>{ b.querySelectorAll("[name=lc]").forEach(r=>r.onchange=()=>{ lc=r.value; refresh(); }); b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x)); const t=b.querySelector("#toOpt"); if(t) t.onclick=()=>{ view="beamopt"; lastView=null; refresh(); }; }},
+  {id:"civilp", ws:["civil"], plugin:"hashira.civil", title:"線形・土量", icon:"align", grp:"plugin",
+   render:()=>{ const c=civilGeo(), mx=Math.max(...c.mass.map(Math.abs))||1, pts=c.mass.map((m,i)=>`${(i/(c.mass.length-1)*240).toFixed(1)},${(30-m/mx*26).toFixed(1)}`).join(" ");
+     return pgroup("線形要素",[["BP","No.0"],...c.curves.map((cv,i)=>[`IP${i+1}  R=${cv.R}`,`${c.sta(cv.bc)} 〜 ${c.sta(cv.ec)}`]),["EP",c.sta(c.L)]],"hashira.civil")
+       + pgroup("土量(概算)",[["切土",Math.round(c.cut).toLocaleString()+" m³"],["盛土(補正 1.1)",Math.round(c.fill*1.1).toLocaleString()+" m³"],["差引",`${Math.round(c.cut-c.fill*1.1).toLocaleString()} m³ ${chip(c.cut>c.fill*1.1?"warn":"ok",c.cut>c.fill*1.1?"残土":"不足")}`]],"hashira.civil")
+       + `<div class="subh">土量累加曲線(マスカーブ)</div><svg class="spark" viewBox="0 0 240 60" aria-label="マスカーブ"><line x1="0" y1="30" x2="240" y2="30" stroke="#c5cad0" stroke-dasharray="3 2"/><polyline points="${pts}" fill="none" stroke="#0a6ccf" stroke-width="1.6"/></svg>`
+       + `<div class="acts"><button class="btn pri" data-x="civil.profile">縦断を編集</button><button class="btn" data-x="civil.cross">横断図</button><button class="btn" data-x="jp.nouhin">電子納品</button></div>`; },
+   bind:b=>b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x))},
+  {id:"mechp", ws:["mech","cam"], plugin:"hashira.mech", title:"モデル ブラウザ", icon:"cube", grp:"plugin",
+   render:()=>`<div class="ftree">`+[["open","原点",""],["sketch","スケッチ1","ベース外形 120 × 80"],["extrude","押し出し1","t = 10"],["sketch","スケッチ2","立板外形 120 × 70"],["extrude","押し出し2","t = 10"],["hole","穴1","Ø9 × 4 貫通"],["hole","穴2","Ø22 貫通","cur"],["hole","穴3","Ø7 × 2 貫通"],["sketch","スケッチ3","リブ 42 × 48"],["extrude","リブ1","t = 8"],["mirror","ミラー1","リブ1 を YZ 面で"],["fillet","フィレット1","R3(抑制中)","off"]].map(([i,n,d,c])=>`<div class="fr ${c||""}">${ic(i)}<b>${n}</b><span>${d}</span></div>`).join("")+`<div class="fend">パーツの終わり</div></div>`
+     + pgroup("パラメータ",[["幅 W","120 mm"],["奥行 D","80 mm"],["高さ H","80 mm"],["板厚 t","10 mm"],["穴径 d2","22 mm"]],"hashira.mech")
+     + `<p class="note">パラメータを変えると、依存 DAG でそのパラメータに依存するフィーチャだけを再計算する。B-rep は SolidCore が担当。</p>`,
+   bind:b=>b.querySelectorAll(".fr").forEach(r=>r.onclick=()=>log("hashira.mech",`フィーチャ「${r.querySelector("b").textContent}」を選択`))},
+  {id:"cfdp", ws:["cfd","mep"], plugin:"hashira.cfd", title:"気流解析", icon:"wind", grp:"plugin",
+   render:()=>{ let rs="", v=0; for (let k=0;k<=60;k++){ v=-1-4*(1-Math.exp(-k/18))-.15*Math.sin(k*1.7); rs+=`${(k*4).toFixed(0)},${(4-v*10).toFixed(1)} `; }
+     return `<div class="pfil"><span class="box">ケース 1: 夏季 換気</span><button class="btn" disabled>ケース追加</button></div><div class="subh">表示する量</div>`
+       + [["vel","風速 |U| [m/s]"],["temp","温度 T [°C]"]].map(([k,n])=>`<label class="li"><input type="radio" name="cm" value="${k}" ${cfdMode===k?"checked":""}>${n}</label>`).join("")
+       + pgroup("境界条件",[["SA-1 / SA-2","給気 3.0 m³/s · 33 °C"],["EF-1〜3","排気 2.0 m³/s"],["設備発熱","14 台 · 計 186 kW"],["壁","断熱 · 滑りなし"]],"hashira.cfd")
+       + `<div class="subh">収束履歴(残差 log₁₀)</div><svg class="spark" viewBox="0 0 240 60" aria-label="残差の推移"><polyline points="${rs}" fill="none" stroke="#2f8f5b" stroke-width="1.5"/><text x="236" y="56" font-size="9" text-anchor="end" fill="#5f6873">1e-5 で収束</text></svg>`
+       + `<div class="acts"><button class="btn pri" data-x="cfd.run">解析を実行</button>${pluginOn("ext.openfoam")?`<button class="btn" data-x="ofoam.run">OpenFOAM で詳細解析</button>`:""}</div>`
+       + `<p class="note">GPU-LBM で数分の概算を回し、詳細は OpenFOAM 連携(Python アドイン、別プロセス)に渡す。</p>`; },
+   bind:b=>{ b.querySelectorAll("[name=cm]").forEach(r=>r.onchange=()=>{ cfdMode=r.value; refresh(); }); b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x)); }},
+  {id:"renderp", ws:["render"], plugin:"hashira.render", title:"レンダー設定", icon:"camera", grp:"plugin",
+   render:()=>`<div class="subh">カメラ</div>`+[["外観 南東",1],["外観 北西",0],["内観 製造エリア",0],["鳥瞰",0]].map(([n,c])=>`<div class="li ${c?"curli":""}">${ic("camera")}${n}</div>`).join("")
+     + pgroup("設定",[["解像度","3840 × 2160"],["サンプル","512 spp"],["日時","2027-06-21 10:00"],["空","晴天(物理天空)"],["露出","EV 13.5"],["ホワイトバランス","5600 K"]],"hashira.render")
+     + `<div class="prog"><i id="rprog"></i></div><div class="am" id="rprogt" style="padding:2px 8px"></div>`
+     + `<div class="acts"><button class="btn pri" data-x="rd.start">レンダリング開始</button><button class="btn" data-x="rd.save">画像を保存</button></div>`
+     + `<div class="subh">履歴</div><div class="thumbs"><i style="background:linear-gradient(#8fb2d6,#cfdbe6 55%,#8c9b6e 56%)"></i><i style="background:linear-gradient(#e7b78a,#f1d9c0 55%,#6f7a58 56%)"></i><i style="background:linear-gradient(#2a3b55,#51627d 55%,#3a4033 56%)"></i></div>`,
+   bind:b=>{ b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x)); updRender(); }},
+  {id:"mepp", plugin:"hashira.mep", title:"設備系統", icon:"duct", grp:"plugin", ws:["mep"], badge:()=>2,
+   render:()=>`<div class="subh">系統</div>`+[["#2a7fb8","SA-1 給気","21,600 m³/h"],["#b06a12","EA-1 排気","18,000 m³/h"],["#1f8a8a","冷却水 200A","1.8 m³/min"],["#7a5cb8","圧縮空気 80A","0.7 MPa"]].map(([c,n,v])=>`<div class="li"><span class="sw" style="background:${c}"></span>${n}<span class="n">${v}</span></div>`).join("")
+     + `<div class="subh">ダクト区間(SA-1)</div><table class="mini"><tr><th>区間</th><th>風量</th><th>サイズ</th><th>風速</th></tr>`+[["1","21,600","1250×650","7.4"],["2","15,120","1000×500","8.4"],["3","8,640","800×400","7.5"],["4","2,160","500×300","4.0"]].map(r=>`<tr>${r.map(v=>`<td>${v}</td>`).join("")}</tr>`).join("")+`</table>`
+     + `<div class="checks"><div class="chk"><div class="ct"><b>干渉 #1</b>${chip("warn","-120 mm")}</div><div class="am">SA 枝ダクト × 大梁 YB 2-3</div></div><div class="chk"><div class="ct"><b>干渉 #2</b>${chip("warn","-80 mm")}</div><div class="am">SA 枝ダクト × 大梁 YD 6-7</div></div></div>`
+     + `<div class="acts"><button class="btn pri" data-x="mep.route">自動ルーティング</button><button class="btn" data-x="mep.size">サイズ計算</button><button class="btn" data-x="mep.clash">干渉チェック</button></div>`,
+   bind:b=>b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x))},
+  {id:"elecp", plugin:"hashira.elec", title:"負荷集計", icon:"bolt2", grp:"plugin", ws:["elec"],
+   render:()=>{ const t=elecLoads(), kw=t.reduce((s,x)=>s+x.kw,0);
+     return t.map(x=>pgroup(`${x.n}  ${x.ph} ${x.kva} kVA`,[["負荷",`${x.loads.length} 回路 · ${x.kw} kW`],["負荷率(需要率 0.7)",`${(x.lf*100).toFixed(0)} % ${chip(x.lf>.85?"warn":"ok",x.lf>.85?"余裕小":"OK")}`]],"hashira.elec")).join("")
+       + pgroup("受電",[["設備容量",kw+" kW"],["最大需要電力",Math.round(kw*.7)+" kW"],["契約電力(試算)",Math.round(kw*.7/50)*50+" kW"]])
+       + `<div class="acts"><button class="btn pri" data-x="el.load">負荷計算</button><button class="btn" data-x="el.cable">ケーブルサイズ</button><button class="btn" data-x="el.coord">保護協調</button></div><p class="note">動力負荷は工場レイアウトの設備から集計している。設備を追加すると回路が増える。</p>`; },
+   bind:b=>b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x))},
+  {id:"envp", plugin:"hashira.env", title:"日影・環境", icon:"shadowi", grp:"plugin", ws:["env"],
+   render:()=>{ const R=envCalc();
+     return pgroup("日影規制",[["用途地域","準工業地域"],["測定面","GL + 4.0 m"],["5 m ライン",`${R.m5.toFixed(1)} / 4 時間 ${chip(R.m5<=4?"ok":"warn",R.m5<=4?"適合":"超過")}`],["10 m ライン",`${R.m10.toFixed(1)} / 2.5 時間 ${chip(R.m10<=2.5?"ok":"warn",R.m10<=2.5?"適合":"超過")}`]],"hashira.env")
+       + pgroup("省エネ(概算)",[["BEI","0.82"],["屋根の年間日射量","1,180 kWh/m²"],["太陽光の設置可能量","約 420 kW"]],"hashira.env")
+       + `<div class="acts"><button class="btn pri" data-x="env.shadow">日影図を作成</button><button class="btn" data-x="env.sky">天空率</button><button class="btn" data-x="env.report">申請用に出力</button></div><p class="note">建物の形が変わると、日影は依存 DAG で再計算される。</p>`; },
+   bind:b=>b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x))},
+  {id:"camp", plugin:"hashira.cam", title:"CAM 工程", icon:"zig", grp:"plugin", ws:["cam"],
+   render:()=>`<div class="ftree">`+[["zig","Op10 面削り","T1 φ50 · 2 分 10 秒"],["offsetp","Op20 輪郭","T2 φ10 · 6 分 05 秒","cur"],["target","Op30 センタードリル","T3 φ6 · 1 分 20 秒"],["hole","Op40 ドリル φ9","T4 φ9 · 2 分 45 秒"]].map(([i,n,d,c])=>`<div class="fr ${c||""}">${ic(i)}<b>${n}</b><span>${d}</span></div>`).join("")+`</div>`
+     + pgroup("合計",[["加工時間","18 分 40 秒(段取り込み)"],["工具","4 本"],["機械","マシニングセンタ #2"]],"hashira.cam")
+     + `<div class="subh">NC プログラム(先頭)</div><pre class="nc">O1024 (BRK-1024 BASE)
+G90 G54 G17 G40 G49
+T1 M06 (FACE MILL D50)
+S1200 M03
+G00 X-30. Y2.
+G43 Z50. H01 M08
+G01 Z-0.5 F600
+X150.
+Y37.
+X-30.
+T2 M06 (END MILL D10)
+S3200 M03
+G00 X-18. Y0.
+G01 Z-10.5 F480
+G41 D02 X-5. ...</pre>`
+     + `<div class="acts"><button class="btn pri" data-x="cam.sim">シミュレーション</button><button class="btn" data-x="cam.post">NC を出力</button></div>`,
+   bind:b=>b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x))},
+  {id:"qtop", plugin:"hashira.qto", title:"積算", icon:"yen", grp:"plugin", ws:["qto","construct"],
+   render:()=>{ const R=qtoRows(), cats=[...new Set(R.map(r=>r.c))], tot=R.reduce((s,r)=>s+r.amt,0)*1.12;
+     return pgroup("工種別",cats.map(c=>[c,(R.filter(r=>r.c===c).reduce((s,r)=>s+r.amt,0)/1e6).toFixed(1)+" 百万円"]),"hashira.qto")
+       + pgroup("合計",[["概算工事費(税抜)",(tot/1e8).toFixed(2)+" 億円"],["単価マスタ","2026 年 10 月版 · 関東"]])
+       + `<div class="acts"><button class="btn pri" data-x="qto.excel">内訳書を出力</button><button class="btn" data-x="qto.compare">前回と比較</button></div><p class="note">梁断面最適化の提案を適用すると、鉄骨の金額がその場で下がる。</p>`; },
+   bind:b=>b.querySelectorAll("[data-x]").forEach(x=>x.onclick=()=>exec(x.dataset.x))},
+  {id:"python", title:"Python コンソール", icon:"term", grp:"end", act:()=>btab("py")},
+  {id:"settings", title:"設定", icon:"gear", grp:"end", act:()=>log("settings","設定画面(モック: 未実装)")},
+];
+function drawAbar(){
+  const vs = VIEWS.filter(visibleV);
+  const btn = v => { const p=v.plugin&&PLUGINS.find(x=>x.id===v.plugin), bd=v.badge&&v.badge();
+    return `<button data-v="${v.id}" aria-pressed="${!v.act && sideOpen && view===v.id}" title="${v.title}${p?`&#10;提供: ${p.name}(${p.id})`:""}" aria-label="${v.title}">${ic(v.icon)}${p&&p.tier!=="native"?`<span class="bdg" style="background:var(--${p.tier==="python"?"py":"wasm"})">${p.tier==="python"?"Py":"W"}</span>`:""}${bd!==""&&bd!=null?`<span class="cnt">${bd}</span>`:""}</button>`; };
+  $("abar").innerHTML = vs.filter(v=>v.grp==="core").map(btn).join("") + `<span class="sepr" aria-hidden="true"></span>` + vs.filter(v=>v.grp==="plugin").map(btn).join("") + `<span class="end">${vs.filter(v=>v.grp==="end").map(btn).join("")}</span>`;
+  $("abar").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{ const v=VIEWS.find(x=>x.id===b.dataset.v);
+    if (v.act) return v.act(); if (view===v.id && sideOpen) sideOpen=false; else { view=v.id; sideOpen=true; } lastView=null; refresh(); });
+}
+function drawSide(){
+  if (!visibleV(VIEWS.find(v=>v.id===view))) { const W=WSV[ws]; view = W && visibleV(VIEWS.find(v=>v.id===W.panel)) ? W.panel : "explorer"; lastView=null; }
+  document.querySelector(".work").classList.toggle("collapsed", !sideOpen);
+  const v = VIEWS.find(x=>x.id===view), p = v.plugin && PLUGINS.find(x=>x.id===v.plugin), b = $("sideB");
+  $("sideH").innerHTML = `${ic(v.icon)}<span>${v.title}</span>${p?`<span class="from" title="このパネルを提供するアドイン">${p.id}</span>`:""}<button class="x" id="sideX" aria-label="パネルを閉じる">«</button>`;
+  $("sideX").onclick = ()=>{ sideOpen=false; refresh(); };
+  if (lastView===view && v.static) return;
+  if (v.update && lastView===view){ v.update(b); return; }
+  b.innerHTML = v.render(); if (v.bind) v.bind(b); if (v.update) v.update(b); lastView = view;
+}
+document.querySelectorAll("#vtools [data-tool]").forEach(t=>t.onclick=()=>{ tool=t.dataset.tool; document.querySelectorAll("#vtools [data-tool]").forEach(x=>x.setAttribute("aria-pressed",x===t)); log("tool",`ツール: ${t.title}`); });
+// プロパティ: プラグインがグループを貢献
+const INSPECTORS = [
+  {plugin:"core.edit", title:"識別情報", for:()=>true, f:e=>[["ID","#"+e.id],["カテゴリ",KIND[e.kind]],["名前",e.name]]},
+  {plugin:"hashira.arch", title:"仕上げ・開口", for:e=>e.kind==="Wall", f:e=>[["仕上げ",e.finish],["開口",e.opening],["長さ","10000"]]},
+  {plugin:"jp.regs", title:"法規", for:e=>e.kind==="Wall", f:e=>[["耐火性能",e.fire],["延焼ライン",e.y1>0?"該当":"非該当"],["判定","適合"]]},
+  {plugin:"hashira.struct", title:"構造", for:e=>e.kind==="Beam", f:e=>{ const l=load(e); return [["断面",e.section],["材質","SN490B"],["スパン",(e.span*1000).toLocaleString()],["w",l.w.toFixed(1)+" kN/m"],["M",l.M.toFixed(1)+" kN·m"],["検定比",ratio(e).toFixed(2)]]; }},
+  {plugin:"acme.beam-opt", title:"最適化の提案", hl:true, for:e=>e.kind==="Beam" && doc.opt.has(e.id), f:e=>{ const s=doc.opt.get(e.id); const r=ratio({...e,section:s}); return [["提案断面",s],["提案時の検定比",r.toFixed(2)],["鋼材の削減",((weight(e)-SECT[secIdx(s)][2]*e.span)).toFixed(0)+" kg"]]; }},
+  {plugin:"hashira.struct", title:"構造", for:e=>e.kind==="Column", f:e=>[["断面",e.section],["材質","BCR295"],["高さ","12000"]]},
+  {plugin:"hashira.factory", title:"設備", for:e=>e.kind==="Equipment", f:e=>[["寸法",`${(e.w*1000).toFixed(0)} × ${(e.d*1000).toFixed(0)}`],["質量",e.mass+" t"],["保守エリア","前面 1200"]]},
+  {plugin:"hashira.construct", title:"工程(4D)", for:e=>e.kind!=="Pipe", f:e=>[["工区", e.x<0||e.x1<0?"1工区":"2工区"],["工程", {Column:"鉄骨建方",Beam:"鉄骨建方",Wall:"外装",Equipment:"設備搬入"}[e.kind]],["予定", e.kind==="Equipment"?"2027-09":"2027-05"]]},
+  {plugin:"hashira.factory", title:"系統", for:e=>e.kind==="Pipe", f:e=>[["系統",e.sys],["高さ","FL+8000"]]},
+];
+const TYPE = {Column:["角形鋼管 柱",e=>e.section,"column"],Beam:["H形鋼 梁",e=>e.section,"beam"],Wall:["基本壁",e=>e.finish,"wall"],Equipment:["生産設備",e=>e.name.replace(/ #\d+$/,""),"machine"],Pipe:["配管",e=>e.sys,"flow"]};
+const pgroup = (title, rows, from, hl) => `<div class="pcat"><span>${title}</span>${from?`<span class="from" title="提供元プラグイン">${from}</span>`:""}</div>` + rows.map(([a,b])=>`<div class="prow${hl?" hl":""}"><span>${a}</span><span>${b}</span></div>`).join("");
+const tsel = (icon, fam, typ) => `<div class="tsel"><span class="thumb">${ic(icon)}</span><div><div class="fam">${fam}</div><div class="typ">${typ}</div></div><span class="car">▼</span></div>`;
+function drawInsp(){
+  const el = $("insp");
+  if (!sel.size){ const P=(WSV[ws]||WSV.arch).props(); el.innerHTML = tsel(...P.t) + `<div class="pfil"><span class="box">${P.box}</span><button class="btn" disabled>タイプを編集</button></div>`
+    + P.g.map(([t,r,f])=>pgroup(t,r,f)).join("") + `<p class="note">要素を選ぶと、その要素に関係するアドインがそれぞれプロパティのグループを追加する。グループ右端の ID が提供元。</p>`; return; }
+  const ctx = ctxObj(); const kinds = Object.keys(KIND).filter(k=>ctx[k]);
+  if (sel.size>1){ const k1 = kinds.length===1 ? TYPE[kinds[0]] : null;
+    el.innerHTML = tsel(k1?k1[2]:"select", k1?k1[0]:"複数のカテゴリ", `${sel.size} 要素`) + `<div class="pfil"><span class="box">${kinds.length===1?KIND[kinds[0]]:"共通"} (${sel.size})</span><button class="btn" disabled>タイプを編集</button></div>`
+      + pgroup("選択",kinds.map(k=>[KIND[k],ctx[k]])) + `<p class="note">複数選択では、共通するプロパティだけを一括で編集する(モックでは件数のみ表示)。</p>`; return; }
+  const e = E[[...sel][0]-1], t = TYPE[e.kind];
+  el.innerHTML = tsel(t[2], t[0], t[1](e)) + `<div class="pfil"><span class="box">${KIND[e.kind]} (1)</span><button class="btn">タイプを編集</button></div>`
+    + INSPECTORS.filter(s=>s.for(e) && PLUGINS.find(p=>p.id===s.plugin).on).map(s=>pgroup(s.title, s.f(e), s.plugin, s.hl)).join("");
+}
+function drawStatus(){
+  const ctx = ctxObj();
+  $("status").innerHTML = `<span class="msg">${sel.size ? `${selDesc(ctx)} を選択中。プロパティで編集、リボン左端の「修正」パネルで操作` : "クリックで選択、Shift+クリックで追加。Ctrl+K で全コマンドを検索"}</span>`
+    + `<span class="it">ワークスペース: ${wsName(ws)}</span><span class="it">アドイン ${PLUGINS.filter(p=>p.on).length}/${PLUGINS.length}</span><span class="it mono">Undo ${doc.undo.length}</span><span class="it"><span class="dot"></span>再生成 0.8 ms</span><span class="it">メインモデル</span>`;
+}
+// ================= ドメイン別ビューポート =================
+Object.assign(ICONS, {
+  wind:"M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7", sketch:"M4 20l4-1 11-11-3-3L5 16zM14 6l3 3",
+  extrude:"M3 17l5-3h13l-5 3zM8 14V5h13v9M3 17V8l5-3", revolve:"M12 3v18M8 6a4 9 0 1 0 0 12M16 6a4 9 0 0 1 0 12",
+  hole:"M12 6a6 3 0 1 0 0 6 6 3 0 0 0 0-6M6 9v7a6 3 0 0 0 12 0V9", fillet:"M4 20V11a7 7 0 0 1 7-7h9", chamfer:"M4 20V10l6-6h10",
+  shell:"M3 6h18v14H3zM6 9h12v8H6z", pattern:"M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z", mirror:"M12 2v20M9 6l-5 6 5 6zM15 6l5 6-5 6z",
+  fea:"M3 20 12 4l9 16zM12 10v4M12 17h.01", sphere:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3.5 10c4 2.5 13 2.5 17 0",
+  film:"M3 5h18v14H3zM7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4", grid:"M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18",
+});
+ICON_OF.push([/^mech\.sketch/,"sketch"],[/^mech\.extrude/,"extrude"],[/^mech\.revolve/,"revolve"],[/^mech\.hole/,"hole"],[/^mech\.fillet/,"fillet"],[/^mech\.chamfer/,"chamfer"],
+  [/^mech\.shell/,"shell"],[/^mech\.pattern/,"pattern"],[/^mech\.mirror/,"mirror"],[/^mech\.constraint/,"bolt"],[/^mech\.drawing/,"plan"],[/^mech\.fea/,"fea"],[/^mech\.step/,"exp"],
+  [/^rd\.camera/,"camera"],[/^rd\.material/,"sphere"],[/^rd\.sun/,"sun"],[/^rd\.env/,"terrain"],[/^rd\.start/,"play"],[/^rd\.save/,"save"],[/^rd\.movie/,"film"],[/^rd\.usd/,"exp"],
+  [/^cfd\.domain/,"cube"],[/^cfd\.bc/,"flow"],[/^cfd\.heat/,"fire"],[/^cfd\.mesh/,"grid"],[/^cfd\.run/,"play"],[/^cfd\.contour/,"layers"],[/^cfd\.stream/,"wind"],[/^cfd\.probe/,"target"],
+  [/^ofoam\./,"term"],[/^civil\.cross/,"secmark"]);
+
+// ワークスペースごとのビュー定義(ビューの種類・開くタブ・既定のパネル・ビューのプロパティ)
+const MAIN = "第2工場 新築計画.hsr";
+const PLANPROPS = () => ({t:["plan","平面図","1FL"], box:"平面図: 1FL", g:[["グラフィックス",[["ビュー縮尺","1 : 200"],["詳細レベル","中"],["表示スタイル","隠線処理"],["下位レベル","GL"]]],["範囲",[["ビュー範囲","FL-1000 〜 FL+12000"],["トリミング","オフ"]]],["ドキュメント",[["要素",E.length],["梁の鋼材量",beamTons(b=>b.section).toFixed(1)+" t"],["Undo",doc.undo.length]],"core"]]});
+const WSV = {
+  arch:{kind:"plan", view:"平面図: 1FL", scale:"1 : 200", panel:"explorer", tabs:["平面図: 1FL","{3D}","断面図: 断面 A","シート: A-201"], props:PLANPROPS},
+  struct:{kind:"struct", view:"軸組図: YB 通り", scale:"1 : 200", panel:"structp", tabs:["軸組図: YB 通り(応力図)","伏図: 2FL","解析モデル {3D}","検定結果"],
+    key:()=>[lc,[...sel],doc.opt.size,doc.checked,doc.undo.length,filter.size],
+    props:()=>({t:["frame","解析モデル","YB 通り"], box:"解析モデル: 全体", g:[["解析",[["解析法","線形弾性・直接剛性法"],["ソルバー","faer 疎行列 LDLᵀ"],["節点 / 要素","54 / 71"],["解析時間","0.6 ms"]],"hashira.struct"],["荷重",[["固定 G","屋根 1.0 kN/m²"],["地震 C0","0.2(Ai 分布)"],["クレーン","10 t × 2 基"],["荷重ケース",{G:"長期 G+P","KX+":"短期 X+","KX-":"短期 X−"}[lc]]]]]})},
+  civil:{kind:"civil", view:"平面線形・縦断: 本線", scale:"1 : 2500", panel:"civilp", tabs:["平面線形 + 縦断: 本線","横断図: No.12","土量計算書","LandXML"], file:"構内道路 改良.hsr",
+    props:()=>{ const c=civilGeo(); return {t:["align","線形","本線"], box:"線形: 本線", g:[["線形",[["延長",c.L.toFixed(1)+" m"],["設計速度","30 km/h"],["道路規格","構内道路 W=6.0 m"],["横断勾配","2.0 %"]],"hashira.civil"],["座標系",[["測地系","JGD2011 IX 系"],["標高","T.P."],["測点間隔","20 m"]]]]}; }},
+  mech:{kind:"mech", view:"BRK-1024 ブラケット", scale:"1 : 1", panel:"mechp", tabs:["BRK-1024 ブラケット.hpt","BRK-1024.hdw(図面)","ASM-200 架台.hasm"], file:"BRK-1024 ブラケット.hpt",
+    props:()=>({t:["cube","パーツ","BRK-1024 ブラケット"], box:"パーツ: BRK-1024", g:[["物理",[["材質","SS400"],["密度","7.85 g/cm³"],["体積","188,884 mm³"],["質量","1.48 kg"],["表面積","62,410 mm²"]],"hashira.mech"],["形状",[["カーネル","SolidCore B-rep"],["面 / 稜線","52 / 138"],["モデル公差","0.001 mm"]]],["選択中のフィーチャ",[["名前","穴2"],["種類","貫通穴 Ø22"],["位置","立板 中心 (60, 40)"]],"hashira.mech"]]})},
+  cfd:{kind:"cfd", view:"気流: 断面 Z = 1.5 m", scale:"1 : 400", panel:"cfdp", tabs:["気流: 断面 Z = 1.5 m","気流 {3D}","収束履歴","レポート"],
+    key:()=>[cfdMode],
+    props:()=>({t:["wind","気流解析","ケース 1: 夏季 換気"], box:"ケース 1: 夏季 換気", g:[["条件",[["外気温","33.0 °C"],["給気","SA-1, SA-2 計 6.0 m³/s"],["排気","EF-1〜3 計 6.0 m³/s"],["発熱","設備 14 台 計 186 kW"]],"hashira.cfd"],["ソルバー",[["手法","GPU-LBM D3Q27"],["格子","0.25 m · 2,150 万セル"],["計算時間","3 分 12 秒(RTX 4090)"],["収束","残差 < 1e-5"]],"hashira.cfd"]]})},
+  render:{kind:"render", view:"パース: 外観 南東", scale:"28 mm", panel:"renderp", tabs:["パース: 外観 南東","パース: 内観 製造エリア","ウォークスルー"],
+    props:()=>({t:["camera","カメラ","外観 南東"], box:"カメラ: 外観 南東", g:[["カメラ",[["焦点距離","28 mm"],["視点高さ","1.6 m(アイレベル)"],["2 点透視","オン"]],"hashira.render"],["出力",[["解像度","3840 × 2160"],["サンプル","512 spp"],["デノイズ","オン"],["形式","EXR + PNG"]],"hashira.render"]]})},
+  pc:{kind:"plan", view:"平面図: 1FL + 点群", scale:"1 : 200", panel:"pc", tabs:["平面図: 1FL","点群: 現況 2026-10"], props:PLANPROPS},
+  construct:{kind:"plan", view:"平面図: 1FL(4D)", scale:"1 : 200", panel:"4d", tabs:["平面図: 1FL","4D シミュレーション","干渉レポート"], props:PLANPROPS},
+  factory:{kind:"plan", view:"レイアウト: 1FL", scale:"1 : 200", panel:"layers", tabs:["レイアウト: 1FL","{3D}","動線"], props:PLANPROPS},
+  dev:{kind:"plan", view:"平面図: 1FL", scale:"1 : 200", panel:"addins", tabs:["平面図: 1FL","script.py"], props:PLANPROPS},
+};
+let lc = "KX+", cfdMode = "vel", renderSpp = 512, vpKey = "";
+
+function fitCanvas(cv, el){ const w=el.clientWidth, h=el.clientHeight, d=Math.min(devicePixelRatio||1,2);
+  cv.width=Math.max(1,w*d); cv.height=Math.max(1,h*d); cv.style.width=w+"px"; cv.style.height=h+"px";
+  const g=cv.getContext("2d"); g.setTransform(d,0,0,d,0,0); return {g,w,h}; }
+const lerpC = (a,b,t) => a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+function ramp(stops, t){ t=Math.max(0,Math.min(1,t)); const n=stops.length-1, k=Math.min(n-1,Math.floor(t*n)); return lerpC(stops[k],stops[k+1],t*n-k); }
+const turbo = t => { t=Math.max(0,Math.min(1,t)); const r=.13572138+t*(4.6153926+t*(-42.66032258+t*(132.13108234+t*(-152.94239396+t*59.28637943)))), g=.09140261+t*(2.19418839+t*(4.84296658+t*(-14.18503333+t*(4.27729857+t*2.82956604)))), b=.1066733+t*(12.64194608+t*(-60.58204836+t*(110.36276771+t*(-89.90310912+t*27.34824973)))); return [r,g,b].map(v=>Math.round(255*Math.max(0,Math.min(1,v)))); };
+function halo(g, txt, x, y, col){ g.lineWidth=3; g.strokeStyle="rgba(255,255,255,.9)"; g.strokeText(txt,x,y); g.fillStyle=col; g.fillText(txt,x,y); }
+
+// ---------- 土木: 平面線形 + 縦断 ----------
+const CW=1400, CH=560; // 平面図の範囲 [m]
+const terrain = (x,y) => { const u=x/CW, v=y/CH; return 14 + 14*v + 9*Math.exp(-((u-.24)**2/.03+(v-.32)**2/.05)) + 11*Math.exp(-((u-.74)**2/.025+(v-.78)**2/.05)) - 7*Math.exp(-((u-.52)**2/.012+(v-.18)**2/.03)) + 1.6*Math.sin(u*9+v*4); };
+let CIV = null;
+function civilGeo(){
+  if (CIV) return CIV;
+  const IP = [[70,448],[462,112],[896,414],[1330,146]], RS = [220,260];
+  const pts = [IP[0]], curves = [];
+  for (let i=1;i<IP.length-1;i++){ const A=IP[i-1],B=IP[i],C=IP[i+1];
+    const n1=Math.hypot(B[0]-A[0],B[1]-A[1]), n2=Math.hypot(C[0]-B[0],C[1]-B[1]); const d1=[(B[0]-A[0])/n1,(B[1]-A[1])/n1], d2=[(C[0]-B[0])/n2,(C[1]-B[1])/n2];
+    const D=Math.acos(Math.max(-1,Math.min(1,d1[0]*d2[0]+d1[1]*d2[1]))), R=RS[i-1], T=R*Math.tan(D/2), cr=d1[0]*d2[1]-d1[1]*d2[0];
+    const t1=[B[0]-d1[0]*T,B[1]-d1[1]*T], t2=[B[0]+d2[0]*T,B[1]+d2[1]*T], nr=cr>0?[-d1[1],d1[0]]:[d1[1],-d1[0]], O=[t1[0]+nr[0]*R,t1[1]+nr[1]*R];
+    let a1=Math.atan2(t1[1]-O[1],t1[0]-O[0]), a2=Math.atan2(t2[1]-O[1],t2[0]-O[0]), da=a2-a1; while(da>Math.PI) da-=2*Math.PI; while(da<-Math.PI) da+=2*Math.PI;
+    pts.push(t1); const k0=pts.length-1; for (let k=1;k<=40;k++){ const a=a1+da*k/40; pts.push([O[0]+R*Math.cos(a),O[1]+R*Math.sin(a)]); }
+    curves.push({ip:B,R,i0:k0,i1:pts.length-1,D,T,CL:R*D}); }
+  pts.push(IP[IP.length-1]);
+  // 細かく再サンプリング(2 m 間隔)して累積距離を持つ
+  const P=[]; let s=0;
+  for (let i=0;i<pts.length-1;i++){ const a=pts[i], b=pts[i+1], l=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.ceil(l/2)); for (let k=0;k<n;k++){ const t=k/n; P.push({x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,s:s+l*t,seg:i}); } s+=l; }
+  P.push({x:pts[pts.length-1][0],y:pts[pts.length-1][1],s,seg:pts.length-1});
+  P.forEach((p,i)=>{ const a=P[Math.max(0,i-1)], b=P[Math.min(P.length-1,i+1)], l=Math.hypot(b.x-a.x,b.y-a.y)||1; p.nx=-(b.y-a.y)/l; p.ny=(b.x-a.x)/l; p.gz=terrain(p.x,p.y); });
+  const L=s; curves.forEach(c=>{ c.bc=P.reduce((m,p)=>Math.hypot(p.x-pts[c.i0][0],p.y-pts[c.i0][1])<Math.hypot(m.x-pts[c.i0][0],m.y-pts[c.i0][1])?p:m).s; c.ec=c.bc+c.CL; });
+  const gAt = sv => { const p=P.reduce((m,q)=>Math.abs(q.s-sv)<Math.abs(m.s-sv)?q:m); return p.gz; };
+  const VIP = [[0,gAt(0)+.6],[L*.36,gAt(L*.36)-1.2],[L*.7,gAt(L*.7)+1.4],[L,gAt(L)-.4]].map(([a,z])=>[a,+z.toFixed(2)]);
+  const dz = sv => { for (let i=0;i<VIP.length-1;i++) if (sv<=VIP[i+1][0]){ const [s0,z0]=VIP[i],[s1,z1]=VIP[i+1]; return z0+(z1-z0)*(sv-s0)/(s1-s0); } return VIP[VIP.length-1][1]; };
+  let cut=0, fill=0, mass=[0]; P.forEach((p,i)=>{ p.dz=dz(p.s); if(!i) return; const ds=p.s-P[i-1].s, h=p.dz-p.gz, A=(6+1.5*Math.abs(h))*Math.abs(h);
+    if (h<0) cut+=A*ds; else fill+=A*ds; if (i%25===0) mass.push(cut-fill*1.1); });
+  const sta = sv => `No.${Math.floor(sv/20)}${sv%20>.05?"+"+(sv%20).toFixed(2):""}`;
+  return CIV = {P,IP,curves,L,VIP,cut,fill,mass,sta};
+}
+function drawCivil(el){
+  el.innerHTML = `<canvas class="c2"></canvas>`; const {g,w,h}=fitCanvas(el.firstChild,el), c=civilGeo();
+  const font=css("--f-body"), ink=css("--ink"), mute=css("--mute");
+  const Hp=Math.round(h*.6), sc=Math.min((w-20)/CW,(Hp-16)/CH), ox=(w-CW*sc)/2, oy=8+(Hp-16-CH*sc)/2;
+  const X=x=>ox+x*sc, Y=y=>oy+y*sc;
+  // 地形: 段彩 + 1 m 等高線(5 m 計曲線)
+  const iw=Math.ceil(CW*sc), ih=Math.ceil(CH*sc), off=document.createElement("canvas"); off.width=iw; off.height=ih;
+  const og=off.getContext("2d"), im=og.createImageData(iw,ih), H=new Float32Array(iw*ih);
+  for (let j=0;j<ih;j++) for (let i=0;i<iw;i++) H[j*iw+i]=terrain((i+.5)/sc,(j+.5)/sc);
+  const stops=[[226,236,214],[238,240,213],[240,230,203],[232,214,190],[222,200,178]];
+  for (let j=0;j<ih;j++) for (let i=0;i<iw;i++){ const k=j*iw+i, hv=H[k], b=Math.floor(hv), cl=ramp(stops,(hv-10)/32);
+    const r=i<iw-1?H[k+1]:hv, d=j<ih-1?H[k+iw]:hv, edge=Math.floor(r)!==b||Math.floor(d)!==b, idx=Math.floor(r/5)!==Math.floor(hv/5)||Math.floor(d/5)!==Math.floor(hv/5);
+    const col = idx ? [150,112,74] : edge ? lerpC(cl,[170,140,104],.55) : cl; im.data.set([...col,255],k*4); }
+  og.putImageData(im,0,0); g.drawImage(off,ox,oy,iw,ih);
+  g.font=`10px ${font}`; g.textAlign="center";
+  for (const vy of [.5,.86]){ let last=null; for (let i=0;i<iw;i+=2){ const k=Math.floor(H[Math.floor(vy*ih)*iw+i]/5); if(last!==null&&k!==last) halo(g,String(Math.max(k,last)*5),ox+i,oy+vy*ih+3,"#8a6440"); last=k; } }
+  // 造成(敷地)
+  g.fillStyle="rgba(10,108,207,.08)"; g.strokeStyle=css("--accent"); g.setLineDash([5,3]); g.lineWidth=1; g.fillRect(X(110),Y(110),150*sc,150*sc); g.strokeRect(X(110),Y(110),150*sc,150*sc); g.setLineDash([]);
+  g.textAlign="left"; halo(g,"第2工場 造成  FH = 24.50",X(116),Y(126),css("--accent"));
+  // 道路: のり面(切土/盛土)→ 路面 → 路肩線 → 中心線
+  const hw=3*sc;
+  for (let i=1;i<c.P.length;i++){ const a=c.P[i-1], b=c.P[i], hh=b.dz-b.gz; g.strokeStyle=hh<0?"rgba(214,120,48,.55)":"rgba(56,150,88,.5)"; g.lineWidth=2*hw+Math.min(16,Math.abs(hh)*3*sc+4); g.beginPath(); g.moveTo(X(a.x),Y(a.y)); g.lineTo(X(b.x),Y(b.y)); g.stroke(); }
+  const path=(off2)=>{ g.beginPath(); c.P.forEach((p,i)=>{ const x=X(p.x)+p.nx*off2, y=Y(p.y)+p.ny*off2; i?g.lineTo(x,y):g.moveTo(x,y); }); };
+  g.lineCap="round"; path(0); g.strokeStyle="#fbfbf8"; g.lineWidth=2*hw; g.stroke(); g.lineCap="butt";
+  g.strokeStyle=ink; g.lineWidth=1; path(hw); g.stroke(); path(-hw); g.stroke();
+  g.strokeStyle="#cc3a2f"; g.setLineDash([10,3,2,3]); path(0); g.stroke(); g.setLineDash([]);
+  // IP と曲線要素
+  g.strokeStyle=mute; g.lineWidth=.8; g.setLineDash([3,3]); g.beginPath(); c.IP.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1]))); g.stroke(); g.setLineDash([]);
+  c.curves.forEach((cv,i)=>{ const [x,y]=cv.ip; g.fillStyle=ink; g.beginPath(); g.moveTo(X(x),Y(y)-5); g.lineTo(X(x)+4,Y(y)+3); g.lineTo(X(x)-4,Y(y)+3); g.closePath(); g.fill();
+    g.textAlign="left"; halo(g,`IP${i+1}  R = ${cv.R}  CL = ${cv.CL.toFixed(1)}`,X(x)+8,Y(y)+(i?14:-6),ink);
+    for (const [s0,nm] of [[cv.bc,"BC"],[cv.ec,"EC"]]){ const p=c.P.reduce((m,q)=>Math.abs(q.s-s0)<Math.abs(m.s-s0)?q:m); g.fillStyle="#fff"; g.strokeStyle=ink; g.beginPath(); g.arc(X(p.x),Y(p.y),3,0,7); g.fill(); g.stroke(); halo(g,`${nm}${i+1}`,X(p.x)+p.nx*16-6,Y(p.y)+p.ny*16+3,ink); } });
+  // 測点(20 m ごと、100 m ごとに番号)
+  for (let sv=0; sv<=c.L; sv+=20){ const p=c.P.reduce((m,q)=>Math.abs(q.s-sv)<Math.abs(m.s-sv)?q:m), big=sv%100===0, t=big?hw+6:hw+3;
+    g.strokeStyle=ink; g.lineWidth=big?1.2:.7; g.beginPath(); g.moveTo(X(p.x)-p.nx*t,Y(p.y)-p.ny*t); g.lineTo(X(p.x)+p.nx*t,Y(p.y)+p.ny*t); g.stroke();
+    if (big){ g.textAlign="center"; halo(g,sv?`No.${sv/20}`:"BP No.0",X(p.x)-p.nx*(hw+18),Y(p.y)-p.ny*(hw+18)+3,ink); } }
+  const e=c.P[c.P.length-1]; g.textAlign="left"; halo(g,`EP ${c.sta(c.L)}`,X(e.x)-70,Y(e.y)-14,ink);
+  // 方位・縮尺・図名
+  g.save(); g.translate(w-34,28); g.strokeStyle=ink; g.lineWidth=1; g.beginPath(); g.arc(0,0,13,0,7); g.stroke(); g.fillStyle=ink; g.beginPath(); g.moveTo(0,-13); g.lineTo(5,6); g.lineTo(0,2); g.lineTo(-5,6); g.closePath(); g.fill(); g.font=`bold 10px ${font}`; g.textAlign="center"; g.fillText("N",0,-17); g.restore();
+  g.font=`bold 12px ${font}`; g.textAlign="left"; halo(g,"平面図  S = 1:2500",14,22,ink);
+  g.fillStyle=ink; for (let k=0;k<5;k++){ g.fillStyle=k%2?"#fff":ink; g.fillRect(14+k*20*sc,Hp-18,20*sc,4); } g.strokeStyle=ink; g.strokeRect(14,Hp-18,100*sc,4); g.font=`10px ${font}`; halo(g,"0",12,Hp-22,ink); halo(g,"100 m",8+100*sc,Hp-22,ink);
+  // ---- 縦断図 ----
+  const P0=Hp+6, xl=70, xr=w-18, tb=4*17, y1=P0+30, y2=h-tb-10;
+  g.fillStyle="#fff"; g.fillRect(0,P0,w,h-P0); g.strokeStyle=css("--line"); g.beginPath(); g.moveTo(0,P0); g.lineTo(w,P0); g.stroke();
+  g.font=`bold 12px ${font}`; g.textAlign="left"; g.fillStyle=ink; g.fillText("縦断図  H = 1:2500  V = 1:250",14,P0+18);
+  const zs=c.P.flatMap(p=>[p.gz,p.dz]), zmin=Math.floor(Math.min(...zs)/5)*5-2, zmax=Math.ceil(Math.max(...zs)/5)*5;
+  const SX=sv=>xl+(xr-xl)*sv/c.L, SZ=z=>y2-(y2-y1)*(z-zmin)/(zmax-zmin);
+  g.font=`10px ${font}`; g.textAlign="right";
+  for (let z=Math.ceil(zmin/5)*5; z<=zmax; z+=5){ g.strokeStyle="#e3e6e9"; g.beginPath(); g.moveTo(xl,SZ(z)); g.lineTo(xr,SZ(z)); g.stroke(); g.fillStyle=mute; g.fillText(`EL ${z.toFixed(1)}`,xl-6,SZ(z)+3); }
+  for (let sv=0; sv<=c.L; sv+=100){ g.strokeStyle="#e3e6e9"; g.beginPath(); g.moveTo(SX(sv),y1); g.lineTo(SX(sv),h-6); g.stroke(); }
+  for (let i=1;i<c.P.length;i++){ const p=c.P[i], hh=p.dz-p.gz; g.fillStyle=hh<0?"rgba(214,120,48,.35)":"rgba(56,150,88,.3)"; const x0=SX(c.P[i-1].s), x1=SX(p.s); g.fillRect(x0,Math.min(SZ(p.dz),SZ(p.gz)),x1-x0+.5,Math.abs(SZ(p.dz)-SZ(p.gz))); }
+  g.strokeStyle=ink; g.lineWidth=1.2; g.beginPath(); c.P.forEach((p,i)=>i?g.lineTo(SX(p.s),SZ(p.gz)):g.moveTo(SX(p.s),SZ(p.gz))); g.stroke();
+  g.strokeStyle="#cc3a2f"; g.lineWidth=2; g.beginPath(); c.VIP.forEach(([sv,z],i)=>i?g.lineTo(SX(sv),SZ(z)):g.moveTo(SX(sv),SZ(z))); g.stroke(); g.lineWidth=1;
+  c.VIP.forEach(([sv,z],i)=>{ g.fillStyle="#fff"; g.strokeStyle="#cc3a2f"; g.beginPath(); g.arc(SX(sv),SZ(z),3.5,0,7); g.fill(); g.stroke();
+    if (i>0 && i<c.VIP.length-1){ g.textAlign="center"; halo(g,`VIP${i}  EL ${z.toFixed(2)}`,SX(sv),SZ(z)-10,"#b3322a"); }
+    if (i<c.VIP.length-1){ const [s1,z1]=c.VIP[i+1], gr=(z1-z)/(s1-sv)*100; g.textAlign="center"; halo(g,`i = ${gr>=0?"+":""}${gr.toFixed(2)} %   L = ${(s1-sv).toFixed(1)} m`,SX((sv+s1)/2),SZ((z+z1)/2)+(gr>0?16:-8),"#b3322a"); } });
+  const rows=["測点","地盤高","計画高","切盛高"], ty=h-tb-4; g.strokeStyle=css("--line"); g.font=`10px ${font}`;
+  rows.forEach((r,k)=>{ const y=ty+k*17; g.beginPath(); g.moveTo(8,y); g.lineTo(xr,y); g.stroke(); g.textAlign="left"; g.fillStyle=mute; g.fillText(r,12,y+12); });
+  for (let sv=0; sv<=c.L; sv+=100){ const p=c.P.reduce((m,q)=>Math.abs(q.s-sv)<Math.abs(m.s-sv)?q:m), hh=p.dz-p.gz; g.textAlign="center";
+    g.fillStyle=ink; g.fillText(`No.${sv/20}`,SX(sv),ty+12); g.fillText(p.gz.toFixed(2),SX(sv),ty+29); g.fillText(p.dz.toFixed(2),SX(sv),ty+46);
+    g.fillStyle=hh<0?"#b8601f":"#2d7d4a"; g.fillText(`${hh<0?"切":"盛"} ${Math.abs(hh).toFixed(2)}`,SX(sv),ty+63); }
+}
+
+// ---------- 構造: 軸組図と応力図 ----------
+function drawStructView(el){
+  const ink=css("--ink"), mute=css("--mute"), sc=css("--sel"), red="#cc3a2f", HH=12, k=1.2/150, s=lc==="KX+"?1:lc==="KX-"?-1:0, Mc=55*HH/2;
+  const T=(x,y,t,o="")=>`<text x="${x.toFixed?x.toFixed(2):x}" y="${y.toFixed?y.toFixed(2):y}" ${o}>${t}</text>`, val=(x,y,M)=>T(x,y,Math.abs(M).toFixed(0),`font-size=".72" text-anchor="middle" fill="#b3322a"`);
+  let g = `<g font-family="${css("--f-body")}" fill="${ink}">`;
+  for (const [y,n,v] of [[0,"GL","±0"],[-5,"2FL","+5,000"],[-HH,"RFL","+12,000"]]) g+=`<line x1="${X0-7}" y1="${y}" x2="${-X0+4}" y2="${y}" stroke="${css("--planline")}" stroke-width=".06" stroke-dasharray="1.5 .5"/>`+T(X0-7.5,y-.35,n,'font-size="1" text-anchor="end" font-weight="700"')+T(X0-7.5,y+.95,v,`font-size=".8" text-anchor="end" fill="${mute}"`);
+  for (let i=0;i<=NX;i++){ const x=X0+i*SP; g+=`<line x1="${x}" y1="${-HH-4.8}" x2="${x}" y2="2.2" stroke="${css("--planline")}" stroke-width=".07" stroke-dasharray="2 .5 .4 .5"/><circle cx="${x}" cy="${-HH-6.2}" r="1.35" fill="#fff" stroke="${ink}" stroke-width=".1"/>`+T(x,-HH-5.85,"X"+(i+1),'font-size="1" text-anchor="middle"'); }
+  g+=`<line x1="${X0-3}" y1="0" x2="${-X0+3}" y2="0" stroke="${ink}" stroke-width=".18"/>`;
+  for (let x=X0-3;x<-X0+3;x+=.8) g+=`<line x1="${x}" y1=".1" x2="${x-.6}" y2=".7" stroke="${mute}" stroke-width=".05"/>`;
+  // 変形(地震時のみ、×50)
+  if (s){ const d=s*1.6; let p=""; for (let i=0;i<=NX;i++){ const x=X0+i*SP; let q=""; for(let t=0;t<=1.001;t+=.1) q+=`${(x+d*(3*t*t-2*t*t*t)).toFixed(2)},${(-HH*t).toFixed(2)} `; p+=`<polyline points="${q}" fill="none" stroke="#2a7fb8" stroke-width=".08" stroke-dasharray=".5 .3"/>`; }
+    g+=p+`<line x1="${X0+d}" y1="${-HH}" x2="${-X0+d}" y2="${-HH}" stroke="#2a7fb8" stroke-width=".08" stroke-dasharray=".5 .3"/>`; }
+  // 2FL の事務所(X1〜X3)
+  for (let i=0;i<2;i++){ const x1=X0+i*SP, w=12, M=xi=>w*100/12*(6*xi*(1-xi)-1); let q=`${x1},-5 `; for(let t=0;t<=1.001;t+=.05) q+=`${(x1+t*SP).toFixed(2)},${(-5+k*M(t)).toFixed(2)} `; q+=`${x1+SP},-5`;
+    g+=`<line x1="${x1}" y1="-5" x2="${x1+SP}" y2="-5" stroke="${ink}" stroke-width=".3"/><polygon points="${q}" fill="rgba(204,58,47,.13)" stroke="${red}" stroke-width=".06"/>`+val(x1+SP/2,-5+k*M(.5)+.9,M(.5)); }
+  // 屋根梁: 長期 + 地震
+  for (let i=0;i<NX;i++){ const b=E[54+i-1]; if(!filter.has("Beam")) break; const on=sel.has(b.id), w=load(b).w, x1=X0+i*SP, Mb=s*Mc*(i===0||i===NX-1?1:.5);
+    const r=ratio(doc.opt.has(b.id)?{...b,section:doc.opt.get(b.id)}:b), col=on?sc:doc.checked?rcol(r):ink;
+    const M=xi=>w*SP*SP/12*(6*xi*(1-xi)-1)+Mb*(1-2*xi); let q=`${x1},${-HH} `; for(let t=0;t<=1.001;t+=.05) q+=`${(x1+t*SP).toFixed(2)},${(-HH+k*M(t)).toFixed(2)} `; q+=`${x1+SP},${-HH}`;
+    g+=`<polygon points="${q}" fill="rgba(204,58,47,.13)" stroke="${red}" stroke-width=".06"/>`+val(x1+.9,-HH+k*M(0)+(M(0)>0?.9:-.35),M(0))+val(x1+SP-.9,-HH+k*M(1)+(M(1)>0?.9:-.35),M(1))+val(x1+SP/2,-HH+k*M(.5)+(M(.5)>0?.9:-.35),M(.5));
+    g+=`<line data-id="${b.id}" x1="${x1}" y1="${-HH}" x2="${x1+SP}" y2="${-HH}" stroke="${col}" stroke-width="${on?.6:.36}" ${doc.opt.has(b.id)?'stroke-dasharray="1 .4"':""}/><line data-id="${b.id}" x1="${x1}" y1="${-HH}" x2="${x1+SP}" y2="${-HH}" stroke="transparent" stroke-width="1.6" style="cursor:pointer"/>`; }
+  // 柱と柱の M、反力
+  for (let i=0;i<=NX;i++){ const x=X0+i*SP, id=i*(NY+1)+2, on=sel.has(id), mg=(i===0?1:i===NX?-1:0)*70, M=t=>s*Mc*(1-2*t)+mg*t;
+    let q=`${x},0 `; for(let t=0;t<=1.001;t+=.1) q+=`${(x+k*M(t)).toFixed(2)},${(-HH*t).toFixed(2)} `; q+=`${x},${-HH}`;
+    g+=`<polygon points="${q}" fill="rgba(204,58,47,.13)" stroke="${red}" stroke-width=".06"/>`;
+    if (s||mg) g+=val(x+k*M(0)+(M(0)>0?.9:-.9),-.5,M(0))+val(x+k*M(1)+(M(1)>0?.9:-.9),-HH+1.2,M(1));
+    g+=`<line data-id="${id}" x1="${x}" y1="0" x2="${x}" y2="${-HH}" stroke="${on?sc:ink}" stroke-width="${on?.7:.45}"/><line data-id="${id}" x1="${x}" y1="0" x2="${x}" y2="${-HH}" stroke="transparent" stroke-width="1.4" style="cursor:pointer"/>`;
+    const N=(i===0||i===NX?110:215)+s*(i===0?-38:i===NX?38:0);
+    g+=`<path d="M${x} 3.1V.6M${x-.35} 1.2L${x} .6L${x+.35} 1.2" stroke="#2a7fb8" stroke-width=".1" fill="none"/>`+T(x,4,`N ${N}`,'font-size=".7" text-anchor="middle" fill="#2a7fb8"');
+    if (s) g+=`<path d="M${x-2.4*s} .9H${x-.4*s}M${x-.9*s} .55L${x-.4*s} .9L${x-.9*s} 1.25" stroke="#2a7fb8" stroke-width=".1" fill="none"/>`; }
+  const ln={G:"長期 G+P","KX+":"短期 G+P+K(X+ 方向)","KX-":"短期 G+P+K(X− 方向)"}[lc];
+  g+=T(X0-7.5,6.3,`YB 通り軸組図   応力図 M [kN·m]   ${ln}`,'font-size="1.15" font-weight="700"');
+  g+=T(-X0+4,-HH-8.4,s?"変形 ×50(破線)  反力 [kN]":"反力 [kN]",`font-size=".8" text-anchor="end" fill="${mute}"`);
+  el.innerHTML = `<svg class="stv" viewBox="${X0-10} ${-HH-9.6} ${NX*SP+16} ${HH+17}" preserveAspectRatio="xMidYMid meet" aria-label="軸組図と応力図">${g}</g></svg>`;
+  el.firstChild.addEventListener("click", ev=>{ const id=+ev.target.getAttribute("data-id"); if(!ev.shiftKey) sel.clear(); if(id) sel.add(id); refresh(); });
+}
+
+// ---------- 流体: 断面コンター + 流線 ----------
+function cfdField(){
+  const eq=E.filter(e=>e.kind==="Equipment").map(e=>({x:e.x+40,y:e.y+20,w:e.w,d:e.d,P:Math.round(6+e.mass*.15)}));
+  const src=[[25,-.6,30],[55,-.6,30],[10,40.6,-20],[40,40.6,-20],[70,40.6,-20]];
+  const rd=(p,x,y)=>Math.hypot(Math.max(Math.abs(x-p.x)-p.w/2,0),Math.max(Math.abs(y-p.y)-p.d/2,0));
+  const inside=(x,y)=>eq.some(p=>Math.abs(x-p.x)<p.w/2&&Math.abs(y-p.y)<p.d/2);
+  const vel=(x,y)=>{ let u=0,v=0; for(const [sx,sy,q] of src){ const dx=x-sx, dy=y-sy, r2=dx*dx+dy*dy+1.2; u+=q/(2*Math.PI)*dx/r2; v+=q/(2*Math.PI)*dy/r2; }
+    let f=1; for(const p of eq){ const d=rd(p,x,y); if(d<2.6) f=Math.min(f,Math.pow(d/2.6,.75)); } return [u*f,v*f]; };
+  eq.forEach(p=>{ const [u,v]=vel(p.x,p.y-p.d/2-1.5), n=Math.hypot(u,v)||1; p.ox=u/n*2.5; p.oy=v/n*2.5+1.5; });
+  const temp=(x,y)=>{ let t=29.5; for(const p of eq){ const dx=x-p.x-p.ox, dy=y-p.y-p.oy; t+=p.P*.3*Math.exp(-(dx*dx+dy*dy)/30); }
+    for(const [sx,sy,q] of src) if(q>0){ const dx=x-sx, dy=y-sy; t-=3.5*Math.exp(-(dx*dx*.6+dy*dy*.25)/80); } return t; };
+  return {eq,src,vel,temp,inside};
+}
+function drawCFD(el){
+  el.innerHTML = `<canvas class="c2"></canvas>`; const {g,w,h}=fitCanvas(el.firstChild,el), F=cfdField(), font=css("--f-body"), ink=css("--ink"), mute=css("--mute");
+  const Lm=44, Rm=110, Tm=40, Bm=44, sc=Math.min((w-Lm-Rm)/80,(h-Tm-Bm)/40), ox=Lm+((w-Lm-Rm)-80*sc)/2, oy=Tm+((h-Tm-Bm)-40*sc)/2;
+  const vel=cfdMode==="vel", lo=vel?0:24, hi=vel?1.2:36, st=2, iw=Math.ceil(80*sc/st), ih=Math.ceil(40*sc/st);
+  const off=document.createElement("canvas"); off.width=iw; off.height=ih; const og=off.getContext("2d"), im=og.createImageData(iw,ih);
+  for (let j=0;j<ih;j++) for (let i=0;i<iw;i++){ const x=(i+.5)*st/sc, y=(j+.5)*st/sc;
+    const col = F.inside(x,y) ? [88,94,102] : turbo(((vel?Math.hypot(...F.vel(x,y)):F.temp(x,y))-lo)/(hi-lo)); im.data.set([...col,255],(j*iw+i)*4); }
+  og.putImageData(im,0,0); g.imageSmoothingEnabled=true; g.drawImage(off,ox,oy,80*sc,40*sc);
+  const X=x=>ox+x*sc, Y=y=>oy+y*sc;
+  // 流線
+  g.strokeStyle="rgba(255,255,255,.72)"; g.lineWidth=1; seed=21;
+  const seeds=[]; for (const sx of [25,55]) for (let k=-2.5;k<=2.5;k+=.7) seeds.push([sx+k,1]); for (let k=0;k<26;k++) seeds.push([3+rnd()*74,4+rnd()*32]); seed=99;
+  for (const [sx,sy] of seeds){ let x=sx, y=sy; g.beginPath(); g.moveTo(X(x),Y(y)); let n=0, mid=null;
+    for (; n<260; n++){ const [u1,v1]=F.vel(x,y), m1=Math.hypot(u1,v1); if(m1<.02) break; const xm=x+u1/m1*.25, ym=y+v1/m1*.25, [u2,v2]=F.vel(xm,ym), m2=Math.hypot(u2,v2)||1;
+      x+=u2/m2*.5; y+=v2/m2*.5; if(x<.3||x>79.7||y<.3||y>39.7||F.inside(x,y)) break; g.lineTo(X(x),Y(y)); if(n===40) mid=[x,y,u2/m2,v2/m2]; }
+    g.stroke(); if (mid){ const [x,y,u,v]=mid; g.fillStyle="rgba(255,255,255,.85)"; g.beginPath(); g.moveTo(X(x)+u*5,Y(y)+v*5); g.lineTo(X(x)-u*3-v*3,Y(y)-v*3+u*3); g.lineTo(X(x)-u*3+v*3,Y(y)-v*3-u*3); g.closePath(); g.fill(); } }
+  // 設備(発熱)・壁・給排気
+  g.font=`10px ${font}`; g.textAlign="center";
+  for (const p of F.eq){ g.fillStyle="#4b525a"; g.strokeStyle="rgba(255,255,255,.8)"; g.fillRect(X(p.x-p.w/2),Y(p.y-p.d/2),p.w*sc,p.d*sc); g.strokeRect(X(p.x-p.w/2),Y(p.y-p.d/2),p.w*sc,p.d*sc); g.fillStyle="#fff"; g.fillText(`${p.P} kW`,X(p.x),Y(p.y)+3); }
+  g.strokeStyle=ink; g.lineWidth=3; g.strokeRect(ox,oy,80*sc,40*sc);
+  for (const [sx,,q] of F.src.filter(s=>s[2]>0)){ g.strokeStyle="#2a7fb8"; g.lineWidth=5; g.beginPath(); g.moveTo(X(sx-3),oy); g.lineTo(X(sx+3),oy); g.stroke();
+    g.fillStyle="#2a7fb8"; g.beginPath(); g.moveTo(X(sx),oy+12); g.lineTo(X(sx)-6,oy-2); g.lineTo(X(sx)+6,oy-2); g.closePath(); g.fill(); g.font=`bold 11px ${font}`; g.fillText(`給気 SA-${sx<40?1:2}  3.0 m³/s  33 °C`,X(sx),oy-10); }
+  F.src.filter(s=>s[2]<0).forEach(([sx],i)=>{ g.fillStyle="#cc3a2f"; g.fillRect(X(sx-1.5),oy+40*sc-3,3*sc,6); g.font=`bold 11px ${font}`; g.fillText(`排気 EF-${i+1}  2.0 m³/s`,X(sx),oy+40*sc+18); });
+  // プローブ
+  g.font=`11px ${font}`; g.textAlign="left";
+  for (const [n,x,y] of [["P1",40,19],["P2",66,31],["P3",12,9]]){ const [u,v]=F.vel(x,y); g.fillStyle="#fff"; g.strokeStyle=ink; g.lineWidth=1.5; g.beginPath(); g.arc(X(x),Y(y),4,0,7); g.fill(); g.stroke();
+    const t=`${n}  ${Math.hypot(u,v).toFixed(2)} m/s  ${F.temp(x,y).toFixed(1)} °C`, tw=g.measureText(t).width; g.fillStyle="rgba(255,255,255,.92)"; g.fillRect(X(x)+8,Y(y)-9,tw+10,17); g.fillStyle=ink; g.fillText(t,X(x)+13,Y(y)+4); }
+  // カラーバー
+  const bx=ox+80*sc+28, by=oy, bh=40*sc; for (let k=0;k<bh;k++){ g.fillStyle=`rgb(${turbo(1-k/bh)})`; g.fillRect(bx,by+k,16,1.5); } g.strokeStyle=ink; g.lineWidth=1; g.strokeRect(bx,by,16,bh);
+  g.fillStyle=ink; g.font=`11px ${font}`; for (let k=0;k<=4;k++){ const v=lo+(hi-lo)*k/4; g.fillText(vel?v.toFixed(1):v.toFixed(0),bx+22,by+bh-bh*k/4+4); }
+  g.font=`bold 11px ${font}`; g.fillText(vel?"|U| [m/s]":"T [°C]",bx-4,by-10);
+  g.font=`bold 12px ${font}`; g.fillText(`断面 Z = 1.5 m   ${vel?"風速 |U|":"温度 T"}   定常解(t = 900 s)`,ox,h-14);
+}
+
+// ---------- 3D(機械設計・パース): three.js ----------
+let R3 = null; const S3 = {};
+function r3(){ if (!window.THREE) return null; if (!R3){ R3=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}); R3.setPixelRatio(Math.min(devicePixelRatio||1,2)); R3.outputEncoding=THREE.sRGBEncoding; R3.toneMapping=THREE.ACESFilmicToneMapping; R3.shadowMap.enabled=true; R3.shadowMap.type=THREE.PCFSoftShadowMap; } return R3; }
+function orbitCam(o){ const {cam,tg,r,th,ph}=o; cam.position.set(tg.x+r*Math.sin(ph)*Math.sin(th), tg.y+r*Math.cos(ph), tg.z+r*Math.sin(ph)*Math.cos(th)); cam.lookAt(tg); }
+function mount3(el, kind, build, overlay){
+  const r=r3(); if (!r){ el.innerHTML=`<p class="vmsg">3D 表示用のライブラリ(three.js)を読み込めなかった。</p>`; return; }
+  const o = S3[kind] || (S3[kind]=build());
+  el.innerHTML = overlay; el.prepend(r.domElement); r.domElement.className="c3";
+  const w=el.clientWidth, h=el.clientHeight; r.setSize(w,h); o.cam.aspect=w/h; o.cam.updateProjectionMatrix(); orbitCam(o);
+  const draw=()=>{ r.shadowMap.enabled=!!o.shadow; r.render(o.scene,o.cam); }; draw();
+  let drag=null; el.onpointerdown=e=>{ if(e.target.closest(".hud,.vcube")) return; drag=[e.clientX,e.clientY]; el.setPointerCapture(e.pointerId); };
+  el.onpointermove=e=>{ if(!drag) return; o.th-=(e.clientX-drag[0])*.008; o.ph=Math.max(.15,Math.min(1.5,o.ph-(e.clientY-drag[1])*.006)); drag=[e.clientX,e.clientY]; orbitCam(o); draw(); };
+  el.onpointerup=()=>drag=null; el.onwheel=e=>{ e.preventDefault(); o.r*=e.deltaY>0?1.1:.9; orbitCam(o); draw(); };
+}
+function buildMech(){
+  const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(28,1,1,5000);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x8a939c,.8)); const d=new THREE.DirectionalLight(0xffffff,.85); d.position.set(160,260,220); scene.add(d); const d2=new THREE.DirectionalLight(0xffffff,.35); d2.position.set(-220,120,-160); scene.add(d2);
+  const mat=new THREE.MeshStandardMaterial({color:0xb9c4cf,metalness:.35,roughness:.42}), em=new THREE.LineBasicMaterial({color:0x1d2126}), grp=new THREE.Group();
+  const add=(geo,pos,rot)=>{ const m=new THREE.Mesh(geo,mat); if(rot) m.rotation.set(...rot); m.position.set(...pos); grp.add(m); const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),em); e.rotation.copy(m.rotation); e.position.copy(m.position); grp.add(e); };
+  const circ=(x,y,r)=>{ const p=new THREE.Path(); p.absarc(x,y,r,0,Math.PI*2,true); return p; };
+  const rect=(w,h)=>{ const s=new THREE.Shape(); s.moveTo(0,0); s.lineTo(w,0); s.lineTo(w,h); s.lineTo(0,h); s.closePath(); return s; };
+  const ex=(s,dep)=>new THREE.ExtrudeGeometry(s,{depth:dep,bevelEnabled:false,curveSegments:32});
+  const base=rect(120,80); [[15,15],[105,15],[15,65],[105,65]].forEach(([x,y])=>base.holes.push(circ(x,y,4.5)));
+  add(ex(base,10),[0,0,0],[-Math.PI/2,0,0]);
+  const up=rect(120,70); up.holes.push(circ(60,40,11),circ(25,56,3.5),circ(95,56,3.5)); add(ex(up,10),[0,10,-80]);
+  const rib=new THREE.Shape(); rib.moveTo(0,0); rib.lineTo(42,0); rib.lineTo(0,48); rib.closePath();
+  for (const x of [18,94]) add(ex(rib,8),[x+8,10,-70],[0,-Math.PI/2,0]);
+  const hl=new THREE.Mesh(new THREE.CylinderGeometry(11.05,11.05,10.3,48,1,true).rotateX(Math.PI/2),new THREE.MeshBasicMaterial({color:0x0a6ccf,transparent:true,opacity:.55,side:THREE.DoubleSide})); hl.position.set(60,50,-75); grp.add(hl);
+  grp.position.set(-60,0,40); scene.add(grp);
+  const gh=new THREE.GridHelper(320,32,0xa3adb7,0xd3d9df); gh.position.y=-.1; scene.add(gh);
+  return {scene,cam,tg:new THREE.Vector3(0,30,0),r:430,th:.72,ph:1.08};
+}
+function texCanvas(w,h,f){ const c=document.createElement("canvas"); c.width=w; c.height=h; f(c.getContext("2d"),w,h); const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.encoding=THREE.sRGBEncoding; t.anisotropy=8; return t; }
+function buildRender(){
+  const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(36,1,.5,3000); scene.fog=new THREE.Fog(0xdbe6ef,260,900);
+  scene.add(new THREE.HemisphereLight(0xdfeaf5,0x6b6f5a,.6));
+  const sun=new THREE.DirectionalLight(0xfff1dc,1.35); sun.position.set(-80,120,110); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-140,right:140,top:140,bottom:-140,near:10,far:500}); sun.shadow.bias=-.0006; scene.add(sun);
+  const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.85,...o});
+  const box=(w,h,d,m,x,y,z,cs=true)=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); b.position.set(x,y,z); b.castShadow=cs; b.receiveShadow=true; scene.add(b); return b; };
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(1600,1600).rotateX(-Math.PI/2),M(0x8c9b6e,{roughness:1})); ground.receiveShadow=true; scene.add(ground);
+  const asphalt=M(0x5d6268,{roughness:.95}); box(150,.05,96,asphalt,0,.03,28,false); box(400,.05,12,asphalt,0,.03,92,false);
+  for (let x=-190;x<190;x+=9) box(4,.06,.25,M(0xf2f2f2),x,.06,92,false);
+  const alc=k=>{ const t=texCanvas(256,256,(g,w,h)=>{ g.fillStyle="#e9e8e2"; g.fillRect(0,0,w,h); g.fillStyle="#cfcec6"; for(let y=0;y<h;y+=32) g.fillRect(0,y,w,2); }); t.repeat.set(k/4.8,12/4.8); return M(0xffffff,{map:t,roughness:.9}); };
+  const roof=M(0x9aa1a8,{roughness:.6});
+  box(80,12,40,[alc(40),alc(40),roof,roof,alc(80),alc(80)],0,6,0); box(80.8,.7,40.8,M(0x8b9299),0,12.35,0);
+  const glass=M(0x2e4a64,{metalness:.6,roughness:.12}); box(72,1.3,.25,glass,0,9.4,20.1); box(72,1.3,.25,glass,0,9.4,-20.1);
+  const slats=texCanvas(64,64,(g,w,h)=>{ g.fillStyle="#7c838b"; g.fillRect(0,0,w,h); g.fillStyle="#646a71"; for(let y=0;y<h;y+=8) g.fillRect(0,y,w,2); }); slats.repeat.set(1,6);
+  for (const x of [-15,15]){ box(6.4,5.4,.4,M(0xffffff,{map:slats,roughness:.7}),x,2.7,20.15); box(7.4,.5,1.6,M(0x8b9299),x,5.8,20.7); }
+  const cw=texCanvas(256,256,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,"#56789a"); gr.addColorStop(1,"#2f4a63"); g.fillStyle=gr; g.fillRect(0,0,w,h); g.fillStyle="#d9dde2"; for(let x=0;x<w;x+=64) g.fillRect(x,0,4,h); for(let y=0;y<h;y+=128) g.fillRect(0,y,w,5); });
+  const cwm=k=>{ const t=cw.clone(); t.needsUpdate=true; t.repeat.set(k/6,1); return M(0xffffff,{map:t,metalness:.45,roughness:.15}); };
+  box(18,9,24,[cwm(24),cwm(24),M(0x8b9299),M(0x8b9299),cwm(18),cwm(18)],-49,4.5,6); box(18.6,.6,24.6,M(0x7d848b),-49,9.3,6);
+  const carC=[0xd9dde2,0x2b2f36,0x9a1f1f,0x3d5a80,0xeeeeee,0x6b7178];
+  for (let x=-55;x<=55;x+=5){ box(.15,.07,5.2,M(0xf4f4f4),x,.07,62,false); }
+  seed=17; for (let k=0;k<14;k++){ if (rnd()<.3) continue; const x=-52.5+k*5+ (k>10?0:0); box(1.85,1.45,4.4,M(carC[k%carC.length],{metalness:.5,roughness:.35}),x,.8,62); }
+  const trunk=M(0x5b4636), leaf=new THREE.MeshStandardMaterial({color:0x56743f,roughness:.9,flatShading:true});
+  const tree=(x,z,s=1)=>{ const t=new THREE.Mesh(new THREE.CylinderGeometry(.22*s,.32*s,3*s,6),trunk); t.position.set(x,1.5*s,z); t.castShadow=true; scene.add(t); const c=new THREE.Mesh(new THREE.IcosahedronGeometry(2.6*s,1),leaf); c.position.set(x,4.6*s,z); c.castShadow=true; scene.add(c); };
+  for (let x=-110;x<=120;x+=11) tree(x,78,.9+((x*7)%5)/12); for (let z=-60;z<=60;z+=12) tree(-82,z,1); for (let z=-40;z<=40;z+=14) tree(70,z-60,1.1);
+  for (let k=0;k<6;k++){ const p=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,1.7,8),M(0x30353b)); p.position.set(-30+k*7,.85,40+(k%2)*3); p.castShadow=true; scene.add(p); }
+  return {scene,cam,tg:new THREE.Vector3(-6,7,4),r:150,th:.62,ph:1.36,shadow:true};
+}
+const VCUBE = `<svg class="vcube" viewBox="0 0 80 80" aria-label="ビューの向き"><g stroke="#7d8793" stroke-width="1" stroke-linejoin="round"><path d="M40 10 66 23 40 36 14 23z" fill="#f4f6f8"/><path d="M14 23 40 36v30L14 53z" fill="#e3e8ed"/><path d="M66 23 40 36v30l26-13z" fill="#d3dae1"/></g><g font-size="9" text-anchor="middle" fill="#2f4760" font-family="sans-serif"><text x="40" y="26">上</text><text x="27" y="49">前</text><text x="53" y="49">右</text></g></svg>`;
+const TRIAD = `<svg class="triad" viewBox="0 0 60 60" aria-hidden="true"><g stroke-width="2"><line x1="14" y1="46" x2="44" y2="52" stroke="#cc3a2f"/><line x1="14" y1="46" x2="14" y2="14" stroke="#2f8f5b"/><line x1="14" y1="46" x2="2" y2="36" stroke="#0a6ccf"/></g><g font-size="9" font-family="sans-serif"><text x="47" y="55" fill="#cc3a2f">X</text><text x="11" y="11" fill="#2f8f5b">Y</text><text x="0" y="32" fill="#0a6ccf">Z</text></g></svg>`;
+function drawMech(el){ mount3(el,"mech",buildMech, VCUBE+TRIAD+`<div class="hud tl">穴2  Ø22 貫通(選択中)</div><div class="hud bl2">単位 mm  ·  SolidCore B-rep  ·  再生成 1.9 ms</div>`); }
+function drawRender(el){ mount3(el,"render",buildRender, `<div class="frame"><i></i><i></i><i></i><i></i></div><div class="hud tl" id="rhud"></div><div class="hud br">3840 × 2160  ·  28 mm  ·  2027-06-21 10:00 東京  ·  晴天</div>`); updRender(); }
+function updRender(){ const hd=$("rhud"); if (hd) hd.innerHTML = renderSpp>=512 ? `パストレース <b>512 / 512 spp</b>  ·  00:41.8  ·  デノイズ済み` : `パストレース <b>${renderSpp} / 512 spp</b>  ·  レンダリング中…`;
+  const pg=$("rprog"); if (pg){ pg.style.width=(renderSpp/512*100)+"%"; $("rprogt").textContent=renderSpp>=512?"完了 512 / 512 spp(00:41.8)":`${renderSpp} / 512 spp`; } }
+function startRender(){ renderSpp=0; updRender(); const t=setInterval(()=>{ renderSpp=Math.min(512,renderSpp+24); updRender(); if(renderSpp>=512){ clearInterval(t); log("hashira.render","レンダリング完了: 3840×2160, 512 spp, 00:41.8"); } },60); }
+
+const VIEWERS = {civil:drawCivil, struct:drawStructView, cfd:drawCFD, mech:drawMech, render:drawRender};
+function drawViewport(){
+  const W=WSV[ws]||WSV.arch, vp=$("vp"), v2=$("vp2");
+  $("doctabs").innerHTML = W.tabs.map((t,i)=>`<span class="${i?"":"cur"}">${t} <i>×</i></span>`).join("");
+  $("ttl").innerHTML = `<b>Hashira 2027</b> &nbsp;·&nbsp; ${W.file||MAIN} &nbsp;·&nbsp; ${W.view}`;
+  $("vscale").textContent = W.scale; vp.dataset.kind = W.kind;
+  if (W.kind==="plan"){ v2.innerHTML=""; vpKey=""; return; }
+  const key = [ws, v2.clientWidth, v2.clientHeight, JSON.stringify(W.key?W.key():0)].join("|");
+  if (key===vpKey) return; vpKey=key; VIEWERS[W.kind](v2);
+}
+addEventListener("resize", ()=>{ vpKey=""; drawViewport(); });
+// ================= 追加ドメイン: 設備・電気・環境・CAM・積算 =================
+Object.assign(ICONS, {
+  duct:"M2 9h14v6H2zM16 9l5-3v12l-5-3", pipe2:"M3 8h12a4 4 0 0 1 4 4v9M3 14h8a2 2 0 0 1 2 2v5", diffuser:"M4 4h16v16H4zM4 4l16 16M20 4 4 20",
+  bolt2:"M13 2 4 14h7l-1 8 9-12h-7z", shadowi:"M12 3v3M4 12H2M22 12h-2M5 5l2 2M19 5l-2 2M8 14a4 4 0 1 1 8 0M3 18h18M6 21h12",
+  zig:"M3 5h18v4H3v4h18v4H3v4h18", offsetp:"M3 3h18v18H3zM7 7h10v10H7z", yen:"M6 3l6 8 6-8M12 11v10M7 13h10M7 17h10",
+});
+ICON_OF.push([/^mep\.duct/,"duct"],[/^mep\.pipe/,"pipe2"],[/^mep\.terminal/,"diffuser"],[/^mep\.route/,"flow"],[/^mep\.size/,"calc"],[/^mep\.pressure/,"check"],[/^mep\.load/,"sun"],[/^mep\.clash/,"clash"],[/^mep\.system/,"plan"],
+  [/^env\.shadow/,"shadowi"],[/^env\.isochrone/,"layers"],[/^env\.sky/,"sphere"],[/^env\.solar/,"sun"],[/^env\.energy/,"check"],[/^env\.report/,"docout"],
+  [/^cam\.setup/,"target"],[/^cam\.face/,"zig"],[/^cam\.contour/,"offsetp"],[/^cam\.pocket/,"shell"],[/^cam\.drill/,"hole"],[/^cam\.sim/,"play"],[/^cam\.post/,"term"],[/^cam\.sheet/,"docout"],
+  [/^el\.sld/,"bolt2"],[/^el\.load/,"calc"],[/^el\.cable/,"flow"],[/^el\.short/,"bolt2"],[/^el\.coord/,"check"],[/^el\.light/,"sun"],[/^el\.panel/,"table"],
+  [/^qto\.take/,"calc"],[/^qto\.price/,"yen"],[/^qto\.compare/,"compare"],[/^qto\.excel/,"table"]);
+const svgT = (x,y,t,o="") => `<text x="${typeof x==="number"?x.toFixed(2):x}" y="${typeof y==="number"?y.toFixed(2):y}" ${o}>${t}</text>`;
+const HALO = 'stroke="#fff" stroke-width=".35" paint-order="stroke"';
+
+// ---------- 設備: 天井内ダクト・配管 ----------
+function drawMEP(el){
+  const ink=css("--ink"), mute=css("--mute"), SA="#2a7fb8", EA="#b06a12", bad=css("--bad"), lt="#b9bfc6";
+  let s=`<g font-family="${css("--f-body")}">`;
+  for (let i=0;i<=NX;i++){ const x=X0+i*SP; s+=`<line x1="${x}" y1="${Y0-6}" x2="${x}" y2="${-Y0+4}" stroke="${css("--planline")}" stroke-width=".07" stroke-dasharray="3 .6 .5 .6"/><circle cx="${x}" cy="${Y0-7.6}" r="1.5" fill="#fff" stroke="${mute}" stroke-width=".1"/>`+svgT(x,Y0-7.2,"X"+(i+1),`font-size="1.05" text-anchor="middle" fill="${mute}"`); }
+  for (let j=0;j<=NY;j++){ const y=Y0+j*SP; s+=`<line x1="${X0-6}" y1="${y}" x2="${-X0+4}" y2="${y}" stroke="${css("--planline")}" stroke-width=".07" stroke-dasharray="3 .6 .5 .6"/><circle cx="${X0-7.6}" cy="${y}" r="1.5" fill="#fff" stroke="${mute}" stroke-width=".1"/>`+svgT(X0-7.6,y+.4,"Y"+L(j),`font-size="1.05" text-anchor="middle" fill="${mute}"`); }
+  for (const e of E){ if (e.kind==="Wall") s+=`<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${lt}" stroke-width=".45"/>`;
+    if (e.kind==="Column") s+=`<rect x="${e.x-.5}" y="${e.y-.5}" width="1" height="1" fill="${lt}"/>`;
+    if (e.kind==="Equipment") s+=`<rect x="${(e.x-e.w/2).toFixed(2)}" y="${(e.y-e.d/2).toFixed(2)}" width="${e.w.toFixed(2)}" height="${e.d.toFixed(2)}" fill="none" stroke="${lt}" stroke-width=".08"/>`; }
+  const duct=(x1,y1,x2,y2,w,c)=>{ const hor=y1===y2, x=Math.min(x1,x2)-(hor?0:w/2), y=Math.min(y1,y2)-(hor?w/2:0), W=hor?Math.abs(x2-x1):w, H=hor?w:Math.abs(y2-y1);
+    return `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${W.toFixed(2)}" height="${H.toFixed(2)}" fill="${c}" fill-opacity=".16" stroke="${c}" stroke-width=".11"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width=".05" stroke-dasharray="1 .4"/>`; };
+  const diff=(x,y)=>`<rect x="${x-.8}" y="${y-.8}" width="1.6" height="1.6" fill="#fff" stroke="${SA}" stroke-width=".1"/><path d="M${x-.8} ${y-.8}L${x+.8} ${y+.8}M${x+.8} ${y-.8}L${x-.8} ${y+.8}" stroke="${SA}" stroke-width=".07"/>`;
+  for (let k=0;k<8;k++){ const x=X0+5+k*SP; s+=duct(x,-1.5,x,-13,.45,SA)+duct(x,-1.5,x,11,.45,SA)+diff(x,-13)+diff(x,11); }
+  [[33,15,1.3,"1250×650  21,600 m³/h"],[15,-5,1.05,"1000×500  15,120 m³/h"],[-5,-22,.8,"800×400  8,640 m³/h"],[-22,-36,.55,"500×300  2,160 m³/h"]].forEach(([a,b,w,l])=>{ s+=duct(a,-1.5,b,-1.5,w,SA)+svgT((a+b)/2,-1.5-w/2-.45,l,`font-size=".82" text-anchor="middle" fill="${SA}" ${HALO}`); });
+  s+=`<rect x="33" y="-4.5" width="6" height="6" fill="${SA}" fill-opacity=".25" stroke="${SA}" stroke-width=".14"/>`+svgT(36,-1.8,"AHU-1",`font-size=".95" text-anchor="middle" font-weight="700" fill="${SA}"`)+svgT(36,-.6,"冷却 180 kW",`font-size=".7" text-anchor="middle" fill="${SA}"`);
+  s+=duct(-36,16.5,34,16.5,.8,EA); for (let k=0;k<8;k++){ const x=X0+5+k*SP; s+=`<rect x="${x-.7}" y="15.8" width="1.4" height="1.4" fill="#fff" stroke="${EA}" stroke-width=".1"/><path d="M${x-.7} 16.5H${x+.7}" stroke="${EA}" stroke-width=".06"/>`; }
+  s+=`<circle cx="36.2" cy="16.5" r="1.4" fill="#fff" stroke="${EA}" stroke-width=".14"/><path d="M35.2 16.5h2M36.2 15.5v2" stroke="${EA}" stroke-width=".1"/>`+svgT(0,15.2,"EA-1  1000×400  18,000 m³/h → EF-1",`font-size=".82" text-anchor="middle" fill="${EA}" ${HALO}`);
+  for (const e of E.filter(e=>e.kind==="Pipe")){ const c=e.sys==="冷却水"?"#1f8a8a":"#7a5cb8"; s+=`<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${c}" stroke-width=".2" ${e.sys==="冷却水"?"":'stroke-dasharray="1.2 .3 .3 .3"'}/>`+svgT(e.x1+.5,e.y1-.3,e.name,`font-size=".75" fill="${c}"`); }
+  for (const [x,y,n,t] of [[-25,-10,"#1","ダクト × 大梁 YB 2-3(-120 mm)"],[15,10,"#2","ダクト × 大梁 YD 6-7(-80 mm)"]]) s+=`<circle cx="${x}" cy="${y}" r="1.5" fill="rgba(204,58,47,.14)" stroke="${bad}" stroke-width=".2"/>`+svgT(x,y+.4,"!",`font-size="1.2" font-weight="700" text-anchor="middle" fill="${bad}"`)+svgT(x+2,y-1.2,`干渉 ${n}  ${t}`,`font-size=".8" fill="${bad}" ${HALO}`);
+  const lg=[[SA,"給気ダクト(SA)"],[EA,"排気ダクト(EA)"],["#1f8a8a","冷却水 200A"],["#7a5cb8","圧縮空気 80A"]];
+  s+=`<g transform="translate(${X0-8} ${-Y0+6.4})">`+lg.map(([c,n],i)=>`<rect x="${i*15}" y="-.5" width="2" height="1" fill="${c}" fill-opacity=".4" stroke="${c}" stroke-width=".1"/>`+svgT(i*15+2.6,.35,n,`font-size=".85" fill="${ink}"`)).join("")+`</g>`;
+  s+=svgT(X0-8,-Y0+9.4,"1FL 天井内  ダクト・配管平面図  S = 1:200",`font-size="1.3" font-weight="700" fill="${ink}"`);
+  el.innerHTML=`<svg class="stv" viewBox="-52 -30 104 62" preserveAspectRatio="xMidYMid meet" aria-label="ダクト・配管平面図">${s}</g></svg>`;
+}
+
+// ---------- 電気: 単線結線図 ----------
+const STD_AT=[15,20,30,40,50,60,75,100,125,150,175,200,225,250,300], CV=[[34,5.5],[42,8],[61,14],[80,22],[113,38],[150,60],[210,100],[255,150]];
+function elecLoads(){
+  const eq=E.filter(e=>e.kind==="Equipment").map(e=>({n:e.name,kw:Math.round(6+e.mass*.15)}));
+  const f=l=>{ const I=l.kw*1000/(Math.sqrt(3)*420*.85); return {...l,I,at:STD_AT.find(a=>a>=I*1.25)||300,cv:(CV.find(c=>c[0]>=I)||[0,200])[1]}; };
+  const tr=[{n:"TR1",kva:100,ph:"3φ",v:"6.6 kV / 420 V",loads:eq.slice(0,7).map(f)},{n:"TR2",kva:75,ph:"1φ",v:"6.6 kV / 210-105 V",loads:[{n:"照明 L-1",kw:36},{n:"コンセント",kw:24},{n:"事務所",kw:18}].map(f)},{n:"TR3",kva:200,ph:"3φ",v:"6.6 kV / 420 V",loads:[...eq.slice(7).map(f),f({n:"AHU-1",kw:45}),f({n:"コンプレッサ",kw:37})]}];
+  tr.forEach(t=>{ t.kw=t.loads.reduce((s,l)=>s+l.kw,0); t.lf=t.kw*.7/.85/t.kva; }); return tr;
+}
+function drawElec(el){
+  const ink=css("--ink"), mute=css("--mute"), red="#cc3a2f", tr=elecLoads(); let s=`<g font-family="${css("--f-body")}" fill="${ink}" stroke-linecap="round">`;
+  const ln=(x1,y1,x2,y2,w=1.6,c=ink)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`;
+  const brk=(x,y,lab)=>`<rect x="${x-7}" y="${y-7}" width="14" height="14" fill="#fff" stroke="${ink}" stroke-width="1.4"/><path d="M${x-5} ${y-5}L${x+5} ${y+5}M${x+5} ${y-5}L${x-5} ${y+5}" stroke="${ink}" stroke-width="1"/>`+(lab?svgT(x+12,y+4,lab,'font-size="11"'):"");
+  s+=svgT(64,22,"電力会社  6.6 kV 3φ3W 50 Hz",'font-size="12" font-weight="700"')+ln(80,30,80,56)+`<path d="M72 56h16M80 56l10-12" stroke="${ink}" stroke-width="1.5"/>`+svgT(96,56,"PAS(SOG)",'font-size="11"')+ln(80,60,80,84)
+    +`<rect x="68" y="84" width="24" height="20" fill="#fff" stroke="${ink}" stroke-width="1.4"/>`+svgT(80,98,"VCT",'font-size="10" text-anchor="middle"')+svgT(98,98,"取引用計器",`font-size="10" fill="${mute}"`)+ln(80,104,80,128)
+    +brk(80,135,"VCB 600 A  12.5 kA")+svgT(250,139,"OCR · GR · VT",`font-size="10" fill="${mute}"`)+ln(80,142,80,170);
+  s+=ln(80,170,1150,170,3.5)+svgT(1150,162,"6.6 kV 母線",'font-size="11" text-anchor="end" font-weight="700"');
+  const spans=[[130,540],[570,720],[750,1180]], xs=[330,645,960];
+  tr.forEach((t,k)=>{ const x=xs[k], [a,b]=spans[k];
+    s+=ln(x,170,x,190)+brk(x,197,"")+ln(x,204,x,222)+`<circle cx="${x}" cy="236" r="14" fill="none" stroke="${ink}" stroke-width="1.4"/><circle cx="${x}" cy="256" r="14" fill="none" stroke="${ink}" stroke-width="1.4"/>`
+      +svgT(x+22,236,`${t.n}  ${t.ph} ${t.kva.toLocaleString()} kVA`,'font-size="11.5" font-weight="700"')+svgT(x+22,251,t.v,`font-size="10" fill="${mute}"`)
+      +svgT(x+22,265,`負荷率 ${(t.lf*100).toFixed(0)} %`,`font-size="10" fill="${t.lf>.85?red:css("--ok")}"`)+ln(x,270,x,296)+ln(a,296,b,296,3);
+    const n=t.loads.length, step=(b-a)/n;
+    t.loads.forEach((l,i)=>{ const fx=a+step*(i+.5);
+      s+=ln(fx,296,fx,318,1.2)+`<rect x="${fx-6}" y="318" width="12" height="16" fill="#fff" stroke="${ink}" stroke-width="1.1"/><path d="M${fx-3} 330q3-9 6 0" fill="none" stroke="${ink}" stroke-width=".9"/>`+ln(fx,334,fx,372,1.2)
+        +`<rect x="${fx-step/2+3}" y="372" width="${step-6}" height="190" fill="#f7f9fb" stroke="${css("--line")}" stroke-width="1"/>`
+        +svgT(fx+4,380,`${l.n}`,`font-size="11" transform="rotate(90 ${fx+4} 380)"`)
+        +svgT(fx-9,380,`${l.kw} kW · ${l.at} AT · CV ${l.cv}sq`,`font-size="9.5" fill="${mute}" transform="rotate(90 ${fx-9} 380)"`); }); });
+  s+=svgT(64,598,"単線結線図  受変電設備(キュービクル)  6.6 kV 3φ3W 50 Hz",'font-size="13" font-weight="700"')+svgT(1180,598,"負荷は工場レイアウトの設備から自動で集計",`font-size="10.5" text-anchor="end" fill="${mute}"`);
+  el.innerHTML=`<svg class="stv" viewBox="40 0 1170 612" preserveAspectRatio="xMidYMid meet" aria-label="単線結線図">${s}</g></svg>`;
+}
+
+// ---------- 環境: 日影図(冬至、測定面 GL+4 m) ----------
+let ENVR = null;
+function envCalc(){
+  if (ENVR) return ENVR;
+  const dc=-23.44*Math.PI/180, la=35.68*Math.PI/180, he=12-4, B=[[-40,-20],[40,-20],[40,20],[-40,20]];
+  const hull=P=>{ P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]), lo=[], up=[];
+    for (const p of P){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0) lo.pop(); lo.push(p); }
+    for (const p of P.reverse()){ while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0) up.pop(); up.push(p); } return lo.slice(0,-1).concat(up.slice(0,-1)); };
+  const shadow=t=>{ const h=(t-12)*15*Math.PI/180, sa=Math.sin(dc)*Math.sin(la)+Math.cos(dc)*Math.cos(la)*Math.cos(h), alt=Math.asin(sa), az=Math.atan2(Math.cos(dc)*Math.sin(h)/Math.cos(alt),(sa*Math.sin(la)-Math.sin(dc))/(Math.cos(alt)*Math.cos(la))), Lh=he/Math.tan(alt);
+    return hull([...B, ...B.map(([x,y])=>[x+Math.sin(az)*Lh, y+Math.cos(az)*Lh])]); };
+  const T=[]; for (let k=0;k<=48;k++) T.push(shadow(8+k/6));
+  const inside=(H,x,y)=>{ for (let i=0;i<H.length;i++){ const a=H[i], b=H[(i+1)%H.length]; if ((b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0])<0) return false; } return true; };
+  const hours=(x,y)=>{ let c=0; for (const H of T) if (inside(H,x,y)) c++; return Math.max(0,c-1)/6; };
+  const site=[-55,-32,55,30], line=d=>{ const [x0,y0,x1,y1]=[site[0]-d,site[1]-d,site[2]+d,site[3]+d], p=[]; for (let x=x0;x<=x1;x+=1) p.push([x,y0],[x,y1]); for (let y=y0;y<=y1;y+=1) p.push([x0,y],[x1,y]); return p; };
+  const m5=Math.max(...line(5).map(([x,y])=>hours(x,y))), m10=Math.max(...line(10).map(([x,y])=>hours(x,y)));
+  return ENVR={T,hours,site,m5,m10,hourly:[8,9,10,11,12,13,14,15,16].map(t=>shadow(t))};
+}
+function drawEnv(el){
+  el.innerHTML=`<canvas class="c2"></canvas>`; const {g,w,h}=fitCanvas(el.firstChild,el), R=envCalc(), font=css("--f-body"), ink=css("--ink"), mute=css("--mute");
+  const vx=[-110,110], vy=[-48,100], sc=Math.min((w-40)/(vx[1]-vx[0]),(h-60)/(vy[1]-vy[0])), ox=w/2-(vx[0]+vx[1])/2*sc, oy=24+((h-60)-(vy[1]-vy[0])*sc)/2+vy[1]*sc;
+  const X=x=>ox+x*sc, Y=y=>oy-y*sc, st=2, iw=Math.ceil(w/st), ih=Math.ceil(h/st);
+  const off=document.createElement("canvas"); off.width=iw; off.height=ih; const og=off.getContext("2d"), im=og.createImageData(iw,ih);
+  const th=[1,2,2.5,3,4,5], cols=[[255,255,255,0],[234,240,248,255],[214,226,242,255],[190,208,235,255],[160,186,226,255],[124,154,212,255],[92,118,190,255]], band=v=>th.filter(t=>v>=t).length;
+  const bandAt=new Int8Array(iw*ih);
+  for (let j=0;j<ih;j++) for (let i=0;i<iw;i++){ const x=(i*st-ox)/sc, y=(oy-j*st)/sc; bandAt[j*iw+i]= (Math.abs(x)<40&&Math.abs(y)<20) ? -1 : band(R.hours(x,y)); }
+  for (let j=0;j<ih;j++) for (let i=0;i<iw;i++){ const k=j*iw+i, b=bandAt[k]; let c = b<0 ? [154,161,168,255] : cols[b];
+    const r=i<iw-1?bandAt[k+1]:b, d=j<ih-1?bandAt[k+iw]:b; if (b>=0 && r>=0 && d>=0 && (r!==b||d!==b)){ const hi=Math.max(b,r,d); c = hi===5||hi===3 ? [204,58,47,255] : [70,90,140,255]; }
+    im.data.set(c,k*4); }
+  og.putImageData(im,0,0); g.fillStyle="#fbfbf7"; g.fillRect(0,0,w,h); g.imageSmoothingEnabled=false; g.drawImage(off,0,0,iw*st,ih*st);
+  // 時刻日影線
+  g.font=`10px ${font}`; g.strokeStyle="rgba(95,104,115,.75)"; g.lineWidth=.8;
+  R.hourly.forEach((H,i)=>{ g.beginPath(); H.forEach(([x,y],k)=>k?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y))); g.closePath(); g.stroke();
+    const far=H.reduce((m,p)=>Math.hypot(p[0],p[1])>Math.hypot(m[0],m[1])?p:m); g.textAlign="center"; halo(g,`${8+i}時`,X(far[0]),Y(far[1])-4,mute); });
+  // 敷地・規制ライン・建物
+  const [a,b,c,d]=R.site, rect=(dd,col,dash,lw)=>{ g.strokeStyle=col; g.setLineDash(dash); g.lineWidth=lw; g.strokeRect(X(a-dd),Y(d+dd),(c-a+2*dd)*sc,(d-b+2*dd)*sc); g.setLineDash([]); };
+  rect(0,ink,[],1.6); rect(5,"#cc3a2f",[6,3],1.2); rect(10,"#c98a10",[6,3],1.2);
+  g.fillStyle="#9aa1a8"; g.fillRect(X(-40),Y(20),80*sc,40*sc); g.fillStyle="#fff"; g.font=`bold 12px ${font}`; g.textAlign="center"; g.fillText("第2工場  H = 12.0 m",X(0),Y(0)+4);
+  g.font=`11px ${font}`; g.textAlign="left"; halo(g,"敷地境界線",X(a)+4,Y(b)-5,ink); halo(g,`5 m ライン(規制 4 時間 / 最大 ${R.m5.toFixed(1)} 時間)`,X(a-5)+4,Y(b-5)+13,"#cc3a2f"); halo(g,`10 m ライン(規制 2.5 時間 / 最大 ${R.m10.toFixed(1)} 時間)`,X(a-10)+4,Y(b-10)+13,"#a7700a");
+  // 凡例・方位・図名
+  const lab=["1–2 時間","2–2.5","2.5–3","3–4","4–5","5 時間以上"]; g.font=`10.5px ${font}`;
+  lab.forEach((t,i)=>{ const x=w-150, y=h-150+i*18; g.fillStyle=`rgb(${cols[i+1].slice(0,3)})`; g.fillRect(x,y,18,12); g.strokeStyle=css("--line"); g.strokeRect(x,y,18,12); g.fillStyle=ink; g.fillText(t,x+24,y+10); });
+  g.fillStyle=ink; g.font=`bold 11px ${font}`; g.fillText("等時間日影",w-150,h-158);
+  g.save(); g.translate(w-36,34); g.strokeStyle=ink; g.lineWidth=1; g.beginPath(); g.arc(0,0,13,0,7); g.stroke(); g.fillStyle=ink; g.beginPath(); g.moveTo(0,-13); g.lineTo(5,6); g.lineTo(0,2); g.lineTo(-5,6); g.closePath(); g.fill(); g.font=`bold 10px ${font}`; g.textAlign="center"; g.fillText("真北",0,-17); g.restore();
+  g.font=`bold 12px ${font}`; g.textAlign="left"; halo(g,"等時間日影図・時刻日影図   冬至日 真太陽時 8〜16 時   測定面 GL+4.0 m   北緯 35°41′",14,h-14,ink);
+}
+
+// ---------- CAM: ツールパス ----------
+function drawCAM(el){
+  el.innerHTML=`<canvas class="c2"></canvas>`; const {g,w,h}=fitCanvas(el.firstChild,el), font=css("--f-body"), ink=css("--ink"), mute=css("--mute");
+  const vx=[-40,150], vy=[-30,110], sc=Math.min((w-60)/(vx[1]-vx[0]),(h-70)/(vy[1]-vy[0])), ox=30+((w-60)-(vx[1]-vx[0])*sc)/2-vx[0]*sc, oy=30+((h-70)-(vy[1]-vy[0])*sc)/2+vy[1]*sc;
+  const X=x=>ox+x*sc, Y=y=>oy-y*sc; g.fillStyle="#f4f6f8"; g.fillRect(0,0,w,h);
+  g.strokeStyle="#e1e5ea"; g.lineWidth=1; for (let x=-40;x<=150;x+=10){ g.beginPath(); g.moveTo(X(x),Y(vy[0])); g.lineTo(X(x),Y(vy[1])); g.stroke(); } for (let y=-30;y<=110;y+=10){ g.beginPath(); g.moveTo(X(vx[0]),Y(y)); g.lineTo(X(vx[1]),Y(y)); g.stroke(); }
+  g.fillStyle="#d7dbe0"; g.fillRect(X(-5),Y(85),130*sc,90*sc); g.strokeStyle="#9aa1a8"; g.strokeRect(X(-5),Y(85),130*sc,90*sc);
+  g.fillStyle="#c3ccd6"; g.fillRect(X(0),Y(80),120*sc,80*sc); g.strokeStyle=ink; g.lineWidth=1.4; g.strokeRect(X(0),Y(80),120*sc,80*sc);
+  const holes=[[15,15],[105,15],[105,65],[15,65]]; holes.forEach(([x,y])=>{ g.fillStyle="#f4f6f8"; g.beginPath(); g.arc(X(x),Y(y),4.5*sc,0,7); g.fill(); g.stroke(); });
+  // Op10 面削り(φ50、ジグザグ)
+  g.strokeStyle="rgba(47,125,71,.9)"; g.lineWidth=1.2; g.fillStyle="rgba(47,125,71,.10)";
+  const ys=[2,37,72]; ys.forEach(y=>g.fillRect(X(-30),Y(y+25),180*sc,50*sc)); g.beginPath(); ys.forEach((y,i)=>{ const xa=i%2?150:-30, xb=i%2?-30:150; i?g.lineTo(X(xa),Y(y)):g.moveTo(X(xa),Y(y)); g.lineTo(X(xb),Y(y)); }); g.stroke();
+  // Op20 輪郭(φ10、工具径補正後のパス)
+  const r=5; g.strokeStyle="#0a6ccf"; g.lineWidth=2; g.beginPath(); g.moveTo(X(-r),Y(0)); g.lineTo(X(-r),Y(80)); g.arc(X(0),Y(80),r*sc,Math.PI,1.5*Math.PI); g.lineTo(X(120),Y(80+r)); g.arc(X(120),Y(80),r*sc,1.5*Math.PI,0); g.lineTo(X(120+r),Y(0)); g.arc(X(120),Y(0),r*sc,0,.5*Math.PI); g.lineTo(X(0),Y(-r)); g.arc(X(0),Y(0),r*sc,.5*Math.PI,Math.PI); g.stroke();
+  g.beginPath(); g.arc(X(-r-8),Y(0),8*sc,0,-.5*Math.PI,true); g.stroke();
+  // 早送り(G00)
+  g.strokeStyle="#cc3a2f"; g.lineWidth=1; g.setLineDash([5,4]); g.beginPath(); g.moveTo(X(-30),Y(-25)); g.lineTo(X(-30),Y(2)); g.moveTo(X(150),Y(72)); g.lineTo(X(-r-16),Y(0)); g.moveTo(X(-r),Y(0)); holes.forEach(([x,y])=>g.lineTo(X(x),Y(y))); g.stroke(); g.setLineDash([]);
+  // Op30-40 穴あけ
+  g.font=`bold 11px ${font}`; g.textAlign="center";
+  holes.forEach(([x,y],i)=>{ g.strokeStyle="#b06a12"; g.lineWidth=1.6; g.beginPath(); g.arc(X(x),Y(y),3*sc,0,7); g.moveTo(X(x)-5*sc,Y(y)); g.lineTo(X(x)+5*sc,Y(y)); g.moveTo(X(x),Y(y)-5*sc); g.lineTo(X(x),Y(y)+5*sc); g.stroke(); halo(g,String(i+1),X(x)+7*sc,Y(y)-6*sc,"#b06a12"); });
+  // 工具(シミュレーション位置)
+  const tx=120+r, ty=40; g.fillStyle="rgba(10,108,207,.25)"; g.strokeStyle="#0a6ccf"; g.lineWidth=1.5; g.beginPath(); g.arc(X(tx),Y(ty),5*sc,0,7); g.fill(); g.stroke();
+  g.font=`11px ${font}`; g.textAlign="left"; halo(g,"T2  φ10 エンドミル  S3200  F480",X(tx)+9*sc,Y(ty)+16,"#0a6ccf");
+  // 原点・寸法
+  g.strokeStyle=ink; g.lineWidth=1.4; g.beginPath(); g.moveTo(X(0),Y(0)); g.lineTo(X(12),Y(0)); g.moveTo(X(0),Y(0)); g.lineTo(X(0),Y(12)); g.stroke(); halo(g,"G54 原点",X(1),Y(-9),ink);
+  g.textAlign="center"; halo(g,"120",X(60),Y(80)-16*sc,ink); halo(g,"80",X(132),Y(40)+4,ink);
+  const lg=[["rgba(47,125,71,.9)","Op10 面削り φ50"],["#0a6ccf","Op20 輪郭 φ10"],["#b06a12","Op30–40 穴あけ φ9 × 4"],["#cc3a2f","早送り G00"]];
+  g.font=`11px ${font}`; g.textAlign="left"; lg.forEach(([c,t],i)=>{ g.fillStyle=c; g.fillRect(16+i*170,h-38,18,4); g.fillStyle=ink; g.fillText(t,40+i*170,h-33); });
+  g.font=`bold 12px ${font}`; halo(g,"加工シミュレーション  BRK-1024 ベース(上面)  マシニングセンタ #2  62 %",16,22,ink);
+  g.fillStyle="#d3d9df"; g.fillRect(16,h-18,w-32,5); g.fillStyle="#0a6ccf"; g.fillRect(16,h-18,(w-32)*.62,5);
+}
+
+// ---------- 積算: 数量・概算工事費 ----------
+function qtoRows(){
+  const bt=beamTons(b=>b.section), ct=45*223.1*12/1000;
+  return [["鉄骨","柱 □-400×400×19",ct,"t",380000,"モデル 45 本"],["鉄骨","大梁 H形鋼",bt,"t",360000,"モデル 76 本"],["鉄骨","接合部・ボルト",(ct+bt)*.08,"t",520000,"鋼材の 8 %"],
+    ["外装","ALC 外壁 t100",2820,"m²",9800,"モデル 壁 24 面"],["外装","シャッター 6.0×5.0",2,"基",2800000,"モデル 開口"],["屋根","折板屋根 + 断熱",3200,"m²",10000,"モデル 屋根"],
+    ["躯体","独立基礎",45,"箇所",650000,"柱から導出"],["躯体","土間コンクリート t200",640,"m³",28000,"床 × 厚さ"],
+    ["設備","給気ダクト",186,"m",42000,"設備モデル"],["設備","排気ダクト",70,"m",38000,"設備モデル"],["設備","冷却水配管 200A",76,"m",58000,"モデル 配管"],["設備","圧縮空気配管 80A",76,"m",21000,"モデル 配管"],
+    ["電気","受変電設備(375 kVA)",1,"式",32000000,"単線結線図"],["電気","幹線ケーブル",1050,"m",12000,"単線結線図"]].map(([c,n,q,u,p,src])=>({c,n,q,u,p,src,amt:q*p}));
+}
+const yen = v => Math.round(v).toLocaleString();
+function drawQTO(el){
+  const R=qtoRows(), cats=[...new Set(R.map(r=>r.c))], sub=c=>R.filter(r=>r.c===c).reduce((s,r)=>s+r.amt,0), dir=R.reduce((s,r)=>s+r.amt,0), tot=dir*1.12, mx=Math.max(...cats.map(sub));
+  const saved = doc.opt.size ? (beamTons(b=>b.section)-beamTons(b=>doc.opt.get(b.id)||b.section))*360000*1.08 : 0;
+  el.innerHTML = `<div class="qto"><div class="qhd"><div><div class="qk">概算工事費(税抜)</div><div class="qv">${(tot/1e8).toFixed(2)} 億円</div></div><div><div class="qk">延床面積あたり</div><div class="qv">${Math.round(tot/3200/1e3).toLocaleString()} 千円/m²</div></div>${saved?`<div><div class="qk">最適化を適用した場合</div><div class="qv ok">−${(saved/1e6).toFixed(1)} 百万円</div></div>`:""}</div>
+    <div class="qbars">${cats.map(c=>`<div class="qb"><span>${c}</span><i style="width:${(sub(c)/mx*100).toFixed(1)}%"></i><b>${(sub(c)/1e6).toFixed(1)} 百万円</b></div>`).join("")}</div>
+    <table class="qt"><thead><tr><th>工種</th><th>項目</th><th class="r">数量</th><th>単位</th><th class="r">単価</th><th class="r">金額</th><th>数量の出どころ</th></tr></thead><tbody>
+    ${R.map(r=>`<tr><td>${r.c}</td><td>${r.n}</td><td class="r">${r.u==="t"?r.q.toFixed(1):yen(r.q)}</td><td>${r.u}</td><td class="r">${yen(r.p)}</td><td class="r">${yen(r.amt)}</td><td><span class="src ${r.src.startsWith("モデル")||r.src.includes("図")||r.src.includes("導出")?"m":""}">${r.src}</span></td></tr>`).join("")}
+    <tr class="st"><td colspan="5">直接工事費</td><td class="r">${yen(dir)}</td><td></td></tr><tr class="st"><td colspan="5">諸経費(12 %)</td><td class="r">${yen(dir*.12)}</td><td></td></tr><tr class="tt"><td colspan="5">合計</td><td class="r">${yen(tot)}</td><td></td></tr></tbody></table>
+    <p class="note">青いラベルの数量はモデルから自動で拾っている。梁断面を変えると鉄骨の数量と金額がその場で変わる。</p></div>`;
+}
+Object.assign(VIEWERS, {mep:drawMEP, elec:drawElec, env:drawEnv, cam:drawCAM, qto:drawQTO});
+Object.assign(WSV, {
+  mep:{kind:"mep", view:"設備: 1FL 天井内", scale:"1 : 200", panel:"mepp", tabs:["設備: 1FL 天井内","系統図: SA-1","設備 {3D}","干渉レポート"],
+    props:()=>({t:["duct","系統","SA-1 給気"], box:"系統: SA-1 給気", g:[["系統",[["風量","21,600 m³/h"],["機器","AHU-1 冷却 180 kW"],["主ダクト","1250 × 650"],["機外静圧","420 Pa"]],"hashira.mep"],["計算",[["主ダクト風速","7.4 m/s"],["最遠経路の圧損","3.1 Pa/m"],["干渉",`2 件 ${chip("warn","要調整")}`]],"hashira.mep"]]})},
+  elec:{kind:"elec", view:"単線結線図: 受変電", scale:"NTS", panel:"elecp", tabs:["単線結線図: 受変電","幹線系統図","動力盤 P-1","照度分布: 1FL"],
+    props:()=>{ const t=elecLoads(), kw=t.reduce((s,x)=>s+x.kw,0); return {t:["bolt2","受変電設備","6.6 kV 受電"], box:"キュービクル: 受変電", g:[["受電",[["方式","高圧 6.6 kV 3φ3W 50 Hz"],["設備容量",kw+" kW"],["最大需要電力(需要率 0.7)",Math.round(kw*.7)+" kW"],["短絡電流","12.5 kA"]],"hashira.elec"],["変圧器",t.map(x=>[`${x.n} ${x.ph}`,`${x.kva} kVA · 負荷率 ${(x.lf*100).toFixed(0)} %`])]]}; }},
+  env:{kind:"env", view:"日影図: 冬至", scale:"1 : 1000", panel:"envp", tabs:["等時間日影図: 冬至","時刻日影図","天空率","日射量: 屋根"],
+    props:()=>{ const R=envCalc(); return {t:["shadowi","日影検討","冬至日 8〜16 時"], box:"日影検討: 本計画", g:[["条件",[["用途地域","準工業地域"],["規制","4 時間 / 2.5 時間"],["測定面","GL + 4.0 m"],["緯度","北緯 35°41′(東京)"]],"hashira.env"],["結果",[["5 m ライン",`最大 ${R.m5.toFixed(1)} 時間 ${chip(R.m5<=4?"ok":"warn",R.m5<=4?"適合":"超過")}`],["10 m ライン",`最大 ${R.m10.toFixed(1)} 時間 ${chip(R.m10<=2.5?"ok":"warn",R.m10<=2.5?"適合":"超過")}`]],"hashira.env"]]}; }},
+  cam:{kind:"cam", view:"CAM: BRK-1024 ベース", scale:"1 : 1", panel:"camp", file:"BRK-1024 ブラケット.hpt", tabs:["CAM: ベース(Op10〜40)","CAM: 立板","NC: O1024.nc","段取り指示書"],
+    props:()=>({t:["target","段取り","G54 ワーク原点"], box:"セットアップ 1: 上面", g:[["機械",[["機械","マシニングセンタ #2(工場 1FL)"],["制御","FANUC 0i-MF"],["素材","SS400 130 × 90 × 12"]],"hashira.cam"],["加工",[["工程","4 工程 · 工具 4 本"],["加工時間","18 分 40 秒"],["ポスト","fanuc_mc.hpost"]],"hashira.cam"]]})},
+  qto:{kind:"qto", view:"数量・概算工事費", scale:"—", panel:"qtop", tabs:["概算工事費 内訳","数量明細: 鉄骨","単価マスタ"], key:()=>[doc.undo.length,doc.opt.size],
+    props:()=>{ const R=qtoRows(), tot=R.reduce((s,r)=>s+r.amt,0)*1.12; return {t:["yen","積算","概算 2026-12"], box:"積算: 概算(基本設計)", g:[["集計",[["工事費(税抜)",(tot/1e8).toFixed(2)+" 億円"],["延床面積","3,200 m²"],["坪単価",Math.round(tot/3200*3.3058/1e3).toLocaleString()+" 千円"]],"hashira.qto"],["単価",[["単価マスタ","2026 年 10 月版 · 関東"],["諸経費率","12 %"]]]]}; }},
+});
+function refresh(){ drawWs(); drawRibbon(); drawCtx(); drawAbar(); drawSide(); drawInsp(); drawPlan(); drawViewport(); drawStatus(); }
+document.querySelectorAll("[data-ic]").forEach(el=>el.insertAdjacentHTML("afterbegin", ic(el.dataset.ic)));
+document.querySelectorAll("[data-run]").forEach(b=>b.onclick=()=>exec(b.dataset.run));
+document.querySelectorAll("[data-qat]").forEach(b=>b.onclick=()=>log("qat",`「${b.dataset.qat}」(モック: 動作の再現なし)`));
+
+function exec(id){ const c=CMDS.find(x=>x.id===id); if(!c) return; const ctx=ctxObj();
+  if (!c.plugin.on){ log("palette",`${c.plugin.id} は無効`); return; }
+  if (!c.when[1](ctx)){ log("palette",`「${c.title}」は実行できない — 条件: ${c.when[0]}`); return; }
+  if (!c.plugin.active){ c.plugin.active=true; log("plugins",`${c.plugin.id} をアクティベート(onCommand:${c.id})`); }
+  const i=recent.indexOf(id); if(i>=0) recent.splice(i,1); recent.unshift(id);
+  try { c.run(); } catch(err){ log("error", String(err)); }
+}
+
+// ================= パレット =================
+const pal=$("pal"), palq=$("palq"), palres=$("palres"); let palList=[], palIdx=0;
+function fuzzy(q, s){ if(!q) return 1; s=s.toLowerCase(); let score=0, last=-1;
+  for (const tok of q.toLowerCase().split(/\s+/).filter(Boolean)){ const k=s.indexOf(tok); if(k<0) return 0; score += 10 - Math.min(k,9) + (k===last+1?3:0); last=k; } return score; }
+function hl(t,q){ if(!q) return t; let out=t; for (const tok of q.split(/\s+/).filter(Boolean)){ const k=out.toLowerCase().indexOf(tok.toLowerCase()); if(k>=0 && !/[<>]/.test(tok)) out = out.slice(0,k)+"<mark>"+out.slice(k,k+tok.length)+"</mark>"+out.slice(k+tok.length); } return out; }
+function palRender(){
+  const q = palq.value.trim(); const ctx=ctxObj();
+  palList = CMDS.filter(c=>c.plugin.on).map(c=>{ const hay=`${c.title} ${c.id} ${c.plugin.name} ${c.grp} ${c.ws.map(wsName).join(" ")} ${c.plugin.tier==="python"?"py python":""}`;
+    let sc=fuzzy(q,hay); if(!sc) return null; const ok=c.when[1](ctx);
+    sc += (inWs(c)?6:0) + (ok?8:-20) + (recent.includes(c.id)?12-recent.indexOf(c.id):0); return {c,sc,ok}; }).filter(Boolean).sort((a,b)=>b.sc-a.sc).slice(0,60);
+  palIdx = Math.min(palIdx, Math.max(0,palList.length-1));
+  palres.innerHTML = palList.map((r,i)=>`<div class="pr ${i===palIdx?"act":""} ${r.ok?"":"dis"}" role="option" aria-selected="${i===palIdx}" data-i="${i}"><span class="pico">${ic(iconOf(r.c))}</span>
+    <span class="tt">${hl(r.c.title,q)}</span>
+    <span class="meta">${r.c.plugin.name} · ${r.c.ws.includes("*")?"全ワークスペース":r.c.ws.map(wsName).join("・")} · ${r.c.grp}${r.ok?"":` · 条件: ${r.c.when[0]}`}${recent.includes(r.c.id)?" · 最近使用":""}</span>
+    <span class="rk">${r.c.key?`<kbd>${r.c.key}</kbd>`:""}<span class="tier t-${r.c.plugin.tier}">${r.c.plugin.tier}</span></span></div>`).join("") || `<div class="pr"><span class="tt">該当なし</span></div>`;
+  $("palcnt").textContent = `${palList.length} / ${CMDS.length} コマンド`;
+  palres.querySelectorAll("[data-i]").forEach(d=>{ d.onclick=()=>{ palIdx=+d.dataset.i; palRun(); }; });
+  const a = palres.querySelector(".act"); if (a) a.scrollIntoView({block:"nearest"});
+}
+function palOpen(){ pal.classList.add("on"); palq.value=""; palIdx=0; palRender(); palq.focus(); }
+function palClose(){ pal.classList.remove("on"); }
+function palRun(){ const r=palList[palIdx]; if(!r) return; palClose(); exec(r.c.id); }
+$("openPal").onclick = palOpen; $("appBtn").onclick = palOpen;
+pal.addEventListener("click", e=>{ if(e.target===pal) palClose(); });
+palq.addEventListener("input", ()=>{ palIdx=0; palRender(); });
+palq.addEventListener("keydown", e=>{ if(e.key==="ArrowDown"){ palIdx=Math.min(palIdx+1,palList.length-1); palRender(); e.preventDefault(); }
+  else if(e.key==="ArrowUp"){ palIdx=Math.max(palIdx-1,0); palRender(); e.preventDefault(); }
+  else if(e.key==="Enter"){ palRun(); e.preventDefault(); } else if(e.key==="Escape") palClose(); });
+document.addEventListener("keydown", e=>{
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); pal.classList.contains("on")?palClose():palOpen(); return; }
+  if (pal.classList.contains("on") || /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) return;
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); exec("core.undo"); }
+  if (e.key==="Escape" && sel.size){ sel.clear(); refresh(); }
+});
+
+// ================= 下部パネル =================
+function btab(b){ document.querySelectorAll("[data-b]").forEach(x=>x.setAttribute("aria-selected",x.dataset.b===b)); $("pyPane").classList.toggle("on",b==="py"); $("jobPane").classList.toggle("on",b==="job"); }
+document.querySelectorAll("[data-b]").forEach(x=>x.onclick=()=>btab(x.dataset.b));
+
+// ================= Python =================
+const SAMPLES = [
+ {name:"1. クエリと集計", code:
+`import hashira as hs
+
+doc = hs.active()
+beams = doc.query("Beam")
+edge = [b for b in beams if b.edge]
+print(f"梁 {len(beams)} 本(外周 {len(edge)} 本)")
+print("梁の総重量:", round(sum(b.weight for b in beams) / 1000, 1), "t")
+worst = max(beams, key=lambda b: b.ratio)
+print("最大検定比:", worst.name, round(worst.ratio, 2))`,
+  js:out=>{ const bs=E.filter(e=>e.kind==="Beam"); out(`梁 ${bs.length} 本(外周 ${bs.filter(b=>b.edge).length} 本)`); out(`梁の総重量: ${(bs.reduce((s,b)=>s+weight(b),0)/1000).toFixed(1)} t`); const w=bs.reduce((a,b)=>ratio(b)>ratio(a)?b:a); out(`最大検定比: ${w.name} ${ratio(w).toFixed(2)}`); }},
+ {name:"2. トランザクションで変更", code:
+`import hashira as hs
+
+doc = hs.active()
+# 外周梁は負担幅が半分なので H-350 に落とす(1つの Undo になる)
+with doc.transaction("外周梁を H-350 に") as tx:
+    for b in doc.query("Beam"):
+        if b.edge:
+            tx.set(b, section="H-350×175")
+print("変更:", tx.count, "本 → 構造ワークスペースで「断面検定」を実行して確認")`,
+  js:out=>{ const prev=new Map(); E.filter(e=>e.kind==="Beam"&&e.edge).forEach(b=>{ prev.set(b.id,b.section); b.section="H-350×175"; }); doc.undo.push({name:"外周梁を H-350 に",prev}); log("tx",`commit「外周梁を H-350 に」${prev.size} 要素(Python)`); out(`変更: ${prev.size} 本 → 構造ワークスペースで「断面検定」を実行して確認`); refresh(); }},
+ {name:"3. コマンドを登録", code:
+`import hashira as hs
+
+doc = hs.active()
+
+@hs.command("py.select_heavy", "重量設備を選択(20t 超)",
+            workspace="factory", group="Python")
+def select_heavy():
+    heavy = [e for e in doc.query("Equipment") if e.mass > 20]
+    doc.select(heavy)
+    print("選択:", len(heavy), "台")
+
+print("登録完了: Ctrl+K で「重量」と検索、または工場ワークスペースのリボン")`,
+  js:out=>{ registerPy("py.select_heavy","重量設備を選択(20t 超)","factory","Python",()=>{ const h=E.filter(e=>e.kind==="Equipment"&&e.mass>20); sel.clear(); h.forEach(e=>sel.add(e.id)); refresh(); pyPrint(`選択: ${h.length} 台`); }); out("登録完了: Ctrl+K で「重量」と検索、または工場ワークスペースのリボン"); }},
+ {name:"4. 選択への処理", code:
+`import hashira as hs
+
+doc = hs.active()
+sel = doc.selection
+if not sel:
+    print("先に平面図で要素を選択する(Shift で複数)")
+for e in sel:
+    print(f"{e.kind:10s} #{e.id:<4d} {e.name}")`,
+  js:out=>{ if(!sel.size) out("先に平面図で要素を選択する(Shift で複数)"); [...sel].forEach(id=>{ const e=E[id-1]; out(`${e.kind.padEnd(10)} #${String(e.id).padEnd(4)} ${e.name}`); }); }},
+];
+$("sample").innerHTML = SAMPLES.map((s,i)=>`<option value="${i}">${s.name}</option>`).join("");
+$("sample").onchange = () => { $("code").value = SAMPLES[+$("sample").value].code; };
+$("code").value = SAMPLES[0].code;
+const pyout = $("pyout");
+function pyPrint(t, cls=""){ pyout.insertAdjacentHTML("beforeend", `<div class="${cls}">${String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c])}</div>`); pyout.scrollTop=1e9; }
+function registerPy(id,title,wsid,grp,fn){
+  let p = PLUGINS.find(x=>x.id==="user.scripts"); if(!p){ p=plugin("user.scripts","ユーザースクリプト","python",[]); p.active=true; }
+  const ex = CMDS.findIndex(c=>c.id===id); if (ex>=0){ CMDS.splice(ex,1); p.cmds=p.cmds.filter(c=>c.id!==id); }
+  const c = {id,title,grp,ws:[wsid],when:W.any,plugin:p,run:fn}; p.cmds.push(c); CMDS.push(c);
+  log("user.scripts",`コマンド ${id} を登録(Python)`); refresh();
+}
+// --- 本物の Python(Pyodide) ---
+let py = null, booting = false;
+const PY_API = `
+import js, json
+from pyodide.ffi import create_proxy
+class Elem:
+    def __init__(self, d): self.__dict__.update(d)
+    def __repr__(self): return f"<{self.kind} #{self.id} {self.name}>"
+class Tx:
+    def __init__(self, doc, name): self.doc, self.name, self.changes = doc, name, []
+    def set(self, e, **kv): self.changes.append({"id": e.id, **kv})
+    @property
+    def count(self): return len(self.changes)
+    def __enter__(self): return self
+    def __exit__(self, et, ev, tb):
+        if et is None: js.hsr_api.commit(self.name, json.dumps(self.changes))
+        return False
+class Doc:
+    def query(self, kind=None): return [Elem(d) for d in json.loads(js.hsr_api.query(kind or ""))]
+    @property
+    def selection(self): return [Elem(d) for d in json.loads(js.hsr_api.selection())]
+    def select(self, items): js.hsr_api.select(json.dumps([e.id for e in items]))
+    def transaction(self, name): return Tx(self, name)
+_doc = Doc()
+def active(): return _doc
+def command(id, title, workspace="dev", group="Python"):
+    def deco(fn):
+        js.hsr_api.register(id, title, workspace, group, create_proxy(fn))
+        return fn
+    return deco
+`;
+window.hsr_api = {
+  query:k=>JSON.stringify(E.filter(e=>!k||e.kind===k).map(e=>({...e, ...(e.kind==="Beam"?{ratio:ratio(e),weight:weight(e)}:{})}))),
+  selection:()=>JSON.stringify([...sel].map(id=>E[id-1])),
+  select:ids=>{ sel.clear(); JSON.parse(ids).forEach(i=>sel.add(i)); refresh(); },
+  commit:(name,ch)=>{ const changes=JSON.parse(ch); const prev=new Map(); changes.forEach(c=>{ const e=E[c.id-1]; if(!e) return; if(c.section && secIdx(c.section)<0) throw new Error("未知の断面: "+c.section); prev.set(e.id,e.section); Object.assign(e,c); });
+    doc.undo.push({name,prev}); log("tx",`commit「${name}」${changes.length} 要素(Python)`); refresh(); },
+  register:(id,title,wsid,grp,fn)=>registerPy(id,title,wsid,grp,()=>{ try{ fn(); }catch(err){ pyPrint(String(err),"e"); } }),
+};
+async function boot(){
+  if (py || booting) return; booting = true; $("boot").disabled = true; $("pyst").textContent = "Pyodide を読み込み中(約 10 MB)…";
+  try {
+    await new Promise((res,rej)=>{ const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"; s.onload=res; s.onerror=()=>rej(new Error("スクリプトを読み込めない")); document.head.append(s); });
+    py = await loadPyodide({indexURL:"https://cdn.jsdelivr.net/pyodide/v0.26.4/full/", stdout:t=>pyPrint(t), stderr:t=>pyPrint(t,"e")});
+    py.FS.mkdirTree("/home/pyodide/hashira"); py.FS.writeFile("/home/pyodide/hashira/__init__.py", PY_API);
+    py.runPython("import sys; sys.path.insert(0,'/home/pyodide')");
+    $("pyst").textContent = "CPython " + py.runPython("import sys; sys.version.split()[0]") + "(Pyodide)で実行中";
+    pyPrint("Python を起動した。以降は本物の CPython でコードを実行する。", "i");
+  } catch(err){ py = null; $("pyst").textContent = "起動に失敗(JS 版で再現する)"; pyPrint("Pyodide を起動できなかった: "+err.message+"。この環境では読み込みが制限されている可能性がある。サンプルは JS 版で再現する。","e"); $("boot").disabled=false; }
+  booting = false;
+}
+$("boot").onclick = boot;
+async function runPy(){
+  const code = $("code").value; pyPrint(">>> 実行", "m");
+  if (py){ try { await py.runPythonAsync(code); } catch(err){ pyPrint(String(err.message||err).split("\n").slice(-3).join("\n"),"e"); } return; }
+  const k = SAMPLES.findIndex(s=>s.code===code);
+  if (k<0){ pyPrint("Python が未起動のため、編集したコードは実行できない。「Python を起動」を押すか、サンプルをそのまま実行する。","e"); return; }
+  pyPrint("(JS 版で再現)","m"); SAMPLES[k].js(t=>pyPrint(t));
+}
+$("run").onclick = runPy;
+$("code").addEventListener("keydown", e=>{ if ((e.ctrlKey||e.metaKey) && e.key==="Enter"){ e.preventDefault(); runPy(); }
+  if (e.key==="Tab"){ e.preventDefault(); const t=e.target, s=t.selectionStart; t.value=t.value.slice(0,s)+"    "+t.value.slice(t.selectionEnd); t.selectionStart=t.selectionEnd=s+4; } });
+
+// ================= ルーティング =================
+function route(){ const a = location.hash==="#architecture";
+  $("mock").classList.toggle("on",!a); $("arch").classList.toggle("on",a);
+  $("lnkMock").toggleAttribute("aria-current",!a); $("lnkArch").toggleAttribute("aria-current",a);
+  if(!a) $("lnkMock").setAttribute("aria-current","page"); else $("lnkArch").setAttribute("aria-current","page"); }
+addEventListener("hashchange", route); route();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawPlan);
+new MutationObserver(drawPlan).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+
+refresh();
+log("open","第2工場 新築計画.hsr — プラグイン "+PLUGINS.length+" 個、コマンド "+CMDS.length+" 個を manifest から登録(コードは未読み込み)");
+log("hint","Ctrl+K でコマンドパレット。構造タブ → 梁断面最適化 → 梁を選んで「修正」パネルから適用");
+pyPrint("Python コンソール。サンプルを選んで実行(Ctrl+Enter)。「Python を起動」で本物の CPython(Pyodide)に切り替わる。","m");
+})();
+</script>
+</body>
+</html>
