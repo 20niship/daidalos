@@ -1,0 +1,13 @@
+[package]
+name = "daidalos-units"
+description = "単位系と書式(内部は SI、表示はユーザー設定)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }

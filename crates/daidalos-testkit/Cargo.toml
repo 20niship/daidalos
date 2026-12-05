@@ -1,0 +1,16 @@
+[package]
+name = "daidalos-testkit"
+description = "テスト・ベンチ用のサンプルモデル(factory2 など)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-dag = { workspace = true }
+daidalos-units = { workspace = true }
+serde = { workspace = true }

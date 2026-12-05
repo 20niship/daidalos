@@ -1,0 +1,25 @@
+[package]
+name = "daidalos-store"
+description = ".dai(SQLite)の保存・読み込み・差分保存・メッシュキャッシュ"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+rusqlite = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }
+daidalos-dag = { workspace = true }
+criterion = { workspace = true }
+
+[[bench]]
+name = "store"
+harness = false

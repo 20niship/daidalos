@@ -1,0 +1,5 @@
+# stable を固定する。上げるときは CI で確認してからこの行を変える
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
