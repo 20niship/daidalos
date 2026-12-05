@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAD製品機能マッピング</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* layout: 要約 → 3列フロー(製品→機能→Hashiraモジュール) → 設計への示唆 → 改訂アーキテクチャ → 製品カタログ */
+:root{
+  --bg:#f3f4f2; --panel:#ffffff; --line:#d9dcd6; --ink:#1c2126; --mute:#5d6770;
+  --adsk:#2a64a8; --fukui:#b2482e; --core:#5a4fb0; --accent:#2a64a8;
+  --p0:#1f5f8f; --p1:#2f8f8a; --p2:#5c9a3d; --p3:#b58a14; --p4:#c46a24; --p5:#a8485a; --p6:#7a6a8c; --out:#9aa0a6;
+  --f-body:"IBM Plex Sans JP",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121519; --panel:#191d22; --line:#2c3239; --ink:#e4e7ea; --mute:#939ca5;
+  --adsk:#6fa6e6; --fukui:#e07d60; --core:#9b90ef; --accent:#6fa6e6;
+  --p0:#5aa4d8; --p1:#4cc1b9; --p2:#86c463; --p3:#e0b43c; --p4:#ec9250; --p5:#e07a8c; --p6:#b1a2c8; --out:#6b7279; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#121519; --panel:#191d22; --line:#2c3239; --ink:#e4e7ea; --mute:#939ca5;
+  --adsk:#6fa6e6; --fukui:#e07d60; --core:#9b90ef; --accent:#6fa6e6;
+  --p0:#5aa4d8; --p1:#4cc1b9; --p2:#86c463; --p3:#e0b43c; --p4:#ec9250; --p5:#e07a8c; --p6:#b1a2c8; --out:#6b7279; color-scheme:dark;}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 var(--f-body)}
+.wrap{max-width:1360px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:26px;line-height:1.3;margin:0 0 6px;text-wrap:balance;font-weight:700}
+h2{font-size:19px;margin:44px 0 6px;text-wrap:balance}
+h3{font-size:14px;margin:0 0 4px}
+.lede{color:var(--mute);max-width:72ch;margin:0}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:20px 0 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 14px}
+.stat b{display:block;font:600 24px var(--f-mono)}
+.stat span{color:var(--mute);font-size:12.5px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 10px}
+.controls .lbl{color:var(--mute);font-size:12.5px;margin-right:2px}
+.tg{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:3px 12px;font:inherit;font-size:12.5px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.tg[aria-pressed="false"]{opacity:.45}
+.tg:focus-visible,.it:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+input[type=search]{font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);min-width:200px}
+.flowbox{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto}
+.flow{position:relative;display:grid;grid-template-columns:minmax(230px,1fr) minmax(250px,1.1fr) minmax(220px,.95fr);gap:0 90px;min-width:900px}
+.flow svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.col h3{font-size:12px;letter-spacing:.05em;color:var(--mute);text-transform:uppercase;margin:0 0 6px;position:sticky;top:0}
+.grp{font-size:11.5px;color:var(--mute);margin:10px 0 3px;font-weight:600}
+.it{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:4px;padding:2px 7px;margin:0 0 3px;font-size:12.5px;line-height:1.45;cursor:pointer;background:var(--panel);position:relative;z-index:1;width:100%;text-align:left;color:var(--ink);font-family:inherit}
+.it .n{margin-left:auto;font:11px var(--f-mono);color:var(--mute)}
+.it.dim{opacity:.22}
+.it.hi{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
+.it.jp::after{content:"JP";font:9.5px var(--f-mono);border:1px solid var(--fukui);color:var(--fukui);border-radius:3px;padding:0 3px;margin-left:4px}
+.ph{font:10.5px var(--f-mono);color:#fff;border-radius:3px;padding:0 5px;flex:none}
+path.ln{fill:none;stroke-width:1;opacity:.13}
+path.ln.hi{opacity:.85;stroke-width:1.6}
+.detail{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;min-height:64px}
+.detail .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.detail .tags span{font-size:12px;border:1px solid var(--line);border-radius:3px;padding:0 6px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin:8px 0 0}
+.legend span{display:inline-flex;gap:5px;align-items:center}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card .k{font:11px var(--f-mono);color:var(--mute)}
+.card p{margin:4px 0 0;font-size:13.5px}
+.card .so{margin-top:8px;font-size:13px;border-top:1px dashed var(--line);padding-top:8px}
+.card .so b{color:var(--accent)}
+.arch{display:grid;gap:8px;margin-top:14px}
+.layer{display:grid;grid-template-columns:150px 1fr;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;align-items:start}
+.layer>b{font-size:13px}
+.layer>b small{display:block;color:var(--mute);font-weight:400;font-size:11.5px}
+.mods{display:flex;flex-wrap:wrap;gap:6px}
+.mod{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:4px;padding:3px 8px;font-size:12.5px;background:var(--bg)}
+.mod .new{font:10px var(--f-mono);color:var(--fukui);margin-left:4px}
+.mod small{color:var(--mute);margin-left:4px;font-family:var(--f-mono)}
+.tblwrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel)}
+td .v{font:11px var(--f-mono);border-radius:3px;padding:0 5px;color:#fff}
+.note{font-size:12.5px;color:var(--mute);margin-top:10px;max-width:90ch}
+.src a{color:var(--accent)}
+@media (max-width:700px){.layer{grid-template-columns:1fr}.wrap{padding:20px 16px 48px}h1{font-size:22px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Autodesk・福井コンピュータ 製品機能と Hashira のマッピング</h1>
+  <p class="lede">両社の全製品を機能に分解し、Hashira のどのモジュールが受け持つかを結んだ図。製品・機能・モジュールのどれかをクリックすると、つながる先だけが残る。</p>
+  <div class="stats" id="stats"></div>
+
+  <h2>製品 → 機能 → Hashira モジュール</h2>
+  <div class="controls">
+    <span class="lbl">ベンダー</span>
+    <button class="tg" aria-pressed="true" data-v="A"><span class="dot" style="background:var(--adsk)"></span>Autodesk</button>
+    <button class="tg" aria-pressed="true" data-v="F"><span class="dot" style="background:var(--fukui)"></span>福井コンピュータ</button>
+    <span class="lbl" style="margin-left:10px">フェーズ</span>
+    <span id="phaseTg"></span>
+    <input type="search" id="q" placeholder="製品・機能を検索" aria-label="製品・機能を検索">
+    <button class="tg" id="clear">選択解除</button>
+  </div>
+  <div class="flowbox"><div class="flow" id="flow"><svg id="lines" aria-hidden="true"></svg>
+    <div class="col" id="colP"><h3>製品 <span id="cntP"></span></h3></div>
+    <div class="col" id="colC"><h3>機能</h3></div>
+    <div class="col" id="colM"><h3>Hashira モジュール</h3></div>
+  </div></div>
+  <div class="detail" id="detail" aria-live="polite"></div>
+  <div class="legend" id="legend"></div>
+
+  <h2>マッピングから分かる設計上の示唆</h2>
+  <p class="lede">機能の集中度(何製品が同じ機能を持つか)と、日本固有の業務、前回の設計で欠けていた層を洗い出した結果。</p>
+  <div class="cards" id="cards"></div>
+
+  <h2>改訂アーキテクチャ</h2>
+  <p class="lede">前回の L0〜L4 構成に、マッピングで不足が見えたサービスを追加した。<span style="color:var(--fukui)">NEW</span> が今回追加したもの。数字は担当する機能の数。</p>
+  <div class="arch" id="arch"></div>
+
+  <h2>製品カタログ</h2>
+  <div class="controls"><input type="search" id="q2" placeholder="カタログを検索(例: 点群, Revit, 申請)" aria-label="カタログを検索"></div>
+  <div class="tblwrap"><table><thead><tr><th>製品</th><th>社</th><th>分野</th><th>主な機能</th><th>対応する Hashira 機能</th></tr></thead><tbody id="tb"></tbody></table></div>
+  <p class="note">Autodesk は 2026年6月版の社内製品リスト(約200 SKU)のうち、エディション違いやバンドル(LT / Mac / Pro / Extension、Collection 等)を1製品にまとめた。Forma 系は旧 ACC / Docs / BIM Collaborate の改称を含む。福井コンピュータは福井コンピュータアーキテクトと福井コンピュータ(測量・土木)の製品ページ掲載分(2026年12月時点)。CPDS 教育サービスと選挙システムは対象外として除いた。機能の判定は公開されている製品説明にもとづく概要で、細部の有無までは検証していない。</p>
+  <p class="note src">出典: <a href="https://styleguide.autodesk.com/wp-content/uploads/2026/06/Product-list-6-22-26.pdf">Autodesk Product list (2026-06-22)</a> ・ <a href="https://archi.fukuicompu.co.jp/products/">福井コンピュータアーキテクト 製品一覧</a> ・ <a href="https://const.fukuicompu.co.jp/products/">福井コンピュータ 製品一覧</a></p>
+</div>
+
+<script>
+(() => {
+"use strict";
+// ---------- Hashira モジュール ----------
+// [id, 名前, 層, フェーズ, 新規追加?]
+const MODS = [
+  ["core.doc","ECS ドキュメント / スキーマ / DAG","L0","P0"],
+  ["core.geom","形状 A/B/C + SolidCore","L0","P0"],
+  ["core.tx","Tx / Undo / 操作ログ","L0","P0"],
+  ["svc.render","描画・VR・パース","L1","P0"],
+  ["svc.drawing","図面・注記・シート(JIS/SXF)","L1","P2"],
+  ["svc.io","交換 IFC/DWG/STEP/LandXML","L1","P1"],
+  ["svc.query","属性 DB・集計・空間クエリ","L1","P2"],
+  ["svc.plugin","プラグインホスト / API / MCP","L1","P0"],
+  ["svc.pc","点群エンジン(out-of-core)","L1","P3",1],
+  ["svc.geo","測地・座標系・GIS","L1","P3",1],
+  ["svc.time","時間軸 4D / 工程 / ライフサイクル","L1","P4",1],
+  ["svc.sync","同期・CDE・版管理・権限","L1","P3",1],
+  ["svc.field","現場ランタイム(モバイル / AR / 測器)","L1","P4",1],
+  ["dom.arch","建築意匠 BIM","L2","P1"],
+  ["dom.house","住宅・営業提案","L2","P5",1],
+  ["dom.struct","構造モデル・鉄骨","L2","P2"],
+  ["dom.mep","設備 MEP","L2","P4"],
+  ["dom.plant","プラント・P&ID","L2","P5"],
+  ["dom.civil","土木 線形・造成・コリドー","L2","P3"],
+  ["dom.survey","測量・地籍・現況","L2","P3",1],
+  ["dom.construct","施工管理・積算・出来形","L2","P4",1],
+  ["dom.jpreg","日本法規・申請・電子納品","L2","P3",1],
+  ["dom.factory","工場レイアウト・搬送","L2","P2"],
+  ["dom.mfg","製造 部品・アセンブリ・PLM","L2","P5"],
+  ["dom.cam","CAM・積層造形・検査","L2","P6"],
+  ["sim.struct","構造解析・検定","L3","P2"],
+  ["sim.fem","FEM 応力・熱・樹脂流動","L3","P4"],
+  ["sim.cfd","CFD 気流・環境","L3","P4"],
+  ["sim.hydro","水理・管網","L3","P6",1],
+  ["sim.des","離散事象(生産・物流)","L3","P4",1],
+  ["opt","最適化・ジェネレーティブ","L3","P3"],
+  ["out","対象外(連携のみ)","—","out"],
+];
+// ---------- 製品 ----------
+// [id, ベンダー A/F, 名前, 分野, 概要]
+const P = [
+ ["autocad","A","AutoCAD (LT / Mac / Web)","汎用CAD","2D 作図・3D の基本、DWG"],
+ ["acad-arch","A","AutoCAD Architecture","建築","建築オブジェクト付き AutoCAD"],
+ ["acad-mep","A","AutoCAD MEP","設備","ダクト・配管・電気の作図"],
+ ["acad-elec","A","AutoCAD Electrical","電気","制御盤・回路図・配線表"],
+ ["acad-mech","A","AutoCAD Mechanical","製造","機械製図・標準部品"],
+ ["acad-map","A","AutoCAD Map 3D","GIS","GIS データ・座標系・地図"],
+ ["acad-plant","A","AutoCAD Plant 3D","プラント","P&ID・3D 配管・アイソメ図"],
+ ["acad-raster","A","AutoCAD Raster Design","汎用CAD","スキャン図面のベクター化"],
+ ["revit","A","Revit (LT)","建築BIM","意匠・構造・設備の BIM、ファミリ、図面・集計"],
+ ["formit","A","FormIt Pro","建築","初期のボリュームスケッチ"],
+ ["forma-site","A","Forma Site / Building Design","建築","敷地計画、日照・風・騒音の早期解析"],
+ ["forma-cde","A","Forma Data / Model Mgmt / Design Collab","CDE","旧 Docs・BIM Collaborate。共有・版管理・調整"],
+ ["forma-build","A","Forma for Construction / Build","施工","旧 ACC・PlanGrid。指摘・写真・図面・現場"],
+ ["forma-pre","A","Forma Estimate / Takeoff / ProEst ほか","積算","数量拾い・見積・入札(BuildingConnected・TradeTapp を含む)"],
+ ["assemble","A","Assemble","積算","モデルから数量を集計"],
+ ["pype","A","Pype AutoSpecs / Closeout","施工","仕様書の抽出・竣工書類"],
+ ["navis","A","Navisworks Manage / Simulate / Freedom","統合","モデル統合・干渉チェック・4D"],
+ ["civil3d","A","Civil 3D","土木","地形・線形・コリドー・造成・管渠"],
+ ["infraworks","A","InfraWorks","土木","広域の概略計画・GIS 統合"],
+ ["vehicle","A","Vehicle Tracking","土木","車両の軌跡・駐車場の計画"],
+ ["bridge","A","Structural Bridge Design","構造","橋梁の荷重・解析・照査"],
+ ["recap","A","ReCap Pro","点群","点群の位置合わせ・編集"],
+ ["pointlayout","A","Point Layout","現場","モデルからの測設・出来形確認"],
+ ["robot","A","Robot Structural Analysis","構造","構造解析・荷重組合せ・設計照査"],
+ ["advsteel","A","Advance Steel","構造","鉄骨詳細・接合部・製作図"],
+ ["fab","A","Fabrication CADmep / CAMduct / ESTmep","設備","設備の製作・加工・見積"],
+ ["insight","A","Insight","環境","エネルギー・日射の解析"],
+ ["tandem","A","Tandem","運用","デジタルツイン・施設運用"],
+ ["informed","A","Informed Design","製造/建築","建築用製品のコンフィギュレーション"],
+ ["water","A","InfoWorks / InfoWater / XPSWMM ほか","水理","下水・雨水・上水の水理解析"],
+ ["info360","A","Info360 / InfoAsset","水理","水インフラの資産管理・点検"],
+ ["inventor","A","Inventor (Pro / Nesting / Tolerance)","製造","パラメトリック部品・アセンブリ・板金・工場レイアウト"],
+ ["inv-nastran","A","Inventor Nastran","CAE","構造・振動・熱の FEM"],
+ ["fusion","A","Fusion + Extensions","製造","設計・CAM・解析・ジェネレーティブ・電子回路"],
+ ["fusion-manage","A","Fusion Manage","PLM","BOM・変更管理・承認"],
+ ["fusion-ops","A","Fusion Operations","生産","MES・生産管理"],
+ ["vault","A","Vault","PDM","設計データの版管理・BOM"],
+ ["alias","A","Alias","工業デザイン","Class-A の自由曲面"],
+ ["powermill","A","PowerMill / FeatureCAM / CAMplete / PowerShape","CAM","多軸 CAM・工具経路・加工シミュ"],
+ ["powerinspect","A","PowerInspect","検査","三次元測定による検査"],
+ ["inv-cam","A","Inventor CAM","CAM","CAD に統合された CAM"],
+ ["netfabb","A","Netfabb","積層造形","AM の準備・サポート・熱変形シミュ"],
+ ["moldflow","A","Moldflow","CAE","射出成形の流動解析"],
+ ["cfd","A","Autodesk CFD","CAE","熱流体解析"],
+ ["helius","A","Helius Composite","CAE","複合材の解析"],
+ ["eagle","A","EAGLE / Signal Integrity","電子","PCB 設計"],
+ ["flexsim","A","FlexSim","生産","工場・物流の離散事象シミュレーション"],
+ ["configurator","A","Configurator 360","製造","Web 製品コンフィギュレータ"],
+ ["vred","A","VRED","可視化","自動車品質のリアルタイムレンダリング・VR"],
+ ["max","A","3ds Max","可視化","建築パース・モデリング・レンダリング"],
+ ["arnold","A","Arnold / Autodesk Rendering","可視化","レイトレース・クラウドレンダリング"],
+ ["maya","A","Maya / MotionBuilder / Mudbox ほか","映像","アニメーション・スカルプト・群衆"],
+ ["flame","A","Flame / Lustre / Flow Studio ほか","映像","映像仕上げ・制作管理"],
+ ["workshopxr","A","Workshop XR / Prospect","VR","設計レビューの VR"],
+ ["viewer","A","Viewer / Design Review / DWG TrueView","閲覧","無償ビューア"],
+ ["drive","A","Drive / Desktop Connector","CDE","クラウドストレージ連携"],
+ ["aps","A","Platform Services / ObjectARX","API","Web API・SDK"],
+ ["fbx","A","FBX","交換","3D 交換フォーマット"],
+ ["tinker","A","Tinkercad / Meshmixer","入門","入門 3D・メッシュ編集"],
+ // ---- 福井コンピュータアーキテクト ----
+ ["zero","F","ARCHITREND ZERO","住宅CAD","間取りから 3D・図面・申請・パース・構造計算・省エネ"],
+ ["kai","F","ARCHITREND KAI(2026-12 発売予定)","住宅CAD","設計する・伝える・つなぐ"],
+ ["gloobe-a","F","GLOOBE Architect","建築BIM","日本仕様の BIM 実施設計・法規チェック"],
+ ["gloobe-c","F","GLOOBE Construction","施工BIM","躯体・仮設・土工・工程計画"],
+ ["gloobe-v","F","GLOOBE Model Viewer","閲覧","BIM モデルの無償ビューア"],
+ ["at-one","F","ARCHITREND ONE","クラウド","設計データを部署・協力会社と共有、積算連携"],
+ ["iplan","F","iPlanView","住宅営業","iPad での提案・概算見積"],
+ ["at-vr","F","ARCHITREND VR / GLOOBE VR","VR","HMD での空間体感"],
+ ["modelio","F","ARCHITREND Modelio","住宅営業","初期提案のプレゼン資料"],
+ ["cata","F","3Dカタログ.com / ARCHITREND Drive","建材","建材・設備のカタログを CAD に配置"],
+ ["recofit","F","ReCoFit","リフォーム","写真から AI でリフォーム後を可視化"],
+ ["rinobe","F","りのべっち","現況調査","LiDAR スキャンから現況図・3D"],
+ ["genba","F","現場Plus","現場管理","現場の情報共有をクラウド化"],
+ ["madori","F","まどりっち","住宅","iPad での間取り作成"],
+ ["dandall","F","DandALL","現場管理","資機材の搬入・揚重の管理"],
+ ["archibox","F","ARCHI Box / TREND Net","クラウド","プレゼン共有・顧客管理"],
+ ["palette","F","リフォームパレット","リフォーム","写真ベースの 3D シミュレーション"],
+ ["takuchi","F","宅地分譲シミュレーション","住宅","宅地割り・建物・収益の計画"],
+ ["shinsei","F","WEB申請書作成 / 確認申請支援ツール","申請","確認申請書式・オンライン申請"],
+ ["atmgr","F","ARCHITREND Manager","情報管理","施主ごとの情報管理"],
+ // ---- 福井コンピュータ(測量・土木) ----
+ ["trend-one","F","TREND-ONE","測量CAD","64bit 測量 CAD、航空写真・点群・LidarSLAM"],
+ ["mercury","F","Mercury-ONE","測量CAD","UAV・航空写真の大規模データ"],
+ ["musashi","F","EX-TREND武蔵","土木施工","測量計算・CAD・出来形・写真・品質・電子納品"],
+ ["fpocket","F","FIELD-POCKET","測量","Android の電子野帳"],
+ ["dokodemo","F","どこでも写真管理Plus / TREND写真管理","施工管理","電子小黒板・工事写真"],
+ ["tfield","F","TREND-FIELD","現場","GNSS・TS 連携の現場 CAD"],
+ ["fterrace","F","FIELD-TERRACE","現場","杭ナビ・GNSS 連携の丁張・出来形、AR"],
+ ["tpoint","F","TREND-POINT","点群","点群処理・断面・土量・3DGS 出力"],
+ ["troad","F","TREND ROAD Designer","CIM","道路の線形・横断・3D 道路モデル"],
+ ["tcore","F","TREND-CORE (+VR / CIMビューア)","CIM","CIM モデル作成・4D 施工ステップ"],
+ ["trex","F","TREND REX","調査士","土地家屋調査士の業務・申請"],
+ ["cimphony","F","CIMPHONY Plus","クラウド","点群・3D の進捗確認・遠隔臨場"],
+ ["lavis","F","Mercury-LAVIS(官公庁版を含む)","地籍","地籍調査・14条地図"],
+ ["kancho","F","EX-TREND 官公庁 / 電子納品ツール","電子納品","発注者の電子納品チェック、製図基準"],
+];
+// ---------- 機能 ----------
+// [id, 分野, 名前, モジュール, フェーズ, [製品], 日本固有?]
+const C = [
+ ["c.view","共通","3D 表示・大規模ビューア","svc.render","P0",["viewer","navis","revit","gloobe-v","tcore","fusion","vred","cimphony"]],
+ ["c.2d","共通","2D 作図・DWG 互換","svc.drawing","P2",["autocad","acad-arch","acad-mech","acad-raster","trend-one","mercury","musashi"]],
+ ["c.solid","共通","パラメトリックソリッド(スケッチ・拘束・フィーチャ)","core.geom","P1",["inventor","fusion","formit","informed"]],
+ ["c.surf","共通","自由曲面・Class-A","core.geom","P5",["alias","fusion","powermill"]],
+ ["c.mesh","共通","メッシュ・SubD・スカルプト","core.geom","P5",["maya","max","tinker"]],
+ ["c.io","共通","データ交換 IFC / STEP / FBX / LandXML","svc.io","P1",["revit","civil3d","inventor","fbx","gloobe-a","tcore","musashi","troad"]],
+ ["c.attr","共通","属性・集計表・数量","svc.query","P2",["revit","assemble","forma-pre","gloobe-a","zero"]],
+ ["c.cde","共通","クラウド共有・CDE・版管理","svc.sync","P3",["forma-cde","drive","vault","at-one","archibox","cimphony","genba"]],
+ ["c.api","共通","API・SDK・自動化","svc.plugin","P0",["aps","autocad","revit","inventor"]],
+ ["c.render","可視化","フォトリアル・パース","svc.render","P4",["max","arnold","vred","zero","modelio","palette","recofit"]],
+ ["c.vr","可視化","VR / XR 体験","svc.render","P4",["workshopxr","vred","at-vr","tcore"]],
+ ["c.anim","可視化","アニメーション・映像制作","out","out",["maya","flame"]],
+ ["b.model","建築","建築 BIM モデリング(壁・床・屋根・開口)","dom.arch","P1",["revit","acad-arch","gloobe-a","zero","kai"]],
+ ["b.family","建築","ファミリ・建材カタログ","dom.arch","P2",["revit","informed","cata"]],
+ ["b.draw","建築","平面・断面・立面図の自動生成","svc.drawing","P2",["revit","gloobe-a","zero","kai"]],
+ ["b.site","建築","敷地計画・ボリューム検討","dom.arch","P3",["forma-site","formit","takuchi","infraworks"]],
+ ["b.env","建築","環境・省エネ解析(日射・風・エネルギー)","sim.cfd","P4",["insight","forma-site","cfd","zero"]],
+ ["b.house","建築","住宅プラン・間取り","dom.house","P5",["zero","madori","kai"],1],
+ ["b.sales","建築","営業提案・プレゼン・概算","dom.house","P5",["modelio","iplan","archibox","palette","recofit","atmgr"],1],
+ ["b.law","建築","法規チェック・確認申請","dom.jpreg","P3",["gloobe-a","zero","shinsei"],1],
+ ["b.reno","建築","現況調査・リノベーション","dom.survey","P4",["recap","rinobe","palette"]],
+ ["b.twin","建築","運用・デジタルツイン(FM)","svc.time","P5",["tandem","cimphony"]],
+ ["s.model","構造","構造モデル・解析モデル","dom.struct","P2",["revit","robot","advsteel","zero"]],
+ ["s.calc","構造","構造解析・断面検定","sim.struct","P2",["robot","bridge","zero"]],
+ ["s.steel","構造","鉄骨詳細・接合部・製作図","dom.struct","P4",["advsteel"]],
+ ["s.bridge","構造","橋梁設計","sim.struct","P5",["bridge","civil3d"]],
+ ["m.route","設備","ダクト・配管・電気ルーティング","dom.mep","P4",["revit","acad-mep","acad-elec"]],
+ ["m.fab","設備","設備の製作・加工","dom.mep","P5",["fab"]],
+ ["p.pid","設備","P&ID・プラント配管・アイソメ図","dom.plant","P5",["acad-plant"]],
+ ["v.survey","土木","測量計算・測量 CAD","dom.survey","P3",["civil3d","trend-one","mercury","fpocket","tfield","musashi"]],
+ ["v.cad","土木","地籍・登記(土地家屋調査士)","dom.survey","P6",["lavis","trex"],1],
+ ["v.terrain","土木","地形 TIN・造成・土量","dom.civil","P3",["civil3d","infraworks","tpoint","musashi","tcore"]],
+ ["v.align","土木","線形・コリドー・道路設計","dom.civil","P3",["civil3d","infraworks","vehicle","troad","tcore"]],
+ ["v.gis","土木","GIS・地図・座標系","svc.geo","P3",["acad-map","infraworks","trend-one","civil3d"]],
+ ["v.pc","土木","点群処理・メッシュ化・3DGS","svc.pc","P3",["recap","tpoint","trend-one","cimphony","rinobe"]],
+ ["v.stake","土木","測設・丁張・出来形計測(AR)","svc.field","P5",["pointlayout","fterrace","tfield"]],
+ ["v.water","土木","上下水道・水理解析","sim.hydro","P6",["water","info360","civil3d"]],
+ ["k.clash","施工","干渉チェック・モデル統合","svc.query","P3",["navis","forma-cde","tcore"]],
+ ["k.4d","施工","4D 工程・施工ステップ","svc.time","P4",["navis","forma-build","gloobe-c","tcore"]],
+ ["k.temp","施工","仮設・揚重・搬入計画","dom.construct","P5",["gloobe-c","dandall"]],
+ ["k.manage","施工","施工管理・出来形・品質","dom.construct","P4",["forma-build","musashi","cimphony"]],
+ ["k.photo","施工","工事写真・電子小黒板","dom.construct","P5",["forma-build","dokodemo"],1],
+ ["k.nouhin","施工","電子納品・製図基準チェック","dom.jpreg","P4",["musashi","kancho"],1],
+ ["k.est","施工","積算・見積・入札","dom.construct","P4",["forma-pre","assemble","fab","iplan","at-one"]],
+ ["k.remote","施工","遠隔臨場・指摘・現場共有","svc.field","P5",["forma-build","pype","cimphony","genba"]],
+ ["f.asm","製造","アセンブリ・機構","dom.mfg","P5",["inventor","fusion"]],
+ ["f.sheet","製造","板金・溶接・フレーム","dom.mfg","P5",["inventor","fusion"]],
+ ["f.cam","製造","CAM・工具経路","dom.cam","P6",["powermill","inv-cam","fusion","fab"]],
+ ["f.am","製造","積層造形","dom.cam","P6",["netfabb","fusion"]],
+ ["f.insp","製造","検査・公差解析","dom.cam","P6",["powerinspect","inventor"]],
+ ["f.plm","製造","PDM / PLM・BOM・承認","svc.sync","P5",["vault","fusion-manage"]],
+ ["f.config","製造","製品コンフィギュレータ","opt","P6",["configurator","informed"]],
+ ["f.gen","製造","ジェネレーティブ・最適化","opt","P3",["fusion","forma-site"]],
+ ["f.factory","製造","工場レイアウト","dom.factory","P2",["inventor","navis"]],
+ ["f.des","製造","生産・物流の離散事象シミュレーション","sim.des","P4",["flexsim"]],
+ ["f.mes","製造","生産管理・MES","out","out",["fusion-ops"]],
+ ["f.pcb","製造","電子回路・PCB","out","out",["eagle","fusion"]],
+ ["x.fem","解析","FEM(応力・振動・熱)","sim.fem","P4",["inv-nastran","fusion","netfabb"]],
+ ["x.cfd","解析","熱流体 CFD","sim.cfd","P4",["cfd","forma-site"]],
+ ["x.mold","解析","樹脂流動","sim.fem","P6",["moldflow","fusion"]],
+ ["x.comp","解析","複合材","out","out",["helius"]],
+];
+const PH = {P0:"基盤",P1:"建築の基本",P2:"図面・構造",P3:"土木・連携",P4:"施工・解析",P5:"製造・住宅",P6:"専門",out:"対象外"};
+const LAYER_NAME = {L0:"L0 コア",L1:"L1 プラットフォーム",L2:"L2 ドメイン",L3:"L3 解析・最適化","—":"対象外"};
+const DOMAIN_ORDER = ["共通","可視化","建築","構造","設備","土木","施工","製造","解析"];
+
+const byP = Object.fromEntries(P.map(p=>[p[0],{id:p[0],v:p[1],name:p[2],grp:p[3],desc:p[4],caps:[]}]));
+const byM = Object.fromEntries(MODS.map(m=>[m[0],{id:m[0],name:m[1],layer:m[2],ph:m[3],isNew:!!m[4],caps:[]}]));
+const byC = {};
+for (const c of C){ const o = {id:c[0],dom:c[1],name:c[2],mod:c[3],ph:c[4],prods:c[5],jp:!!c[6]}; byC[o.id]=o; byM[o.mod].caps.push(o.id); for (const p of o.prods){ if(!byP[p]) console.warn("missing",p); else byP[p].caps.push(o.id); } }
+const phVar = ph => `var(--${ph==="out"?"out":ph.toLowerCase()})`;
+
+// ---------- 統計 ----------
+const nA = P.filter(p=>p[1]==="A").length, nF = P.filter(p=>p[1]==="F").length;
+const inScope = C.filter(c=>c[3]!=="out").length;
+const jp = C.filter(c=>c[6]).length;
+document.getElementById("stats").innerHTML = [
+  [nA,"Autodesk 製品(約200 SKU を統合)"],[nF,"福井コンピュータ 製品"],[C.length,"機能に分解"],[inScope,"Hashira で受け持つ機能"],[MODS.length-1,"Hashira モジュール"],[jp,"日本固有の機能(JP)"]
+].map(([n,t])=>`<div class="stat"><b>${n}</b><span>${t}</span></div>`).join("");
+
+// ---------- フィルタ ----------
+const st = {v:{A:true,F:true}, ph:Object.fromEntries(Object.keys(PH).map(k=>[k,true])), sel:null, q:""};
+document.getElementById("phaseTg").innerHTML = Object.entries(PH).map(([k,t])=>`<button class="tg" aria-pressed="true" data-ph="${k}"><span class="dot" style="background:${phVar(k)}"></span>${k==="out"?"":k+" "}${t}</button>`).join(" ");
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{ st.v[b.dataset.v]=!st.v[b.dataset.v]; b.setAttribute("aria-pressed",st.v[b.dataset.v]); render(); });
+document.querySelectorAll("[data-ph]").forEach(b=>b.onclick=()=>{ st.ph[b.dataset.ph]=!st.ph[b.dataset.ph]; b.setAttribute("aria-pressed",st.ph[b.dataset.ph]); render(); });
+document.getElementById("q").oninput = e => { st.q = e.target.value.trim().toLowerCase(); render(); };
+document.getElementById("clear").onclick = () => { st.sel=null; render(); };
+
+// ---------- フロー描画 ----------
+const colP = document.getElementById("colP"), colC = document.getElementById("colC"), colM = document.getElementById("colM"), svg = document.getElementById("lines"), flow = document.getElementById("flow");
+function el(kind,id,label,color,count,extra=""){
+  return `<button class="it ${extra}" data-k="${kind}" data-id="${id}" style="--c:${color}">${label}<span class="n">${count}</span></button>`;
+}
+function visibleSets(){
+  const capsOk = new Set(C.map(c=>byC[c[0]]).filter(c=>st.ph[c.ph]).map(c=>c.id));
+  const prods = P.map(p=>byP[p[0]]).filter(p=>st.v[p.v] && p.caps.some(c=>capsOk.has(c)));
+  const pSet = new Set(prods.map(p=>p.id));
+  const caps = C.map(c=>byC[c[0]]).filter(c=>capsOk.has(c.id) && c.prods.some(p=>pSet.has(p)));
+  const mods = MODS.map(m=>byM[m[0]]).filter(m=>caps.some(c=>c.mod===m.id));
+  return {prods,caps,mods,pSet};
+}
+function related(){ // 選択から辿れる集合
+  if (!st.sel && !st.q) return null;
+  const R = {p:new Set(),c:new Set(),m:new Set()};
+  const addCap = id => { const c=byC[id]; R.c.add(id); R.m.add(c.mod); c.prods.forEach(p=>R.p.add(p)); };
+  if (st.sel){ const {k,id} = st.sel;
+    if (k==="p"){ R.p.add(id); byP[id].caps.forEach(c=>{ R.c.add(c); R.m.add(byC[c].mod); }); }
+    if (k==="c") addCap(id);
+    if (k==="m"){ R.m.add(id); byM[id].caps.forEach(addCap); } }
+  else { const q = st.q;
+    for (const p of Object.values(byP)) if ((p.name+p.grp+p.desc).toLowerCase().includes(q)){ R.p.add(p.id); p.caps.forEach(c=>{R.c.add(c);R.m.add(byC[c].mod);}); }
+    for (const c of Object.values(byC)) if ((c.name+c.dom).toLowerCase().includes(q)) addCap(c.id); }
+  return R;
+}
+function render(){
+  const {prods,caps,mods,pSet} = visibleSets(); const R = related();
+  const cls = (k,id) => !R ? "" : (R[k].has(id) ? "hi" : "dim");
+  // 製品: ベンダー → 分野
+  let h = `<h3>製品 <span class="mono">${prods.length}</span></h3>`;
+  for (const v of ["A","F"]){ const list = prods.filter(p=>p.v===v); if(!list.length) continue;
+    h += `<div class="grp">${v==="A"?"Autodesk":"福井コンピュータ"}</div>` + list.map(p=>el("p",p.id,p.name,v==="A"?"var(--adsk)":"var(--fukui)",p.caps.length,cls("p",p.id))).join(""); }
+  colP.innerHTML = h;
+  h = `<h3>機能 <span class="mono">${caps.length}</span></h3>`;
+  for (const d of DOMAIN_ORDER){ const list = caps.filter(c=>c.dom===d); if(!list.length) continue;
+    h += `<div class="grp">${d}</div>` + list.map(c=>el("c",c.id,c.name,phVar(c.ph),c.prods.filter(p=>pSet.has(p)).length,cls("c",c.id)+(c.jp?" jp":""))).join(""); }
+  colC.innerHTML = h;
+  h = `<h3>Hashira モジュール <span class="mono">${mods.length}</span></h3>`;
+  for (const L of ["L0","L1","L2","L3","—"]){ const list = mods.filter(m=>m.layer===L); if(!list.length) continue;
+    h += `<div class="grp">${LAYER_NAME[L]}</div>` + list.map(m=>el("m",m.id,`<span class="ph" style="background:${phVar(m.ph)}">${m.ph==="out"?"—":m.ph}</span>${m.name}`,L==="L0"?"var(--core)":phVar(m.ph),caps.filter(c=>c.mod===m.id).length,cls("m",m.id))).join(""); }
+  colM.innerHTML = h;
+  flow.querySelectorAll(".it").forEach(b=>b.onclick=()=>{ const s={k:b.dataset.k,id:b.dataset.id}; st.sel = st.sel && st.sel.k===s.k && st.sel.id===s.id ? null : s; render(); });
+  requestAnimationFrame(()=>drawLines(prods,caps,pSet,R));
+  detail();
+}
+function drawLines(prods,caps,pSet,R){
+  const fb = flow.getBoundingClientRect(); svg.setAttribute("viewBox",`0 0 ${fb.width} ${fb.height}`);
+  const pos = {}; flow.querySelectorAll(".it").forEach(b=>{ const r=b.getBoundingClientRect(); pos[b.dataset.k+":"+b.dataset.id] = {l:r.left-fb.left, r:r.right-fb.left, y:r.top-fb.top+r.height/2}; });
+  let out = "";
+  const curve = (a,b,col,hi) => { const mx=(a.r+b.l)/2; out += `<path class="ln${hi?" hi":""}" stroke="${col}" d="M${a.r},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.l},${b.y}"/>`; };
+  for (const c of caps){ const cp = pos["c:"+c.id]; if(!cp) continue;
+    for (const p of c.prods){ if(!pSet.has(p)) continue; const pp = pos["p:"+p]; if(!pp) continue;
+      const hi = R && R.p.has(p) && R.c.has(c.id) && (!st.sel || st.sel.k!=="p" || st.sel.id===p);
+      curve(pp,cp, byP[p].v==="A"?"var(--adsk)":"var(--fukui)", hi); }
+    const mp = pos["m:"+c.mod]; if (mp) curve(cp,mp, phVar(c.ph), R && R.c.has(c.id)); }
+  svg.innerHTML = out;
+}
+function detail(){
+  const d = document.getElementById("detail");
+  if (!st.sel){ d.innerHTML = `<h3>使い方</h3><span style="color:var(--mute);font-size:13px">左の製品をクリックすると、その製品が持つ機能と、それを受け持つ Hashira モジュールに絞り込まれる。機能やモジュールをクリックすれば逆方向に辿れる。右端の数字は接続数。</span>`; return; }
+  const {k,id} = st.sel;
+  if (k==="p"){ const p=byP[id]; d.innerHTML = `<h3>${p.name} <span style="color:var(--mute);font-weight:400">— ${p.v==="A"?"Autodesk":"福井コンピュータ"} / ${p.grp}</span></h3><div style="font-size:13px">${p.desc}</div><div class="tags">${p.caps.map(c=>`<span>${byC[c].name} → ${byM[byC[c].mod].name}</span>`).join("")}</div>`; }
+  if (k==="c"){ const c=byC[id], m=byM[c.mod]; const a=c.prods.filter(p=>byP[p].v==="A"), f=c.prods.filter(p=>byP[p].v==="F");
+    d.innerHTML = `<h3>${c.name}${c.jp?' <span style="color:var(--fukui);font-size:12px">日本固有</span>':""}</h3><div style="font-size:13px">担当: <b>${m.name}</b>(${m.layer}・${c.ph==="out"?"対象外":c.ph+" "+PH[c.ph]})</div>
+      <div class="tags">${a.map(p=>`<span style="border-color:var(--adsk)">${byP[p].name}</span>`).join("")}${f.map(p=>`<span style="border-color:var(--fukui)">${byP[p].name}</span>`).join("")}</div>`; }
+  if (k==="m"){ const m=byM[id]; const prods = new Set(m.caps.flatMap(c=>byC[c].prods));
+    d.innerHTML = `<h3>${m.name} <span style="color:var(--mute);font-weight:400">— ${LAYER_NAME[m.layer]} / ${m.ph==="out"?"対象外":m.ph}</span>${m.isNew?' <span style="color:var(--fukui);font-size:12px">NEW</span>':""}</h3><div style="font-size:13px">機能 ${m.caps.length} 件・関係する製品 ${prods.size} 件</div><div class="tags">${m.caps.map(c=>`<span>${byC[c].name}</span>`).join("")}</div>`; }
+}
+document.getElementById("legend").innerHTML = `<span><span class="dot" style="background:var(--adsk)"></span>Autodesk の線</span><span><span class="dot" style="background:var(--fukui)"></span>福井コンピュータの線</span><span>機能 → モジュールの線はフェーズの色</span><span><span style="font:9.5px var(--f-mono);border:1px solid var(--fukui);color:var(--fukui);border-radius:3px;padding:0 3px">JP</span> 日本固有の業務</span>`;
+let rt; new ResizeObserver(()=>{ clearTimeout(rt); rt=setTimeout(render,80); }).observe(flow.parentElement);
+
+// ---------- 示唆 ----------
+const top = Object.values(byC).filter(c=>c.mod!=="out").sort((a,b)=>b.prods.length-a.prods.length).slice(0,4).map(c=>`${c.name}(${c.prods.length})`).join("、");
+const CARDS = [
+ ["集中度","最も多くの製品が持つ機能はコアに置く",`製品数の多い機能は ${top}。どの製品にもある機能なので、ドメインではなく L0/L1 に置く。特に大規模ビューアと交換は、最初から全ドメインで共通にする。`,"<b>決定</b>: 描画・交換・集計・同期は L1 の共通サービスにし、ドメインからは呼び出すだけにする。"],
+ ["欠落1","点群・測地は独立したエンジンが必要",`ReCap、TREND-POINT、TREND-ONE、CIMPHONY、りのべっちの5製品が点群を中心に据えている。数十億点は ECS の要素として持てない。`,"<b>決定</b>: <code>svc.pc</code>(octree、out-of-core、LOD ストリーミング、3DGS)と <code>svc.geo</code>(JGD2011、平面直角座標系、ジオイド、投影)を L1 に新設する。"],
+ ["欠落2","時間軸をコアの概念にする",`Navisworks Simulate、GLOOBE Construction、TREND-CORE の 4D、Tandem の運用、FlexSim の生産シミュは、どれも「時間とともに変わるモデル」を扱う。`,"<b>決定</b>: 要素に「段階・工程・状態」を持たせる標準 component と、時刻を指定してモデルを評価する仕組みを <code>svc.time</code> に置く。DAG の評価に時刻を入れる。"],
+ ["欠落3","クラウドと現場は同じ操作ログで同期する",`Forma(旧 ACC)、ARCHITREND ONE、CIMPHONY、現場Plus、FIELD-TERRACE。設計 → 現場 → 戻り、の往復が両社の主戦場になっている。`,"<b>決定</b>: コマンドバスの操作ログを、そのまま同期プロトコルにする(サーバーで順序付け、オフラインでは後からマージ)。<code>svc.sync</code> と <code>svc.field</code> を追加し、コアは WASM / ARM でもビルドできるように保つ。"],
+ ["日本固有","法規・申請・電子納品はドメインパックに分ける",`確認申請、法規チェック、電子納品(製図基準・SXF)、電子小黒板、地籍、住宅営業。Autodesk にはほぼなく、福井コンピュータの強みになっている領域。`,"<b>決定</b>: <code>dom.jpreg</code> を「国別パック」として独立させる。法令改正で頻繁に変わるので、Validator / Exporter プラグインの集まりとして、コアとは別の周期でリリースする。"],
+ ["解析","Solver の結果型を「場」以外にも広げる",`Robot・Nastran・CFD は空間上の場だが、FlexSim は事象の時系列、InfoWorks は管網上の時系列、Moldflow は充填の過程になる。`,"<b>決定</b>: Solver の結果を、場(メッシュ上の値)、グラフ上の値、時系列、事象ログの4種類の型で持てるようにする。どれも <code>svc.time</code> の時刻軸に乗せる。"],
+ ["軽量版","閲覧・モバイル用の読み取り専用ランタイム",`Viewer、Navisworks Freedom、GLOOBE Model Viewer、CIMビューア、TrueView と、無償ビューアが各社にある。現場向けアプリも軽さが必須。`,"<b>決定</b>: カーネル(段C)を含まず、表示メッシュのキャッシュだけで動く viewer ビルドを用意する。そのために、ネイティブ形式に表示用メッシュを同梱する。"],
+ ["範囲","作らないもの",`映像制作(Maya・Flame)、PCB(EAGLE)、MES、複合材は対象外にする。水理、CAM、積層造形は P6 に後回しにし、外部ソルバーとの連携から始める。`,"<b>決定</b>: これらは L3 の Process プラグイン(外部連携)でつなぐだけにして、コアの設計判断には影響させない。"],
+ ["順序","フェーズは、共有度と自社の重点で決める",`P0〜P2 は建築・構造・工場(大規模工場の意匠設計という当初の目的)。P3 で土木・点群・日本法規と CDE。施工と解析は P4。`,"<b>決定</b>: P3 までで、GLOOBE + TREND-POINT + Navisworks の干渉チェック相当を一つのモデルで行えることを最初のマイルストーンにする。"],
+];
+document.getElementById("cards").innerHTML = CARDS.map(([k,h,p,so])=>`<div class="card"><div class="k">${k}</div><h3>${h}</h3><p>${p}</p><div class="so">${so}</div></div>`).join("");
+
+// ---------- 改訂アーキテクチャ ----------
+document.getElementById("arch").innerHTML = ["L3","L2","L1","L0"].map(L=>{
+  const list = MODS.map(m=>byM[m[0]]).filter(m=>m.layer===L);
+  const sub = {L0:"不変・最小", L1:"共通サービス", L2:"差し替え可能", L3:"プラグイン / 外部プロセス"}[L];
+  return `<div class="layer"><b>${LAYER_NAME[L]}<small>${sub}</small></b><div class="mods">${list.map(m=>`<span class="mod" style="--c:${L==="L0"?"var(--core)":phVar(m.ph)}">${m.name}<small>${m.caps.length}</small>${m.isNew?'<span class="new">NEW</span>':""}</span>`).join("")}</div></div>`; }).join("")
+  + `<div class="layer"><b>L4 アプリ<small>組合せ</small></b><div class="mods">${["意匠 BIM(GLOOBE / Revit 相当)","住宅 CAD(ARCHITREND 相当)","土木 CIM(Civil 3D / TREND-CORE 相当)","点群(TREND-POINT / ReCap 相当)","施工・統合(Navisworks 相当)","工場・製造(Inventor + FlexSim 相当)","ビューア・現場アプリ"].map(t=>`<span class="mod" style="--c:var(--mute)">${t}</span>`).join("")}</div></div>`;
+
+// ---------- カタログ ----------
+const tb = document.getElementById("tb");
+function catalog(q=""){
+  q = q.toLowerCase();
+  tb.innerHTML = Object.values(byP).filter(p=>!q || (p.name+p.grp+p.desc+p.caps.map(c=>byC[c].name).join("")).toLowerCase().includes(q)).map(p=>`<tr><td><b>${p.name}</b></td><td><span class="v" style="background:${p.v==="A"?"var(--adsk)":"var(--fukui)"}">${p.v==="A"?"ADSK":"福井"}</span></td><td>${p.grp}</td><td>${p.desc}</td><td>${p.caps.map(c=>byC[c].name).join("、")}</td></tr>`).join("");
+}
+document.getElementById("q2").oninput = e => catalog(e.target.value.trim());
+catalog(); render();
+})();
+</script>
+</body>
+</html>
