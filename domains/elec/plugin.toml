@@ -1,0 +1,97 @@
+# 電気。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.elec"
+name = "電気"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-elec"
+requires = []
+activation = ["onWorkspace:elec", "onCommand:el.*"]
+
+[permissions]
+read = ["Kind", "System"]
+write = ["Circuit", "Panel", "Cable"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "elec"
+title = "電気"
+order = 4
+
+[[contributes.commands]]
+id = "el.sld"
+title = "単線結線図"
+yomi = "たんせんけっせんず"
+group = "図面"
+workspaces = ["elec"]
+
+[[contributes.commands]]
+id = "el.load"
+title = "負荷計算"
+yomi = "ふかけいさん"
+group = "計算"
+workspaces = ["elec"]
+
+[[contributes.commands]]
+id = "el.cable"
+title = "ケーブルサイズ"
+yomi = "けーぶるさいず"
+group = "計算"
+workspaces = ["elec"]
+
+[[contributes.commands]]
+id = "el.short"
+title = "短絡電流"
+yomi = "たんらくでんりゅう"
+group = "計算"
+workspaces = ["elec"]
+
+[[contributes.commands]]
+id = "el.coord"
+title = "保護協調"
+yomi = "ほごきょうちょう"
+group = "計算"
+workspaces = ["elec"]
+
+[[contributes.commands]]
+id = "el.light"
+title = "照度計算"
+yomi = "しょうどけいさん"
+group = "照明"
+workspaces = ["elec"]
+
+[[contributes.commands]]
+id = "el.panel"
+title = "盤リスト"
+yomi = "ばんりすと"
+group = "出力"
+workspaces = ["elec"]
+
+[[contributes.menus]]
+command = "el.sld"
+at = "ribbon/elec/図面"
+
+[[contributes.menus]]
+command = "el.load"
+at = "ribbon/elec/計算"
+
+[[contributes.menus]]
+command = "el.cable"
+at = "ribbon/elec/計算"
+
+[[contributes.menus]]
+command = "el.short"
+at = "ribbon/elec/計算"
+
+[[contributes.menus]]
+command = "el.coord"
+at = "ribbon/elec/計算"
+
+[[contributes.menus]]
+command = "el.light"
+at = "ribbon/elec/照明"
+
+[[contributes.menus]]
+command = "el.panel"
+at = "ribbon/elec/出力"

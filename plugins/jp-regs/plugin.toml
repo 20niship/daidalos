@@ -1,0 +1,74 @@
+# 日本法規パック。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "jp.regs"
+name = "日本法規パック"
+version = "0.1.0"
+api = "^0.1"
+tier = "wasm"
+entry = "jp_regs.wasm"
+requires = ["dd.arch ^0.1"]
+activation = ["onWorkspace:arch", "onCommand:jp.*"]
+
+[permissions]
+read = ["Kind", "Wall", "Room", "Opening"]
+write = ["jp:Issue"]
+net = false
+fs = ["$project/submission"]
+
+[[contributes.commands]]
+id = "jp.fire"
+title = "防火区画・耐火チェック"
+yomi = "ぼうかくかく たいかちぇっく"
+group = "法規"
+workspaces = ["arch"]
+
+[[contributes.commands]]
+id = "jp.light"
+title = "採光・換気チェック"
+yomi = "さいこう かんきちぇっく"
+group = "法規"
+workspaces = ["arch"]
+
+[[contributes.commands]]
+id = "jp.apply"
+title = "確認申請図書を出力"
+yomi = "かくにんしんせいとしょをしゅつりょく"
+group = "申請"
+workspaces = ["arch"]
+
+[[contributes.commands]]
+id = "jp.nouhin"
+title = "電子納品(SXF)を出力"
+yomi = "でんしのうひんをしゅつりょく"
+group = "納品"
+workspaces = ["civil", "construct"]
+
+[[contributes.commands]]
+id = "jp.board"
+title = "電子小黒板と写真を紐付け"
+yomi = "でんしこくばんとしゃしんをひもづけ"
+group = "写真"
+workspaces = ["construct"]
+
+[[contributes.menus]]
+command = "jp.fire"
+at = "ribbon/arch/法規"
+
+[[contributes.menus]]
+command = "jp.light"
+at = "ribbon/arch/法規"
+
+[[contributes.menus]]
+command = "jp.apply"
+at = "ribbon/arch/申請"
+
+[[contributes.menus]]
+command = "jp.nouhin"
+at = "ribbon/civil/納品"
+
+[[contributes.menus]]
+command = "jp.nouhin"
+at = "ribbon/construct/納品"
+
+[[contributes.menus]]
+command = "jp.board"
+at = "ribbon/construct/写真"

@@ -1,0 +1,112 @@
+# パース。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.render"
+name = "パース"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-render-plugin"
+requires = []
+activation = ["onWorkspace:render", "onCommand:rd.*"]
+
+[permissions]
+read = ["Kind", "Transform"]
+write = ["Camera", "Appearance"]
+net = false
+fs = ["$project/renders"]
+
+[[contributes.workspaces]]
+id = "render"
+title = "パース"
+order = 10
+view = "パース: 外観 南東"
+
+[[contributes.commands]]
+id = "rd.camera"
+title = "カメラを追加"
+yomi = "かめらをついか"
+group = "カメラ"
+workspaces = ["render"]
+
+[[contributes.commands]]
+id = "rd.material"
+title = "マテリアル"
+yomi = "まてりある"
+group = "外観"
+workspaces = ["render"]
+
+[[contributes.commands]]
+id = "rd.sun"
+title = "日照・時刻"
+yomi = "にっしょう じこく"
+group = "外観"
+workspaces = ["render"]
+
+[[contributes.commands]]
+id = "rd.env"
+title = "背景・空"
+yomi = "はいけい そら"
+group = "外観"
+workspaces = ["render"]
+
+[[contributes.commands]]
+id = "rd.start"
+title = "レンダリング開始"
+yomi = "れんだりんぐかいし"
+group = "レンダリング"
+workspaces = ["render"]
+undo = false
+
+[[contributes.commands]]
+id = "rd.save"
+title = "画像を保存"
+yomi = "がぞうをほぞん"
+group = "出力"
+workspaces = ["render"]
+undo = false
+
+[[contributes.commands]]
+id = "rd.movie"
+title = "ウォークスルー動画"
+yomi = "うぉーくするーどうが"
+group = "出力"
+workspaces = ["render"]
+undo = false
+
+[[contributes.commands]]
+id = "rd.usd"
+title = "USD で書き出し"
+yomi = "ゆーえすでぃーでかきだし"
+group = "出力"
+workspaces = ["render"]
+
+[[contributes.menus]]
+command = "rd.camera"
+at = "ribbon/render/カメラ"
+
+[[contributes.menus]]
+command = "rd.material"
+at = "ribbon/render/外観"
+
+[[contributes.menus]]
+command = "rd.sun"
+at = "ribbon/render/外観"
+
+[[contributes.menus]]
+command = "rd.env"
+at = "ribbon/render/外観"
+
+[[contributes.menus]]
+command = "rd.start"
+at = "ribbon/render/レンダリング"
+
+[[contributes.menus]]
+command = "rd.save"
+at = "ribbon/render/出力"
+
+[[contributes.menus]]
+command = "rd.movie"
+at = "ribbon/render/出力"
+
+[[contributes.menus]]
+command = "rd.usd"
+at = "ribbon/render/出力"

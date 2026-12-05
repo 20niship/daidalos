@@ -1,0 +1,124 @@
+# 編集。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "core.edit"
+name = "編集"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-core-edit"
+requires = []
+activation = ["onCommand:core.*"]
+
+[permissions]
+read = []
+write = []
+net = false
+fs = []
+
+[[contributes.commands]]
+id = "core.undo"
+title = "元に戻す"
+yomi = "もとにもどす"
+group = "編集"
+workspaces = ["*"]
+when = "undo.available"
+ctx = true
+undo = false
+
+[[contributes.commands]]
+id = "core.redo"
+title = "やり直す"
+yomi = "やりなおす"
+group = "編集"
+workspaces = ["*"]
+when = "redo.available"
+ctx = true
+undo = false
+
+[[contributes.commands]]
+id = "core.select.same"
+title = "同じ種類をすべて選択"
+yomi = "おなじしゅるいをすべてせんたく"
+group = "選択"
+workspaces = ["*"]
+when = "selection.any()"
+ctx = true
+undo = false
+
+[[contributes.commands]]
+id = "core.select.none"
+title = "選択解除"
+yomi = "せんたくかいじょ"
+group = "選択"
+workspaces = ["*"]
+when = "selection.any()"
+undo = false
+
+[[contributes.commands]]
+id = "core.isolate"
+title = "選択要素だけを表示"
+yomi = "せんたくようそだけをひょうじ"
+group = "表示"
+workspaces = ["*"]
+when = "selection.any()"
+ctx = true
+undo = false
+
+[[contributes.commands]]
+id = "core.measure"
+title = "距離を測る"
+yomi = "きょりをはかる"
+group = "表示"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
+id = "core.section"
+title = "断面ボックス"
+yomi = "だんめんぼっくす"
+group = "表示"
+workspaces = ["*"]
+undo = false
+
+[[contributes.menus]]
+command = "core.undo"
+at = "ribbon/*/編集"
+
+[[contributes.menus]]
+command = "core.redo"
+at = "ribbon/*/編集"
+
+[[contributes.menus]]
+command = "core.select.same"
+at = "ribbon/*/選択"
+
+[[contributes.menus]]
+command = "core.select.none"
+at = "ribbon/*/選択"
+
+[[contributes.menus]]
+command = "core.isolate"
+at = "ribbon/*/表示"
+
+[[contributes.menus]]
+command = "core.measure"
+at = "ribbon/*/表示"
+
+[[contributes.menus]]
+command = "core.section"
+at = "ribbon/*/表示"
+
+[[contributes.keybindings]]
+key = "Ctrl Z"
+command = "core.undo"
+
+[[contributes.keybindings]]
+key = "Ctrl Y"
+command = "core.redo"
+
+[[contributes.keybindings]]
+key = "Esc"
+command = "core.select.none"
+
+[[contributes.keybindings]]
+key = "M"
+command = "core.measure"
