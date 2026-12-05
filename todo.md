@@ -1,0 +1,980 @@
+# Daidalos 実装計画(todo.md)
+
+最終目標: `docs/mock/` の 3 つのモック(`ui.html` / `factory-3d.html` / `domain-mapping.html`)と
+`docs/images/` の 15 枚のスクリーンショットに出てくる機能を、**モックの概算ではなく実際の計算で**すべて動かす。
+
+- 全タスクを終えた時点で、サンプルプロジェクト `examples/factory2/`(第2工場 新築計画)を開くと、15 ワークスペースすべてでスクリーンショットと同じ画面が実データ・実計算で出ること。
+- モックの数値(梁の検定比、土量、日影時間、工事費など)は概算のダミー。実装後の値はモックと一致しなくてよい。一致させるべきは「画面の構成」「操作の流れ」「ドメイン間のつながり」。
+- チェックボックスは `- [ ]` 未着手 / `- [x]` 完了。各マイルストーンの最後の「完了条件」がすべて満たせたら次に進む。
+
+---
+
+## 目次
+
+1. 前提と技術方針
+2. 最終機能一覧
+3. フォルダ構成(最終形)
+4. マイルストーン一覧
+5. 詳細 TODO(M0〜M15)
+6. モック → タスク対応表
+7. 性能予算とベンチマーク
+8. テスト方針
+9. リスクと未決事項
+10. 用語
+
+---
+
+## 1. 前提と技術方針
+
+### 1.1 言語・基盤
+
+| 項目 | 決定 | 理由 |
+|---|---|---|
+| 言語 | Rust(edition 2024、stable) | SolidCore が Rust 製。カーネルと同じ言語で FFI を避ける |
+| CAD カーネル | `tangency-labs/solidcraft` の SolidCore(SMLib の Rust 移植)を `solidcraft-kernel-api` のトレイト経由で使う | カーネルを差し替え可能にしておく。速度は未検証なので計測できる形で隔離する |
+| 依存の取り込み | solidcraft は Cargo の git 依存(タグ固定、最初は `v0.2.0`)。パッチが必要になったら `vendor/solidcraft` に git subtree | 上流に追従しやすい方を先に選ぶ |
+| GUI | egui + wgpu(solidcraft の `ui-egui` / `viewport-gpu` / `window-gpu` 系を流用) | 既存資産を使う。Web 版も wgpu で同じ描画系 |
+| ECS | `bevy_ecs` を単体で使う(M1 でベンチして、不足なら自作の列ストアに切り替える) | 列指向で 10 万要素を扱え、Python へ Arrow で渡しやすい |
+| 数値計算 | `nalgebra`(小行列)、`faer`(疎行列・連立方程式)、`rayon`(並列) | |
+| 2D 多角形演算 | `i_overlay`(ブーリアン)、`geo`(オフセットなど) | 段 B の形状と CAM のオフセットで使う |
+| TIN | `spade`(制約付きドロネー) | 土木の地形 |
+| 保存形式 | `.dai` = SQLite(`rusqlite`)の単一ファイル。component ごとのテーブルと表示メッシュのキャッシュ | 部分読み込み・差分保存・壊れにくさ |
+| Python | PyO3 + maturin。`pip install daidalos` → `import daidalos as dd` | 組み込み・別プロセス・ヘッドレスで API を 1 つにする |
+| WASM | wasmtime + WIT(component model) | サードパーティのロジックを隔離して実行する |
+| スクリプト | Rhai | 軽いマクロとルール |
+| データ受け渡し | Apache Arrow(`arrow-rs`)、共有メモリ | Python へゼロコピーで渡す |
+| ライセンス | MIT。依存は MIT / Apache-2.0 / BSD / MPL-2.0 まで。GPL・AGPL はリンクしない(外部プロセスとして呼ぶのは可) | |
+
+### 1.2 形状の 3 段階
+
+モックの「再生成 0.8 ms」を実現するための中心の決まり。要素ごとにどの段で形状を作るかを決め、B-rep(段 C)は本当に必要なときだけ非同期で使う。
+
+| 段 | 方法 | 対象 | 時間の目安 |
+|---|---|---|---|
+| A | パラメータから変換行列とメッシュを直接作る(B-rep を経由しない) | 柱・梁・ブレース・ダクト・配管・設備・スラブ・押し出し形状 | 要素 1 つ 1 µs 未満 |
+| B | 2.5D の多角形演算(押し出し方向は一定) | 開口付きの壁、床の穴、壁の取り合い | 要素 1 つ 10〜100 µs |
+| C | SolidCore の B-rep(ブーリアン・フィレットなど) | 機械部品、曲面屋根、IFC の厳密形状、段 A・B で表せないもの | 非同期。結果が出るまでは段 A の代替形状を表示 |
+
+- 段 C に落ちた回数と時間はステータスバーと `dev.profile` に出す(モックの「SolidCore(段C 0 件)」)。
+- 図面の切断は、段 A の要素なら解析的に 2D で切る。段 C の要素だけカーネルで断面を取る。
+
+### 1.3 命名
+
+| 対象 | 名前 |
+|---|---|
+| リポジトリ | `20niship/daidalos` |
+| Rust クレート | `daidalos-*`(例: `daidalos-core`) |
+| 公式プラグインの ID | `dd.*`(モックの `hashira.*` を置き換える。例: `dd.struct`) |
+| コアのプラグイン ID | `core.*`(モックと同じ) |
+| サードパーティの例 | `jp.regs`(WASM)、`acme.beam-opt`(Python)、`ext.openfoam`(Python)。モックと同じ |
+| Python パッケージ | `daidalos`(`import daidalos as dd`) |
+| プロジェクトファイル | `.dai` |
+| プラグインパッケージ | `.dpk`(manifest・WASM・wheel・アセットの zip、Ed25519 署名) |
+| 部品ファイル(機械) | `.dpt` |
+
+---
+
+## 2. 最終機能一覧
+
+完成時にすべて動く機能。「コマンド」はコマンドレジストリの ID。モックで「モック: 動作の再現なし」になっていたものも含めて全部実装する。
+
+### 2.1 プラットフォーム(全ドメイン共通)
+
+| 分類 | 機能 |
+|---|---|
+| モデル | ECS の要素と component、スキーマ(型・単位・既定値)、要素 ID の永続化、型(ファミリとタイプ)、レベル・通り芯 |
+| 変更 | トランザクション(1 Tx = 1 Undo)、Undo / Redo、ChangeSet(確認してから適用)、操作ログ |
+| 再計算 | 依存 DAG による差分再計算(導出 component、ルール)、再計算時間の計測 |
+| 形状 | 段 A / B / C、表示メッシュのキャッシュ、LOD、GPU インスタンシング |
+| 保存 | `.dai` の保存・読み込み・自動保存・差分保存、必要プラグインと版の記録、プラグインがないときのデータ保持と代替メッシュ表示 |
+| コマンド | レジストリ、when 式、引数スキーマ、権限、Undo 可否、どの入口からでも同じ経路で実行 |
+| 入口 | リボン、コマンドパレット、コンテキストバー、右クリック、ショートカット、Python、MCP、HTTP API、CLI |
+| プラグイン | manifest(`plugin.toml`)、依存の semver 解決、遅延アクティベーション、権限(component 単位の読み書き・ネット・ファイル)、衝突の検出、性能予算、ホットリロード、署名付き `.dpk` |
+| 実行形態 | native(Rust)、wasm(wasmtime)、python(別プロセス)、script(Rhai) |
+| ジョブ | 重い処理をジョブ化、進捗・ログ・キャンセル、結果は ChangeSet で届く |
+| 入出力 | IFC 4.3(読み書き)、LandXML(読み)、DXF(書き)、DWG(書き、方式は未決)、STEP(読み書き)、USD(書き)、glTF(書き)、CSV / Excel(書き)、SXF(書き)、点群(LAS / LAZ / E57 / PLY 読み) |
+
+### 2.2 UI シェル(`docs/images/3-shell-mock.png` など)
+
+| 部品 | 機能 |
+|---|---|
+| タイトルバー | アプリ名・ファイル名・現在のビュー、クイックアクセス(開く・保存・同期・元に戻す・やり直す・測定・印刷)、モック / アーキテクチャ切替は不要(docs に移す)、検索ボックス(Ctrl K) |
+| ワークスペースタブ | 15 個: 意匠・構造計算・設備・電気・土木・機械設計・CAM・流体・環境・パース・積算・点群・施工・工場・Python 開発。切替でリボン・既定パネル・表示スタイル・選択フィルタ・既定ビューが変わる |
+| リボン | パネル単位のグループ、大ボタン・小ボタン、Py / W バッジ(Python / WASM 由来)、無効時の理由をツールチップで表示 |
+| コンテキストタブ | 選択に応じて出る緑の「修正 | 梁」などのタブとパネル |
+| コンテキストバー | 選択状態とビュー・ワークスペース名・操作ヒントの表示 |
+| アクティビティバー(左端の縦アイコン) | コア(ブラウザ・表示とカテゴリ・検索・アドイン)、プラグインのパネル(今のワークスペースに関係するものだけ)、下端(Python・設定)。バッジ表示。アクティブを再クリックでパネルを畳む |
+| サイドパネル | アクティビティバーで選んだパネルを表示。プラグインを無効にすると消える |
+| ドキュメントタブ | ビュー(平面図・3D・断面・図面・表)を複数開く |
+| ビューポート | 2D 図面(平面・伏図・軸組・断面・系統図・単線結線図)、3D(オービット・パン・ズーム・ナビゲーションキューブ・断面ボックス)、縮尺表示、ビュー下部ツール(詳細度・表示スタイル・日照・切り取り・一時非表示・表示)、座標表示 |
+| プロパティ | タイプセレクタ、フィルタボックス、プラグインごとのグループ(提供元 ID を右端に表示)、複数選択時の共通値、編集と適用 |
+| 下部ペイン | Python コンソール(サンプル・実行・起動状態)、ジョブ・ログ |
+| ステータスバー | ヒント、ワークスペース、アドイン数(有効 / 全体)、Undo 数、再生成時間、モデル名 |
+| コマンドパレット | 全コマンドを検索、ワークスペース・選択・最近の利用で順位付け、使えないものは理由付きで下位に出す |
+| 設定 | 単位・言語・テーマ・ショートカット・プラグインごとの設定スキーマ |
+
+### 2.3 コア系プラグイン
+
+| プラグイン | コマンド | 完成時の動作 |
+|---|---|---|
+| `core.edit` | `core.undo` 元に戻す(Ctrl Z)、`core.redo` やり直す(Ctrl Y、モックにはないが必要)、`core.select.same` 同じ種類をすべて選択、`core.select.none` 選択解除(Esc)、`core.isolate` 選択要素だけを表示、`core.measure` 距離を測る、`core.section` 断面ボックス | |
+| `core.io` | `io.ifc` IFC 4.3 で書き出し、`io.landxml` LandXML を読み込む、`io.dwg` DWG で書き出し | 読み込みは IFC・STEP・点群も含む |
+| `core.python` | `py.console` コンソールを開く、`py.record` マクロ記録、`py.stubs` 型スタブ生成、`py.jupyter` Jupyter カーネル起動、`dev.reload` プラグイン再読み込み、`dev.profile` プラグインの実行時間 | |
+
+### 2.4 ドメインプラグイン(公式、native)
+
+| ワークスペース | プラグイン | コマンド | 主な計算 |
+|---|---|---|---|
+| 意匠 | `dd.arch` | `arch.wall` 壁、`arch.slab` 床、`arch.roof` 屋根、`arch.opening` 開口、`arch.door` ドア・シャッター、`arch.finish` 仕上げ、`arch.room` 室、`arch.plan` 平面図、`arch.sectionview` 断面図、`arch.schedule` 建具表 | 壁の取り合い(段 B)、室の境界の自動検出、面積集計、図面の自動生成 |
+| 構造計算 | `dd.struct` | `struct.column` 柱、`struct.beam` 梁、`struct.brace` ブレース、`struct.section` 断面変更、`struct.loads` 荷重推定、`struct.check` 断面検定、`struct.frame` 骨組解析、`struct.steel` 鉄骨詳細・接合部 | 3D 骨組の線形静的解析、荷重ケース(長期 G+P、短期 G+P+K(X+)、(X−))、Ai 分布による地震力、許容応力度検定、層間変形角、たわみ、応力図(M 図)を軸組図に描く |
+| 設備 | `dd.mep` | `mep.duct` ダクト、`mep.pipe` 配管、`mep.terminal` 吹出口・吸込口、`mep.route` 自動ルーティング、`mep.size` ダクトサイズ計算、`mep.pressure` 静圧計算、`mep.load` 空調負荷計算、`mep.clash` 干渉チェック、`mep.system` 系統図 | 等摩擦法、局部損失、構造との干渉、A* 経路探索 |
+| 電気 | `dd.elec` | `el.sld` 単線結線図、`el.load` 負荷計算、`el.cable` ケーブルサイズ、`el.short` 短絡電流、`el.coord` 保護協調、`el.light` 照度計算、`el.panel` 盤リスト | 設備からの負荷の自動集計、需要率、許容電流・電圧降下、%インピーダンス法、TCC 曲線、光束法・逐点法 |
+| 土木 | `dd.civil` | `civil.tin` 地形 TIN、`civil.align` 平面線形、`civil.profile` 縦断、`civil.corridor` コリドー、`civil.grading` 造成、`civil.volume` 土量計算、`civil.cross` 横断図 | 直線・円曲線・クロソイド、縦断曲線、横断の組み立て、平均断面法・TIN 差分、マスカーブ |
+| 機械設計 | `dd.mech` | `mech.sketch` 2D スケッチ、`mech.extrude` 押し出し、`mech.revolve` 回転、`mech.hole` 穴、`mech.fillet` フィレット、`mech.chamfer` 面取り、`mech.shell` シェル、`mech.pattern` 矩形パターン、`mech.mirror` ミラー、`mech.constraint` 拘束、`mech.drawing` 図面、`mech.fea` 応力解析、`mech.step` STEP 書き出し | フィーチャツリー(抑制・順序)、パラメータと依存 DAG、拘束ソルバ、B-rep(段 C)、四面体メッシュ + 線形弾性 FEA |
+| CAM | `dd.cam` | `cam.setup` 段取り・原点、`cam.face` 面削り、`cam.contour` 輪郭、`cam.pocket` ポケット、`cam.drill` 穴あけ、`cam.sim` 加工シミュレーション、`cam.post` ポスト処理、`cam.sheet` 段取り指示書 | 工具径補正、オフセットによるポケット、固定サイクル、高さマップの切削シミュレーション、FANUC ポスト |
+| 流体 | `dd.cfd` | `cfd.domain` 解析領域、`cfd.bc` 境界条件、`cfd.heat` 発熱源、`cfd.mesh` 格子生成、`cfd.run` 解析実行、`cfd.contour` 断面コンター、`cfd.stream` 流線、`cfd.probe` プローブ | GPU の格子ボルツマン法(D3Q19、LES)、温度は浮力付きのスカラー輸送、残差履歴 |
+| 環境 | `dd.env` | `env.shadow` 日影図、`env.isochrone` 等時間日影図、`env.sky` 天空率、`env.solar` 日射量、`env.energy` 省エネ計算(BEI)、`env.report` 日影図出力 | 太陽位置、測定面での日影時間、5 m・10 m ラインの判定、天空図、晴天日射モデル |
+| パース | `dd.render` | `rd.camera` カメラ、`rd.material` マテリアル、`rd.sun` 日照・時刻、`rd.env` 背景・空、`rd.start` レンダリング開始、`rd.save` 画像保存、`rd.movie` ウォークスルー動画、`rd.usd` USD 書き出し | PBR ラスタのプレビュー、GPU パストレーサ(段階的に spp を増やす)、物理天空 |
+| 積算 | `dd.qto` | `qto.take` 数量を拾う、`qto.price` 単価を適用、`qto.compare` 前回と比較、`qto.excel` 内訳書出力 | component からの数量ルール、単価マスタ、版の差分、最適化の効果をその場で反映 |
+| 点群 | `dd.pointcloud` | `pc.import` 読み込み、`pc.register` 位置合わせ、`pc.filter` ノイズ除去、`pc.section` 点群から断面、`pc.fit` 柱・梁の当てはめ、`pc.compare` 設計との差分、`pc.gs` 3D Gaussian Splatting 出力 | 八分木 LOD のストリーミング表示、ICP、統計的外れ値除去、RANSAC、距離のヒートマップ |
+| 施工 | `dd.construct` | `con.4d` 工程を割り当て、`con.play` 施工ステップ再生、`con.clash` 干渉チェック、`con.qty` 数量を拾う、`con.crane` 揚重計画 | 工程表の読み込み、4D 再生、BVH による干渉検出、クレーンの作業半径と定格荷重の判定 |
+| 工場 | `dd.factory` | `fac.place` 設備を配置、`fac.align` 整列、`fac.flow` 動線、`fac.des` 離散事象シミュレーション、`fac.clear` 保守エリアの干渉 | 設備カタログ、スナップ、動線の長さ集計、DES(待ち行列・稼働率)、保守エリアの干渉 |
+
+### 2.5 サードパーティ形式のサンプルプラグイン(プラグイン機構の実証)
+
+| プラグイン | 形式 | コマンド | 内容 |
+|---|---|---|---|
+| `jp.regs` | wasm | `jp.fire` 防火区画・耐火、`jp.light` 採光・換気、`jp.apply` 確認申請図書出力、`jp.nouhin` 電子納品(SXF)、`jp.board` 電子小黒板と写真の紐付け | 日本の法規チェック。Validator として問題パネルとビューポートのマーカーに出す |
+| `acme.beam-opt` | python | `acme.beam-opt.run` 梁断面最適化、`acme.beam-opt.apply` 結果を適用 | 検定比 ≤ 1 を守って鋼材重量を最小化。ChangeSet を返す |
+| `ext.openfoam` | python | `ofoam.run` OpenFOAM で詳細解析 | ケースを書き出し、外部の OpenFOAM を別プロセスで実行し、結果を読み戻す |
+
+### 2.6 Python(3 つの使い方、API は 1 つ)
+
+| 形態 | 内容 |
+|---|---|
+| A. 組み込みコンソール | アプリ内の CPython(PyO3)。UI スレッドとは別スレッド。変更はコマンドキュー経由。マクロ記録と再生。Jupyter カーネル |
+| B. Python プラグインホスト | プラグインごとの venv で別プロセス。制御は msgpack RPC、データは Arrow の共有メモリ。落ちてもホストは無事 |
+| C. ヘッドレス | `pip install daidalos`。UI もプラグインも読み込まずにコアだけで動く。バッチ・CI・ノートブック |
+
+API: `dd.active()` / `dd.open(path)`、`doc.query("Beam").where(span__gte=8)`(列指向、数値列は numpy)、`doc.transaction(name)`、`tx.set(e, **kw)`、`doc.selection` / `doc.select(...)`、`@dd.command`、`@dd.optimizer`、`@dd.panel`(宣言的 UI)、`.pyi` の自動生成。モックの Python サンプル 4 本(クエリと集計、トランザクションで変更、コマンドを登録、選択への処理)がそのまま動くこと。
+
+### 2.7 外部インターフェース
+
+- CLI: `daidalos open|export|run-script|check|bench` をヘッドレスで実行
+- HTTP API: ローカルのみ(既定は無効)。コマンド実行とクエリ
+- MCP サーバー: コマンドレジストリをそのまま AI エージェント向けのツールとして公開(solidcraft の `mcp` / `mcp-server` を流用)
+
+---
+
+## 3. フォルダ構成(最終形)
+
+```
+daidalos/
+├── Cargo.toml                    ワークスペース定義、共通の依存版
+├── rust-toolchain.toml
+├── justfile                      よく使うコマンド(build / test / bench / wheel / dist)
+├── deny.toml                     cargo-deny(ライセンス・脆弱性)
+├── LICENSE                       MIT
+├── README.md
+├── todo.md                       この計画
+├── .github/workflows/            ci.yml(fmt・clippy・test・deny)、bench.yml、wheels.yml、release.yml
+│
+├── crates/                       コア(ドメイン非依存)
+│   ├── daidalos-core/            ECS、要素 ID、スキーマ、単位、Tx / Undo、ChangeSet、操作ログ
+│   ├── daidalos-dag/             依存 DAG、導出 component、ルールの差分再計算
+│   ├── daidalos-store/           .dai(SQLite)の保存・読み込み・差分保存・メッシュキャッシュ
+│   ├── daidalos-geom/            段 A(パラメトリックメッシュ)、段 B(2.5D 多角形演算)、BVH、断面切断
+│   ├── daidalos-kernel/          段 C: solidcraft-kernel-api への接続、非同期キュー、計測
+│   ├── daidalos-render/          wgpu: インスタンシング、LOD、ピッキング、2D ベクタ描画、オフスクリーン
+│   ├── daidalos-view/            ビュー定義(平面・断面・3D・図面・表)、カメラ、表示スタイル、カテゴリ表示
+│   ├── daidalos-command/         コマンドレジストリ、when 式、引数スキーマ、権限チェック、実行経路
+│   ├── daidalos-contrib/         plugin.toml の解析、semver 解決、遅延アクティベーション、衝突検出、予算
+│   ├── daidalos-job/             ジョブ実行、進捗、キャンセル、ChangeSet の受け渡し
+│   ├── daidalos-declui/          宣言的 UI スキーマ(フィールド・表・グラフ・ボタン)と egui 描画
+│   ├── daidalos-shell/           ワークスペース、リボン、アクティビティバー、パネル、パレット、インスペクタ、ステータスバー
+│   ├── daidalos-wasm-host/       wasmtime、WIT のホスト実装
+│   ├── daidalos-py/              PyO3 バインディング(組み込み A とヘッドレス C で共有)
+│   ├── daidalos-pyhost/          Python プラグインホスト B: プロセス管理、msgpack RPC、Arrow 共有メモリ
+│   ├── daidalos-script/          Rhai
+│   ├── daidalos-io/              IFC 4.3 / LandXML / DXF / DWG / STEP / USD / glTF / CSV / xlsx / 点群
+│   ├── daidalos-mcp/             MCP サーバー、HTTP API
+│   ├── daidalos-units/           単位系と書式(mm・m・kN・kN·m・m³/h など)
+│   └── daidalos-testkit/         サンプルモデル生成、ゴールデンテスト、スクリーンショット比較の補助
+│
+├── wit/                          WASM・Python 向け API の定義(semver を付ける)
+│   └── daidalos.wit
+│
+├── domains/                      公式ドメインプラグイン(native、ホストと同時にビルド)
+│   ├── arch/                     dd.arch       crate: daidalos-arch
+│   ├── struct/                   dd.struct     crate: daidalos-struct(sections/ に JIS 鋼材表)
+│   ├── mep/                      dd.mep
+│   ├── elec/                     dd.elec
+│   ├── civil/                    dd.civil
+│   ├── mech/                     dd.mech
+│   ├── cam/                      dd.cam        (posts/ に .dpost)
+│   ├── cfd/                      dd.cfd        (shaders/ に LBM の WGSL)
+│   ├── env/                      dd.env
+│   ├── render/                   dd.render     (shaders/ にパストレーサの WGSL)
+│   ├── qto/                      dd.qto        (prices/ に単価マスタの CSV)
+│   ├── pointcloud/               dd.pointcloud
+│   ├── construct/                dd.construct
+│   └── factory/                  dd.factory    (catalog/ に設備カタログ)
+│   各ディレクトリ: plugin.toml / Cargo.toml / src/ / tests/
+│
+├── plugins/                      サードパーティ形式のサンプル
+│   ├── jp-regs/                  WASM(Rust → wasm32-wasip2)、plugin.toml
+│   ├── acme-beam-opt/            Python(pyproject.toml、plugin.toml)
+│   └── ext-openfoam/             Python
+│
+├── python/                       pip パッケージ daidalos
+│   ├── pyproject.toml            maturin
+│   ├── daidalos/__init__.py      Rust 拡張の再公開、デコレータ
+│   ├── daidalos/*.pyi            自動生成した型スタブ
+│   └── tests/                    pytest(ヘッドレス C で実行)
+│
+├── apps/
+│   ├── daidalos-desktop/         デスクトップアプリ(egui + wgpu)
+│   ├── daidalos-cli/             CLI
+│   ├── daidalos-viewer/          段 C を含まない閲覧専用ビルド(メッシュキャッシュだけで表示)
+│   └── daidalos-web/             wasm32 + WebGPU 版(M15、任意)
+│
+├── examples/
+│   ├── factory2/                 第2工場 新築計画(モックと同じモデル。全ワークスペースの受け入れ試験に使う)
+│   ├── road/                     道路の線形・TIN(土木)
+│   ├── bracket/                  BRK-1024 ブラケット(機械・CAM)
+│   └── scripts/                  Python サンプル(モックの 4 本ほか)
+│
+├── benches/                      criterion: 再生成・描画・読み込み・起動
+├── tests/                        ワークスペース横断の結合テスト、スクリーンショット比較
+├── tools/                        スタブ生成、.dpk の署名、モックとの照合スクリプト
+└── docs/
+    ├── README.md
+    ├── mock/                     UI モック(参照用。実装後も残す)
+    ├── images/                   スクリーンショット
+    ├── design/                   設計メモ(architecture.md、geometry-tiers.md、plugin-api.md、python-api.md、file-format.md)
+    └── plugins/                  プラグイン作者向けの手引き
+```
+
+---
+
+## 4. マイルストーン一覧
+
+| # | 名前 | 主な成果物 | 依存 |
+|---|---|---|---|
+| M0 | リポジトリ基盤 | ワークスペース、CI、solidcraft の取り込み、ベンチの枠 | — |
+| M1 | コアモデル | ECS・スキーマ・Tx / Undo・ChangeSet・DAG・`.dai` | M0 |
+| M2 | 形状 | 段 A / B / C、メッシュキャッシュ、BVH、断面切断 | M1 |
+| M3 | 描画とビュー | wgpu のビューポート(3D・2D 図面)、ピッキング、10 万要素を 60fps | M2 |
+| M4 | コマンドとプラグイン基盤 | レジストリ、when、manifest、遅延アクティベーション、権限、ジョブ | M1 |
+| M5 | UI シェル | モックのレイアウト一式(リボン・アクティビティバー・インスペクタ・パレットなど) | M3, M4 |
+| M6 | Python | A / B / C、型スタブ、マクロ記録、Jupyter | M4 |
+| M7 | WASM と法規パック | wasmtime ホスト、WIT、`jp.regs` | M4 |
+| M8 | 意匠・工場・入出力 | `dd.arch`、`dd.factory`、IFC 4.3、`examples/factory2` | M5 |
+| M9 | 構造・最適化・積算 | `dd.struct`、`acme.beam-opt`、`dd.qto` | M8, M6 |
+| M10 | 設備・電気 | `dd.mep`、`dd.elec` | M9 |
+| M11 | 土木・点群・施工 | `dd.civil`、`dd.pointcloud`、`dd.construct` | M8 |
+| M12 | 機械設計・CAM | `dd.mech`、`dd.cam` | M5 |
+| M13 | 流体・環境・パース | `dd.cfd`、`ext.openfoam`、`dd.env`、`dd.render` | M8 |
+| M14 | 統合と受け入れ | 15 ワークスペースの受け入れ試験、性能予算の達成 | M8〜M13 |
+| M15 | 配布 | インストーラ、wheel、`.dpk` 署名、閲覧専用版、Web 版(任意) | M14 |
+
+M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は建築モデルに依存しないので M5 の直後から着手できる。
+
+---
+
+## 5. 詳細 TODO
+
+### M0 リポジトリ基盤
+
+- [ ] `Cargo.toml` をワークスペースにする(`resolver = "3"`、`[workspace.dependencies]` で版を一元管理)
+- [ ] `rust-toolchain.toml`(stable を固定)、`rustfmt.toml`、`clippy.toml`
+- [ ] `justfile`: `build` / `test` / `lint` / `bench` / `run` / `wheel` / `dist`
+- [ ] solidcraft の取り込み
+  - [ ] `tangency-labs/solidcraft` の `v0.2.0` を git 依存で追加(`solidcraft-kernel-api`、`solidcraft-kernel`、`solidcraft-smlib`、`solidcraft-math`、`solidcraft-geom`)
+  - [ ] ライセンスを確認し、`deny.toml` に許可リストを書く(MIT / Apache-2.0 / BSD / Zlib / MPL-2.0 / Unicode)
+  - [ ] SolidCore で直方体どうしのブーリアンを行う最小の動作確認を `crates/daidalos-kernel/tests/smoke.rs` に置く
+- [ ] CI(GitHub Actions)
+  - [ ] `ci.yml`: fmt --check、clippy -D warnings、test(Linux / Windows / macOS)、cargo-deny
+  - [ ] `bench.yml`: main への push で criterion を回し、結果を artifact に保存
+  - [ ] キャッシュ(`Swatinem/rust-cache`)
+- [ ] `docs/design/` に以下を作る(各 1 ページ、決定事項だけを書く)
+  - [ ] `architecture.md`(モックの `#architecture` の内容を移す)
+  - [ ] `geometry-tiers.md`(段 A / B / C)
+  - [ ] `file-format.md`(`.dai`)
+- [ ] `crates/daidalos-testkit`: `factory2()` でモックと同じ工場モデルを生成する関数
+  - [ ] 通り芯 X1〜X9 / YA〜YE(スパン 10 m、8 × 4 スパン、80 m × 40 m)
+  - [ ] 柱 45 本(□-400×400×19)、大梁 76 本(H 形鋼)、外壁、シャッター 2 基、設備 14 台、配管(冷却水 200A・圧縮空気 80A)
+  - [ ] 乱数は固定シードにする(モックの `seed*16807` と同じく再現できること)
+- 完了条件
+  - [ ] `just test` が 3 OS で通る
+  - [ ] SolidCore のブーリアンが CI 上で動く
+
+### M1 コアモデル(`daidalos-core` / `daidalos-dag` / `daidalos-store` / `daidalos-units`)
+
+#### M1.1 要素と component
+
+- [ ] `ElementId`(u64、ドキュメント内で永続。削除しても再利用しない)
+- [ ] `bevy_ecs::World` をラップした `Document` 型
+- [ ] component の登録 API: 名前・型・単位・既定値・提供元プラグイン ID・Python 公開名
+- [ ] 基本 component: `Name`、`Kind`(Wall / Column / Beam / ...)、`Level`、`GridRef`、`Transform`、`TypeRef`、`Category`、`Visibility`、`Tag`
+- [ ] 型(ファミリとタイプ): タイプのパラメータを要素が継承し、要素側で上書きできる
+- [ ] レベル・通り芯を要素として扱う
+- [ ] 列指向のクエリ: `doc.query::<(&Beam, &Section)>().filter(...)`
+- [ ] Arrow への書き出し(列ごと、ゼロコピーにできる型はゼロコピー)
+- [ ] ベンチ: 10 万要素の生成、クエリ、Arrow 書き出しの時間
+
+#### M1.2 単位(`daidalos-units`)
+
+- [ ] 内部は SI(m・kg・s・N)。表示単位はユーザー設定
+- [ ] 書式: `21,600 m³/h`、`463 kN·m`、`1/543`、`H-300×150` などモックにある表記がすべて出せる
+- [ ] 文字列からの解析(`"8 m"`、`"8000"` を mm として扱う設定)
+
+#### M1.3 トランザクションと Undo
+
+- [ ] `Tx`: 要素の追加・削除・component の設定をまとめる。`commit` で 1 つの Undo になる
+- [ ] Undo / Redo のスタック。逆操作は差分(変更前の値)で持つ
+- [ ] `ChangeSet`: ジョブ・最適化・Python が返す「適用前の変更」。差分の一覧表示、一部だけ適用、破棄ができる
+- [ ] 操作ログ: Tx ごとにコマンド ID・引数・発行元(UI / Python / MCP など)・時刻を記録。マクロ記録の元データにする
+- [ ] 同時実行: Tx はメインのコマンドキューで直列に実行。読み取りは `Snapshot`(コピーオンライトの読み取り専用ビュー)で並行可
+
+#### M1.4 依存 DAG(`daidalos-dag`)
+
+- [ ] 導出 component の宣言: `derive(output, inputs, fn)`。例: `Beam.ratio ← (Section, Load)`
+- [ ] 変更された component から、影響を受ける導出だけを再計算する(トポロジカル順、要素単位で差分)
+- [ ] 循環の検出とエラー表示
+- [ ] 再計算時間を導出ごと・プラグインごとに計測(ステータスバーの「再生成 0.8 ms」と `dev.profile`)
+- [ ] 予算超過の導出を非同期(ジョブ)側に回す仕組み
+- [ ] ベンチ: 梁 1 本の断面変更で、その梁の検定比と重量だけが再計算されることを検証
+
+#### M1.5 保存(`daidalos-store`、`.dai`)
+
+- [ ] スキーマ: `meta`(版・必要プラグインと版)、component ごとのテーブル、`mesh_cache`、`oplog`
+- [ ] 保存・読み込み・差分保存(変更された行だけ書く)・自動保存
+- [ ] 未知の component(プラグインがない)はバイナリのまま保持し、保存時に書き戻す
+- [ ] 表示メッシュのキャッシュを同梱し、カーネルなしでも表示できる
+- [ ] スキーマの移行(版番号ごとの移行関数)
+- [ ] ベンチ: 10 万要素の保存・読み込みが各 1 秒以内
+
+- 完了条件
+  - [ ] `factory2()` を作り、梁の断面変更 → Undo → Redo → 保存 → 読み込みで同じ状態に戻ることをテストで確認
+  - [ ] 梁 1 本の変更で、再計算される導出がその梁に関するものだけであることをテストで確認
+
+### M2 形状(`daidalos-geom` / `daidalos-kernel`)
+
+#### M2.1 段 A
+
+- [ ] プロファイル(H 形鋼・角形鋼管・円形鋼管・矩形・円)× 押し出し方向 × 長さから、メッシュを直接生成
+- [ ] 同じ形状は 1 つのメッシュを共有し、インスタンス(変換行列)だけを持つ
+- [ ] LOD: 遠景は箱、近景は断面形状
+- [ ] 対象: 柱・梁・ブレース・ダクト(矩形・円形)・配管・スラブ(多角形の押し出し)・設備(カタログの箱・円柱・メッシュ)
+
+#### M2.2 段 B
+
+- [ ] 壁の基準線・厚さ・高さから、平面形状(多角形)を作る
+- [ ] 壁どうしの取り合い(L 字・T 字・十字)を多角形演算で処理する
+- [ ] 開口(ドア・窓・シャッター)を、壁の立面多角形から引く
+- [ ] 床の穴・段差
+- [ ] 2.5D の多角形を押し出してメッシュにする
+
+#### M2.3 段 C(`daidalos-kernel`)
+
+- [ ] `solidcraft-kernel-api` のトレイトを使う薄い層を作る(ドメイン側は直接 SolidCore を呼ばない)
+- [ ] 非同期キュー: 要求 → ワーカースレッドで B-rep 計算 → テッセレーション → メッシュキャッシュ
+- [ ] 計算中は段 A の代替形状(外接箱など)を表示する
+- [ ] 段 C の回数と時間を計測し、ステータスバーと `dev.profile` に出す
+- [ ] 失敗時(ブーリアンの失敗など)は要素にエラーを付け、問題パネルに出す
+
+#### M2.4 共通
+
+- [ ] BVH(要素の外接箱)。干渉チェック・ピッキング・断面で使う
+- [ ] 断面の切断: 段 A は解析的に 2D の線分を出す。段 B は多角形を切る。段 C はカーネルで切る
+- [ ] 2 要素の干渉判定: 外接箱 → 凸包 → メッシュの三角形どうし。めり込み量(mm)を返す(設備の「-120 mm」)
+- [ ] ベンチ
+  - [ ] 段 A で 10 万要素の再生成が 16 ms 以内(差分のみの場合)
+  - [ ] 壁 500 枚と開口 300 個の段 B 再生成時間
+  - [ ] 段 C の代表ケース(ブラケット部品)の再生成時間
+
+- 完了条件
+  - [ ] `factory2` の全要素が段 A / B だけで形状化され、段 C が 0 件になる
+  - [ ] ブラケット部品の B-rep が SolidCore で作れる
+
+### M3 描画とビュー(`daidalos-render` / `daidalos-view`)
+
+#### M3.1 3D
+
+- [ ] wgpu のレンダラ: インスタンシング、深度、MSAA、エッジ表示(輪郭線)
+- [ ] 表示スタイル: シェーディング、シェーディング + エッジ、ワイヤフレーム、隠線、半透明
+- [ ] カメラ: オービット・パン・ズーム(マウスドラッグ・ホイール)、ナビゲーションキューブ、全体表示、選択にズーム
+- [ ] ピッキング: ID バッファで要素 ID を返す。Shift で追加選択、Esc で解除
+- [ ] 選択とハイライトの表示
+- [ ] 断面ボックス(`core.section`)、一時非表示・選択要素だけ表示(`core.isolate`)
+- [ ] カテゴリ単位の表示切替(「表示とカテゴリ」パネル)
+- [ ] 視錐台カリングと LOD
+- [ ] 背景のグラデーションと地面(`factory-3d.html` の見た目)
+- [ ] ベンチ: 10 万要素を 60 fps(統合 GPU で 30 fps 以上)
+
+#### M3.2 2D 図面
+
+- [ ] 2D のベクタ描画系(線・多角形・文字・ハッチ・寸法・記号)を wgpu で描く。縮尺に応じた線幅と文字サイズ
+- [ ] ビューの種類: 平面図・伏図・軸組図・断面図・系統図・単線結線図・図表(グラフ・表)
+- [ ] 通り芯と通り芯記号(丸に X1・YA)
+- [ ] 平面図の自動生成: レベルで 3D モデルを切断し、切断面と見えがかりを描く
+- [ ] 2D ビュー上のピッキングと選択(3D と同期)
+- [ ] 複数ビューの分割表示(構造ワークスペースは上 60% が軸組図、下 40% が伏図)
+- [ ] 縮尺表示(1 : 200 など)と座標表示
+- [ ] 図面の出力: PDF・SVG・DXF
+
+#### M3.3 ビュー定義
+
+- [ ] ビューをドキュメントに保存(種類・カメラ・切断・表示スタイル・カテゴリ・縮尺)
+- [ ] ドキュメントタブで複数のビューを開く・閉じる
+
+- 完了条件
+  - [ ] `factory2` を 3D と平面図(1 : 200)で表示し、`docs/images/3-shell-mock.png` の平面図と同じ要素が描ける
+  - [ ] 10 万要素のダミー工場を 60 fps で回せる(ベンチで記録)
+
+### M4 コマンドとプラグイン基盤(`daidalos-command` / `daidalos-contrib` / `daidalos-job`)
+
+#### M4.1 コマンドレジストリ
+
+- [ ] `Command { id, title, group, workspaces, when, args_schema, undo, permissions, key, icon, ctx, tier }`
+- [ ] when 式の言語: `workspace == struct && selection.any(Beam)`、`undo.available`、`opt.has_result` など。モックの条件(常に / 何か選択中 / 梁・壁・設備・柱を選択中 / 元に戻せる変更がある / 最適化の結果がある)がすべて書ける
+- [ ] when が偽のときの理由文字列を返す(パレットとリボンのツールチップに出す)
+- [ ] 引数スキーマ(JSON Schema の部分集合)。UI のダイアログ・Python の関数シグネチャ・MCP のツール定義を同じスキーマから作る
+- [ ] 実行経路を 1 つにする: 権限チェック → Tx 開始 → 実行 → commit → 操作ログ。入口(UI・Python・MCP・CLI)に関係なく同じ
+- [ ] ショートカットの登録と衝突検出
+- [ ] コマンドの検索(あいまい一致、日本語、ローマ字読み)と順位付け(ワークスペース一致・選択との一致・最近の利用)
+
+#### M4.2 プラグイン(`daidalos-contrib`)
+
+- [ ] `plugin.toml` の解析(モックの `#architecture` の例と同じ形式)
+  - [ ] `id` / `version` / `api` / `tier` / `entry` / `requires` / `activation`
+  - [ ] `[permissions]` read / write / net / fs
+  - [ ] `contributes.*`: commands / menus / keybindings / workspaces / tools / inspectors / panels / components / rules / validators / optimizers / solvers / io / settings / l10n
+- [ ] 発見: `domains/*`(組み込み)、ユーザーのプラグインディレクトリ、`.dpk`
+- [ ] 依存解決(semver)。解決できないプラグインは無効にし、理由をアドインパネルに出す
+- [ ] 静的な登録: コードを読み込まずにコマンド・メニュー・インスペクタ・パネルを登録
+- [ ] 遅延アクティベーション: `onCommand:*`、`onWorkspace:*`、`onOpen:*.ifc` の事象で初めてロード
+- [ ] 有効 / 無効の切替(アドインパネル)。無効にすると、そのプラグインのリボン・パネル・インスペクタが即座に消える
+- [ ] 権限: 宣言外の component への書き込みを実行時に拒否する
+- [ ] 衝突: 同じキー・同じ component への書き込みを検出して表示する(後から入れたものが黙って勝たない)
+- [ ] 性能予算: ルールの実行時間・メモリ・呼び出し回数をプラグインごとに計測し、超過したものをジョブ側へ回す
+- [ ] ホットリロード(`dev.reload`): WASM・Python・Rhai
+
+#### M4.3 ジョブ(`daidalos-job`)
+
+- [ ] ジョブ: 名前・進捗(0〜1)・ログ・キャンセル・結果(ChangeSet / 場のデータ / 時系列)
+- [ ] スレッドプール(CPU)と GPU キュー
+- [ ] 結果の ChangeSet は「確認してから適用」。自動適用の設定も可
+- [ ] ジョブ・ログのパネルに時刻・プラグイン ID・メッセージを流す(モックの下部ペイン)
+
+- 完了条件
+  - [ ] モックの 20 プラグインの `plugin.toml` を(中身は空のコマンドで)全部書き、すべてのコマンドがレジストリに並ぶ
+  - [ ] when の条件どおりに有効 / 無効が切り替わることをテストで確認
+  - [ ] プラグイン 200 個(ダミー)を入れても起動が 1.5 秒以内
+
+### M5 UI シェル(`daidalos-shell` / `daidalos-declui` / `apps/daidalos-desktop`)
+
+各項目はモックの見た目(Revit / Inventor 風の明るいテーマ)に合わせる。
+
+#### M5.1 レイアウト
+
+- [ ] 全体のグリッド: アクティビティバー 44 px、サイドパネル 252 px、ビューポート、プロパティ 296 px、下部ペイン 216 px。サイズは境界のドラッグで変更でき、保存される
+- [ ] タイトルバー: アプリ名・ファイル名・ビュー名、クイックアクセスのアイコン、検索ボックス(Ctrl K)
+- [ ] ワークスペースタブ(15 個)
+- [ ] テーマ: モックの色(アクセント #0a6ccf、OK 緑、警告橙、NG 赤)、フォント(本文・等幅)、アイコン(SVG パス、モックの ICONS を移植)
+- [ ] ダークテーマ(任意)
+
+#### M5.2 リボン
+
+- [ ] コマンドの `group` ごとにパネルを作る。大ボタン(アイコン + 2 行までのラベル)と小ボタン(アイコン + 1 行)
+- [ ] ラベルは 72 px 幅で 2 行に省略(モックで 3 行に折り返した不具合の対策)
+- [ ] Py / W のバッジ
+- [ ] when が偽なら無効表示 + 理由のツールチップ
+- [ ] コンテキストタブ: 選択に応じて「修正 | 梁」などの緑のタブとパネルを出す
+- [ ] ワークスペースごとのリボン構成をプラグインの `menus` から組み立てる
+
+#### M5.3 アクティビティバーとサイドパネル
+
+- [ ] コア: プロジェクトブラウザ・表示とカテゴリ・コマンド検索・アドイン
+- [ ] プラグインのパネル: 今のワークスペースに関係するものだけを表示(`ws` の宣言)
+- [ ] 下端: Python コンソール・設定
+- [ ] バッジ(未確認の結果数など)、アクティブを再クリックで畳む
+- [ ] ワークスペースを切り替えると、そのワークスペースの既定パネルが開く
+- [ ] プロジェクトブラウザ: レベル・ビュー・シート・ファミリ・グループのツリー
+- [ ] 表示とカテゴリ: カテゴリごとの表示・色・選択可否
+- [ ] アドインパネル: 一覧(名前・ID・tier・版・状態・権限・実行時間)、有効 / 無効の切替
+
+#### M5.4 インスペクタ(プロパティ)
+
+- [ ] 何も選択していないとき: ワークスペースごとの既定の内容(例: 設備なら系統 SA-1、電気なら受変電設備)
+- [ ] タイプセレクタ(アイコン・ファミリ・タイプ、ドロップダウンで変更)
+- [ ] フィルタボックス(複数種類を選択しているときに種類を絞る)、「タイプを編集」
+- [ ] プラグインごとのグループ: プラグインが `inspectors` で宣言したフィールドを表示し、右端に提供元 ID を出す
+- [ ] 複数選択時: 共通の値を表示、違う値は「<複数>」
+- [ ] 編集 → 「適用」で 1 つの Tx として commit
+- [ ] 状態チップ(OK / 要調整 / NG / 超過 / 適合 / 余裕小)
+
+#### M5.5 ビューポート周り
+
+- [ ] ドキュメントタブ(ビューを複数開く、× で閉じる)
+- [ ] 右側の縦ツール(全体表示・パン・ズーム・ズーム範囲)
+- [ ] 下部のビューバー(縮尺・詳細度・表示スタイル・日照・切り取り・一時非表示・表示)、座標表示
+- [ ] ビューポートの種類ごとの表示(`plan` / `struct` / `civil` / `cfd` / `mech` / `render` / `mep` / `elec` / `env` / `cam` / `qto`)
+
+#### M5.6 下部ペインとステータスバー
+
+- [ ] Python コンソール: サンプルの選択、コード入力欄、実行(Ctrl Enter)、出力、起動状態
+- [ ] ジョブ・ログ
+- [ ] ステータスバー: ヒント・ワークスペース・アドイン数(有効 / 全体)・Undo 数・再生成時間・モデル名
+
+#### M5.7 コマンドパレット
+
+- [ ] Ctrl K で開く。検索、↑↓ で選択、Enter で実行
+- [ ] 各行: アイコン・タイトル・提供元・ショートカット・ワークスペース
+- [ ] 使えないコマンドは理由付きで下位に表示
+- [ ] 件数の表示
+
+#### M5.8 宣言的 UI(`daidalos-declui`)
+
+- [ ] スキーマ: セクション・キーと値の表・表・グラフ(折れ線・棒・スパークライン)・ボタン・ラジオ・チェック・入力欄・ツリー・コードブロック
+- [ ] WASM / Python のプラグインはこのスキーマでパネルとインスペクタを提供する(自由描画は native だけ)
+- [ ] モックの各ドメインパネル(設備系統の表、負荷集計、CAM 工程と NC プログラム、マスカーブのスパークラインなど)がこのスキーマだけで書けることを確認する
+
+- 完了条件
+  - [ ] `factory2` を開き、意匠ワークスペースで `docs/images/3-shell-mock.png` と同じレイアウトになる(数値はダミーで可)
+  - [ ] 全 15 ワークスペースを切り替えられ、リボン・既定パネル・ビューの種類が切り替わる
+  - [ ] パレットで全コマンドが検索でき、未実装のコマンドは「未実装」と表示される
+
+### M6 Python(`daidalos-py` / `daidalos-pyhost` / `python/`)
+
+#### M6.1 API(A と C で共有)
+
+- [ ] `dd.active()`、`dd.open(path)`、`doc.save()`
+- [ ] `doc.query(kind)`: 列指向。`.where(span__gte=8, edge=True)`、`.rep("Load").M` で numpy 配列(ゼロコピー)
+- [ ] 要素オブジェクトは必要になったときだけ作る(`for b in beams` のとき)。属性: `id`・`kind`・`name`・component のフィールド
+- [ ] `doc.transaction(name)` のコンテキストマネージャ、`tx.set(e, **kw)`、`tx.count`
+- [ ] `doc.selection`、`doc.select(iterable)`
+- [ ] `@dd.command(id, title, workspace=, group=, when=)` でパレットとリボンに登録
+- [ ] `@dd.optimizer(id, reads=, writes=)` → `dd.ChangeSet` を返す
+- [ ] `@dd.panel` で宣言的 UI を返す
+- [ ] 例外は Rust 側のエラーから Python の例外型へ変換
+
+#### M6.2 A. 組み込みコンソール
+
+- [ ] アプリ内の CPython(PyO3、`auto-initialize` は使わず起動を制御)
+- [ ] UI スレッドとは別スレッドで実行。変更はコマンドキュー経由
+- [ ] 下部ペインのコンソールとつなぐ(出力・エラー・実行中の表示・中断)
+- [ ] モックの Python サンプル 4 本を `examples/scripts/` に置き、すべて動かす
+- [ ] マクロ記録(`py.record`): 操作ログを Python コードに変換して出力
+- [ ] Jupyter カーネル(`py.jupyter`): 起動中のドキュメントに接続できる
+
+#### M6.3 B. Python プラグインホスト
+
+- [ ] プラグインごとの venv(uv で作成)
+- [ ] 別プロセスの起動・監視・再起動。一定時間呼ばれなければ停止
+- [ ] 制御は msgpack RPC、データは Arrow の共有メモリ(読み取り専用の Snapshot)
+- [ ] 権限: manifest の read / write 以外は渡さない・受け付けない
+- [ ] プロセスが落ちてもホストは落ちない(テストで kill して確認)
+
+#### M6.4 C. ヘッドレス
+
+- [ ] maturin で `daidalos` の wheel を作る(Linux / Windows / macOS)
+- [ ] UI・プラグインなしでコアだけ読み込む
+- [ ] `python/tests/` を pytest で CI 実行
+
+#### M6.5 型スタブ
+
+- [ ] 登録された component からスタブ(`.pyi`)を生成する(`py.stubs`、`tools/gen-stubs`)
+- [ ] エディタで補完が効くことを確認
+
+- 完了条件
+  - [ ] モックのサンプル 1〜4 がアプリ内コンソールで動き、2 は 1 つの Undo になる
+  - [ ] サンプル 3 で登録したコマンドが、パレットと工場ワークスペースのリボンに並ぶ
+  - [ ] `pip install` した wheel で `dd.open("examples/factory2/factory2.dai")` からクエリできる
+
+### M7 WASM と法規パック(`daidalos-wasm-host` / `wit/` / `plugins/jp-regs`)
+
+- [ ] `wit/daidalos.wit`: クエリ・Snapshot の読み取り・ChangeSet・コマンド登録・Validator・宣言的 UI・ログ
+- [ ] wasmtime ホスト: 燃料(実行量)とメモリの上限、権限チェック
+- [ ] `.dpk` の読み込み(manifest・wasm・アセット)と Ed25519 署名の検証
+- [ ] ホットリロード
+- [ ] Validator の仕組み: 結果を「問題」パネルとビューポートのマーカーに出す
+- [ ] `jp.regs`
+  - [ ] `jp.fire` 防火区画・耐火: 区画の面積上限、区画を貫通する配管・ダクトの検出、主要構造部の耐火の判定
+  - [ ] `jp.light` 採光・換気: 居室の床面積に対する有効採光面積(採光補正係数)、換気に有効な開口面積
+  - [ ] `jp.apply` 確認申請図書: 面積表・求積図・チェック結果を PDF に出す
+  - [ ] `jp.nouhin` 電子納品: SXF(SFC 形式)で図面を書き出し、フォルダ構成と管理ファイル(XML)を作る
+  - [ ] `jp.board` 電子小黒板: 写真に黒板情報(工種・測点など)を紐付け、改ざん検知の値を記録する
+  - [ ] 規則の数値は条文・告示を出典として表で持ち、出典をコメントに書く
+- 完了条件
+  - [ ] `jp.regs` が WASM で動き、意匠ワークスペースの「法規チェック」パネルに結果が出る
+  - [ ] 無限ループする WASM を入れても、燃料切れで止まりホストが無事
+
+### M8 意匠・工場・入出力(`domains/arch` / `domains/factory` / `daidalos-io`)
+
+#### M8.1 意匠 `dd.arch`
+
+- [ ] `arch.wall`: 2 点クリックで壁(基準線・厚さ・高さ・タイプ)。連続入力、スナップ(端点・通り芯・交点)
+- [ ] `arch.slab`: 境界を描くか、壁から自動で境界を作る
+- [ ] `arch.roof`: 片流れ・切妻・陸屋根・折板(勾配・軒の出)
+- [ ] `arch.opening` / `arch.door`: 壁に開口・ドア・シャッターを配置(段 B で開口を引く)
+- [ ] `arch.finish`: 仕上げ(内外)を壁・床・天井に割り当てる
+- [ ] `arch.room`: 壁で囲まれた領域を自動検出して室を作る。面積・周長・天井高
+- [ ] `arch.plan` / `arch.sectionview`: 平面図・断面図のビューを作る(M3 の切断を使う)
+- [ ] `arch.schedule`: 建具表(種類・寸法・数量)を表ビューで出す
+- [ ] 意匠ワークスペースの既定パネル「プロジェクトブラウザ」と、インスペクタの意匠グループ
+
+#### M8.2 工場 `dd.factory`
+
+- [ ] 設備カタログ(`catalog/`): NC 旋盤・マシニングセンタ・プレス 200t・射出成形機・洗浄機・検査ステーションなど。寸法・質量・消費電力・保守エリア・接続(電気・冷却水・圧縮空気)
+- [ ] `fac.place`: カタログから配置。通り芯・壁・他の設備にスナップ
+- [ ] `fac.align`: 選択した設備を整列・等間隔配置
+- [ ] `fac.flow`: 動線(搬送経路)を描き、長さと交差を集計する
+- [ ] `fac.des`: 離散事象シミュレーション。工程(加工時間の分布)・バッファ・搬送時間から、稼働率・待ち時間・スループットを出す。結果を設備に色で表示
+- [ ] `fac.clear`: 保守エリアどうし・保守エリアと構造の干渉
+- [ ] `factory-3d.html` と同じ 3D 表示(設備・構造・配管)
+
+#### M8.3 入出力 `core.io`
+
+- [ ] `io.ifc` IFC 4.3: 書き出し(IfcWall・IfcColumn・IfcBeam・IfcSlab・IfcDoor・IfcDuctSegment・IfcPipeSegment・IfcFlowTerminal・IfcAlignment など)。段 A の押し出しは IfcExtrudedAreaSolid で出す
+- [ ] IFC 4.3 の読み込み: 対応する要素は変換、ほかは汎用要素としてメッシュで保持
+- [ ] `io.landxml`: 地形(TIN)・線形・縦断の読み込み
+- [ ] DXF 書き出し(図面ビュー)
+- [ ] `io.dwg`: 方式を決める(後述「未決事項」)。決まるまでは DXF で代替し、コマンドは理由付きで無効
+- [ ] glTF 書き出し
+
+#### M8.4 サンプルプロジェクト
+
+- [ ] `examples/factory2/factory2.dai` を `daidalos-testkit` から生成して保存(コミットするのは生成スクリプトだけにし、`.dai` は CI で作る)
+
+- 完了条件
+  - [ ] 意匠ワークスペースで壁・開口・室が作れ、平面図が自動で更新される
+  - [ ] `factory2` を IFC 4.3 で書き出し、外部のビューア(例: IfcOpenShell で読み込み)で開ける
+  - [ ] 工場ワークスペースで設備を配置・整列し、DES の結果が出る
+
+### M9 構造・最適化・積算(`domains/struct` / `plugins/acme-beam-opt` / `domains/qto`)
+
+#### M9.1 構造 `dd.struct`
+
+- [ ] 断面データベース(`sections/`): JIS の H 形鋼(細幅・中幅・広幅)、角形鋼管、円形鋼管、山形鋼。断面積・断面二次モーメント・断面係数・単位重量
+- [ ] `struct.column` / `struct.beam` / `struct.brace`: 通り芯の交点・通り芯間に配置。断面・材料・端部条件(剛・ピン)
+- [ ] `struct.section`: 断面の変更(複数選択に一括)
+- [ ] `struct.loads`: 床の荷重(固定・積載)を負担面積で梁に配る。クレーン荷重・設備荷重を追加
+- [ ] 地震力: 層せん断力係数 Ci = Z · Rt · Ai · C0(地域係数・振動特性係数・Ai 分布)。X+ / X− の 2 方向
+- [ ] `struct.frame` 骨組解析
+  - [ ] 3D 骨組の剛性マトリクス法(6 自由度/節点)、疎行列ソルバ(`faer`)
+  - [ ] 荷重ケース: 長期 G+P、短期 G+P+K(X+)、G+P+K(X−)
+  - [ ] 出力: 節点変位、部材端力、部材の M・Q・N 分布
+  - [ ] ジョブとして実行し、結果を「場のデータ」として保持
+  - [ ] 検証: 片持ち梁・単純梁・門形ラーメンの理論解と一致(テスト)
+- [ ] `struct.check` 断面検定: 許容応力度(曲げ・せん断・圧縮・座屈)、検定比、たわみ(1/300 など)、層間変形角(1/200)
+- [ ] 応力図: 軸組図(YB 通りなど)に M 図を描く。スケールは自動調整(モックで大きすぎた不具合の対策)
+- [ ] 伏図(2FL)で梁を検定比で色分け
+- [ ] 構造ワークスペースのパネル: 荷重ケースの切替・結果の要約・ボタン(骨組解析・断面検定・梁断面最適化へ)
+- [ ] `struct.steel` 鉄骨詳細・接合部: 梁端のボルト本数・スプライスの簡易設計と 3D 表示(段 C を使う可能性あり。最後に実装)
+
+#### M9.2 梁断面最適化 `acme.beam-opt`(Python プラグイン、B 形式)
+
+- [ ] `plugin.toml`(モックの manifest の例と同じ内容)
+- [ ] 入力: 梁・断面候補・荷重(`rep:Load`)。出力: 断面を変える ChangeSet
+- [ ] アルゴリズム: 各梁の検定比 ≤ 1 を守る最小重量の断面を選ぶ(独立なら貪欲法、連成するなら再解析を数回まわす)
+- [ ] 結果パネル: 梁ごとの変更前後の断面・検定比・削減重量、合計の削減量
+- [ ] `acme.beam-opt.apply` で ChangeSet を適用(1 つの Undo)
+- [ ] インスペクタに「最適化結果」グループ(`opt.section`・`opt.ratio`・`opt.saved_kg`)
+
+#### M9.3 積算 `dd.qto`
+
+- [ ] 数量ルール: component から数量を出す関数をプラグインが登録する(鉄骨重量 = 単位重量 × 長さ、外壁面積 = 壁の面積 − 開口、土間 = 床面積 × 厚さ など)
+- [ ] 各数量に「出どころ」(モデル / 導出 / 手入力)を持たせ、表に表示する(モックの青ラベル)
+- [ ] `qto.price`: 単価マスタ(CSV、地域・時期つき)を適用
+- [ ] 直接工事費・諸経費率・合計、工種別の棒グラフ、延床面積あたり・坪単価
+- [ ] `qto.compare`: 前回の版との差分
+- [ ] `qto.excel`: 内訳書を xlsx で出力(`rust_xlsxwriter`)
+- [ ] 最適化の ChangeSet を適用する前に「適用した場合の金額」を表示する(モックの「−○○ 百万円」)
+
+- 完了条件
+  - [ ] 構造ワークスペースで `docs/images/ws-struct.png` の構成(軸組図の M 図 + 伏図 + 荷重ケースの切替)が実計算で出る
+  - [ ] 梁断面最適化 → 適用 → 積算の鉄骨の金額が下がる → Undo で戻る、が一連で動く
+  - [ ] 積算ワークスペースで `docs/images/ws-qto.png` の構成が出て、xlsx に書き出せる
+
+### M10 設備・電気(`domains/mep` / `domains/elec`)
+
+#### M10.1 設備 `dd.mep`
+
+- [ ] 要素: ダクト(矩形・円形、区間)、継手(エルボ・分岐・レジューサ)、配管、吹出口・吸込口、機器(AHU・ファン)
+- [ ] 系統: SA(給気)・EA(排気)・冷却水・圧縮空気。要素を系統にまとめ、上流から下流のツリーを持つ
+- [ ] `mep.duct` / `mep.pipe` / `mep.terminal`: 対話的な配置(高さ・サイズ・系統)
+- [ ] `mep.size`: 等摩擦法(例: 1 Pa/m)で区間ごとの風量からサイズを決める。アスペクト比と最大風速の制約
+- [ ] `mep.pressure`: 直管の摩擦損失 + 継手の局部損失で最遠経路の圧損と機外静圧を出す
+- [ ] `mep.load`: 空調負荷計算(外皮・日射・内部発熱(工場の設備発熱を使う)・換気)。結果から必要風量を出す
+- [ ] `mep.route`: 天井内の空間を格子にし、構造(梁)を避ける A* で経路を自動生成
+- [ ] `mep.clash`: ダクト・配管と構造の干渉(めり込み mm)。問題パネルとビューポートのマーカー
+- [ ] `mep.system`: 系統図を自動生成
+- [ ] 平面図への描画: ダクトの幅つき表示・中心線・サイズと風量の注記・吹出口の記号・凡例
+- [ ] 設備ワークスペースのパネル: 系統一覧・区間表・干渉一覧・ボタン
+
+#### M10.2 電気 `dd.elec`
+
+- [ ] 要素: 受電点・遮断器(VCB・MCCB)・変圧器・母線・分岐回路・負荷・盤
+- [ ] 負荷の自動集計: 工場の設備(消費電力を持つ component)を回路として自動で登録する。設備を追加すると回路が増える
+- [ ] `el.load`: 需要率・負荷率・最大需要電力・契約電力の試算
+- [ ] `el.cable`: 許容電流と電圧降下からケーブルサイズを決める。遮断器の定格(AT)の選定
+- [ ] `el.short`: %インピーダンス法で短絡電流を計算
+- [ ] `el.coord`: 保護協調(遮断器の動作特性曲線を重ねて表示し、協調の可否を判定)
+- [ ] `el.light`: 照度計算(光束法で平均照度、逐点法で照度分布のコンター)
+- [ ] `el.sld`: 単線結線図を自動レイアウトで描く(受電 → VCB → 母線 → 変圧器 → 分岐 → 負荷)
+- [ ] `el.panel`: 盤リスト・回路表を表と xlsx で出す
+- [ ] 電気ワークスペースのパネル: 変圧器ごとの負荷・負荷率・受電の要約
+
+- 完了条件
+  - [ ] `docs/images/ws-mep.png` の構成(ダクト平面図・干渉 2 件の印・区間表)が、ダクトサイズと干渉を実計算して出る
+  - [ ] `docs/images/ws-elec.png` の構成(単線結線図・変圧器の負荷率)が、工場の設備から自動で出る
+  - [ ] 工場で設備を 1 台追加すると、電気の回路と変圧器の負荷率が自動で更新される(依存 DAG 経由)
+
+### M11 土木・点群・施工(`domains/civil` / `domains/pointcloud` / `domains/construct`)
+
+#### M11.1 土木 `dd.civil`
+
+- [ ] `civil.tin`: 点・等高線・LandXML から TIN(制約付きドロネー)。等高線の生成
+- [ ] `civil.align`: 平面線形(直線・円曲線・クロソイド)。IP 法で入力し、BC / EC・測点(No.0、No.1+15.00 などの表記)を出す
+- [ ] `civil.profile`: 縦断(勾配・縦断曲線)。地盤線は TIN から自動で取る
+- [ ] `civil.corridor`: 横断の組み立て(車道・路肩・法面・側溝)を線形に沿って掃引
+- [ ] `civil.grading`: 造成(目標面・法面勾配)
+- [ ] `civil.volume`: 土量(平均断面法と TIN どうしの差)、切土・盛土・補正係数・差引、マスカーブ
+- [ ] `civil.cross`: 横断図を測点ごとに自動生成
+- [ ] 土木ワークスペースのビュー: 平面(線形・TIN の段彩・等高線)+ 縦断図 + 横断図
+- [ ] 電子納品(`jp.nouhin`)と LandXML 書き出し
+
+#### M11.2 点群 `dd.pointcloud`
+
+- [ ] `pc.import`: LAS / LAZ / E57 / PLY。ディスク上の八分木に変換し、LOD でストリーミング表示(数億点)
+- [ ] `pc.register`: 複数スキャンの位置合わせ(手動の対応点 + ICP)
+- [ ] `pc.filter`: 統計的外れ値除去・ボクセルダウンサンプリング
+- [ ] `pc.section`: 点群の薄切りから断面を作り、2D 図面に重ねる
+- [ ] `pc.fit`: RANSAC で柱(角柱・円柱)・梁・平面を当てはめ、要素を作る
+- [ ] `pc.compare`: 設計モデルとの距離をヒートマップで表示し、許容値を超えた箇所を一覧にする
+- [ ] `pc.gs`: 3D Gaussian Splatting 用のデータ(点群 + カメラ)を書き出す。学習は外部ツール(Python プラグイン)に任せる
+- [ ] 点群を平面図・3D に重ねて表示(他ワークスペースからも表示切替)
+
+#### M11.3 施工 `dd.construct`
+
+- [ ] 工程表の読み込み(CSV・MS Project XML)。タスクと要素の対応付け(`con.4d`、ルールでの一括割り当て)
+- [ ] `con.play`: 日付スライダーで施工ステップを再生(未施工は非表示、施工中は色)
+- [ ] `con.clash`: 要素どうしの干渉(BVH)。許容値・除外ルール・結果の状態管理(新規・確認済み・解決)
+- [ ] `con.qty`: 工程ごとの数量(積算の数量ルールを流用)
+- [ ] `con.crane`: クレーンの配置、作業半径と定格荷重表から、各揚重物(質量・位置)が吊れるかを判定
+- [ ] 工程 4D パネル
+
+- 完了条件
+  - [ ] `docs/images/ws-civil.png` の構成(平面線形・縦断・マスカーブ)が `examples/road/` で実計算される
+  - [ ] 点群を読み込み、柱を当てはめ、設計との差分が色で出る
+  - [ ] 4D 再生と干渉チェックが `factory2` で動く
+
+### M12 機械設計・CAM(`domains/mech` / `domains/cam`)
+
+#### M12.1 機械設計 `dd.mech`
+
+- [ ] 部品ドキュメント(`.dpt`)とフィーチャツリー(原点・スケッチ・押し出し・穴・リブ・ミラー・フィレット、抑制・順序変更・「パーツの終わり」)
+- [ ] `mech.sketch` / `mech.constraint`: 2D スケッチ(線・円弧・円・矩形)、拘束(一致・水平・垂直・平行・接線・寸法)、拘束ソルバ(solidcraft の `sketch` を使う)
+- [ ] `mech.extrude` / `mech.revolve` / `mech.hole` / `mech.fillet` / `mech.chamfer` / `mech.shell` / `mech.pattern` / `mech.mirror`: SolidCore の B-rep 操作(段 C)
+- [ ] パラメータ(幅 W・奥行 D・高さ H・板厚 t・穴径など)。変更すると依存 DAG で関係するフィーチャだけ再計算
+- [ ] `mech.drawing`: 三面図・断面・寸法の図面(solidcraft の `feature-drawing` を使う)
+- [ ] `mech.fea` 応力解析
+  - [ ] 四面体メッシュの生成(ライセンスを確認して選ぶ。GPL / AGPL のメッシャは外部プロセスとしてだけ使う)
+  - [ ] 線形弾性(2 次四面体)、拘束・荷重(面に力・圧力)
+  - [ ] 出力: 変位・ミーゼス応力のコンター、安全率
+  - [ ] 検証: 片持ち梁の理論解との比較
+- [ ] `mech.step`: STEP AP214 / AP242 の書き出し(solidcraft の `exchange`)
+- [ ] 機械設計ワークスペースのビュー: 3D(B-rep のエッジ表示)+ モデルブラウザ
+
+#### M12.2 CAM `dd.cam`
+
+- [ ] `cam.setup`: ワーク原点(G54)・素材・機械・治具
+- [ ] 工具ライブラリ(フェイスミル・エンドミル・センタードリル・ドリル。径・刃数・回転数・送り)
+- [ ] `cam.face`: 面削り(ジグザグ・一方向)
+- [ ] `cam.contour`: 輪郭(工具径補正、アプローチ・リトラクト)
+- [ ] `cam.pocket`: ポケット(オフセットの渦巻き・ジグザグ、島の回避)
+- [ ] `cam.drill`: 穴あけ(G81 / G83、穴の自動認識は B-rep の円筒面から)
+- [ ] 工程の一覧(Op10〜40)、加工時間の見積もり
+- [ ] `cam.sim`: 高さマップ(またはデクセル)で素材の除去を再生し、削り残し・過切削を表示
+- [ ] `cam.post`: ポストプロセッサ(`.dpost`、FANUC 0i-MF 用を最初に作る)で NC プログラムを出力
+- [ ] `cam.sheet`: 段取り指示書(PDF)
+- [ ] CAM ワークスペースのビュー: 工具経路(工程ごとの色・早送りの破線)+ 工程パネル + NC プログラム表示
+
+- 完了条件
+  - [ ] `examples/bracket/` のブラケットがフィーチャツリーから作られ、パラメータ変更で再生成される(`docs/images/ws-mech.png`)
+  - [ ] 同じ部品から CAM の工程を作り、NC を出力し、シミュレーションで削り残しがない(`docs/images/ws-cam.png`)
+  - [ ] 出力した NC を外部の NC シミュレータ(例: CAMotics)で読み込める
+
+### M13 流体・環境・パース(`domains/cfd` / `plugins/ext-openfoam` / `domains/env` / `domains/render`)
+
+#### M13.1 流体 `dd.cfd`
+
+- [ ] `cfd.domain`: 解析領域(建物の内部空間を自動で取る)
+- [ ] `cfd.bc`: 境界条件(給気: 風量・温度、排気: 風量、壁: 断熱・滑りなし)。設備の吹出口・排気ファンから自動で設定
+- [ ] `cfd.heat`: 発熱源(工場の設備の発熱を自動で設定)
+- [ ] `cfd.mesh`: ボクセル格子(解像度を指定、建物・設備を障害物として焼き込む)
+- [ ] `cfd.run`: GPU の格子ボルツマン法(D3Q19、Smagorinsky の LES)。温度は浮力付きのスカラー輸送。ジョブとして実行し、残差履歴をパネルに出す
+- [ ] `cfd.contour`: 断面のコンター(風速・温度)、カラーマップ(turbo)と凡例
+- [ ] `cfd.stream`: 流線
+- [ ] `cfd.probe`: 点の時系列
+- [ ] 検証: 蓋駆動キャビティ流れ(Re = 100、1000)を文献値と比較
+- [ ] `ext.openfoam`(Python プラグイン): 同じ条件で OpenFOAM のケース(blockMesh / snappyHexMesh / buoyantSimpleFoam)を書き出し、外部プロセスで実行し、結果(VTK)を読み戻して同じコンター表示に載せる
+
+#### M13.2 環境 `dd.env`
+
+- [ ] 太陽位置(緯度・経度・日時、真太陽時)
+- [ ] `env.shadow`: 時刻ごとの日影図(建物の形状を測定面に投影)。測定面の高さ(GL + 4 m など)を設定
+- [ ] `env.isochrone`: 等時間日影図(測定面を格子にして、冬至の 8〜16 時の日影時間を数える)
+- [ ] 規制の判定: 敷地境界から 5 m・10 m のラインでの最大日影時間と規制時間(用途地域で決まる)の比較
+- [ ] `env.sky`: 天空率(測定点から見た天空図、建物の投影)
+- [ ] `env.solar`: 日射量(晴天モデル。気象データは外部ファイルを読み込める形にする)。屋根の年間日射量と太陽光の設置可能量
+- [ ] `env.energy`: 省エネ計算(BEI)の入力値を集計して出力する(公式の計算プログラムへの入力用)
+- [ ] `env.report`: 日影図を申請用の図面(PDF)で出力
+- [ ] 建物の形が変わると日影が自動で再計算される(依存 DAG)
+
+#### M13.3 パース `dd.render`
+
+- [ ] `rd.camera`: カメラの追加・保存(外観・内観・鳥瞰)
+- [ ] `rd.material`: PBR マテリアル(色・粗さ・金属・テクスチャ)を種類・仕上げに割り当てる
+- [ ] `rd.sun` / `rd.env`: 日時から太陽の位置、物理天空、背景
+- [ ] プレビュー: ラスタの PBR(影・環境光)
+- [ ] `rd.start`: GPU パストレーサ(wgpu の compute、BVH)。spp を段階的に増やして画面を更新し、進捗バーを出す
+- [ ] デノイズ(任意。ライセンスを確認する)
+- [ ] `rd.save`: 画像の保存(PNG・EXR)、履歴のサムネイル
+- [ ] `rd.movie`: カメラパスに沿った動画(連番画像を書き出し、外部の ffmpeg でエンコード)
+- [ ] `rd.usd`: USD で書き出し(段 A の形状はインスタンスのまま)
+
+- 完了条件
+  - [ ] `docs/images/ws-cfd.png` の構成(風速・温度のコンター、残差の履歴)が GPU-LBM の実計算で出る
+  - [ ] `docs/images/ws-env.png` の構成(等時間日影図・規制ラインの判定)が実計算で出る
+  - [ ] `docs/images/ws-render.png` の構成で、パストレーサが進捗付きで画像を作る
+
+### M14 統合と受け入れ
+
+- [ ] 受け入れ試験(`tests/acceptance/`): `factory2` を開き、15 ワークスペースそれぞれで既定の画面をオフスクリーンで描画し、`docs/images/ws-*.png` と構成を比べる(ピクセル一致ではなく、表示される部品と要素の有無を検査する)
+- [ ] ドメイン間のつながりの試験(モックの「ほかのドメインとのつながり」)
+  - [ ] 構造の梁断面を変える → 積算の鉄骨金額・設備の干渉チェック結果が変わる
+  - [ ] 工場の設備を追加する → 電気の回路・流体の発熱源・空調負荷が変わる
+  - [ ] 建物の高さを変える → 日影の判定が変わる
+  - [ ] 機械設計の部品を変える → CAM の工具経路が再生成される
+- [ ] 性能予算(7 章)をすべて満たす。満たさないものは原因を記録して対策する
+- [ ] 長時間の操作(1 時間のランダム操作)でクラッシュ・メモリリークがない
+- [ ] アクセシビリティ: キーボードだけで主要な操作ができる、文字の拡大
+- [ ] 日本語・英語の UI 文言(l10n)
+- [ ] ユーザー向けドキュメント(`docs/`)と、プラグイン作者向けの手引き(`docs/plugins/`)
+
+### M15 配布
+
+- [ ] インストーラ(Windows: MSI、macOS: dmg + 署名・公証、Linux: AppImage / deb)
+- [ ] `daidalos` の wheel を PyPI に公開(CI でビルド)
+- [ ] crates.io に主要クレートを公開(名前を早めに確保する)
+- [ ] `.dpk` の署名ツールとプラグインのレジストリ(社内に置ける静的な形式)
+- [ ] 閲覧専用版 `daidalos-viewer`(カーネルなし、メッシュキャッシュだけ)
+- [ ] 自動アップデート
+- [ ] (任意)Web 版 `daidalos-web`(wasm32 + WebGPU)
+
+---
+
+## 6. モック → タスク対応表
+
+モックの画面要素がどのタスクで実現されるか。
+
+| モックの要素 | 画像 | タスク |
+|---|---|---|
+| リボン・ワークスペースタブ・コンテキストタブ | `3-shell-mock.png` | M5.1, M5.2 |
+| 左端のアクティビティバー・バッジ | `5-shell-plugin-panel.png` | M5.3 |
+| プロパティのプラグイン別グループ | 全画像の右側 | M5.4 |
+| 平面図(通り芯・柱・壁・設備) | `3-shell-mock.png` | M3.2, M8 |
+| Python コンソールとサンプル 4 本 | 全画像の下部 | M6.2 |
+| ジョブ・ログ | 全画像の下部 | M4.3, M5.6 |
+| コマンドパレット(Ctrl K) | `ui.html` | M5.7 |
+| アドイン一覧(20 プラグイン、tier の表示) | `5-shell-plugin-panel.png` | M4.2, M5.3 |
+| アーキテクチャ(レジストリ・貢献点・tier・Python・拡張性) | `4-shell-arch.png` | M4, M6, M7、`docs/design/architecture.md` |
+| 工場 3D(設備・構造・配管、オービット) | `1-factory.png` | M3.1, M8.2 |
+| 既存製品とドメインの対応図 | `2-mapping.png` | 参照資料(実装対象外)。機能の抜けを確認するのに使う |
+| 構造: 軸組図の M 図 + 伏図、荷重ケース | `ws-struct.png` | M9.1 |
+| 梁断面最適化パネル | `ui.html` | M9.2 |
+| 設備: ダクト平面図・干渉・区間表 | `ws-mep.png` | M10.1 |
+| 電気: 単線結線図・負荷集計 | `ws-elec.png` | M10.2 |
+| 土木: 線形・縦断・マスカーブ | `ws-civil.png` | M11.1 |
+| 機械設計: 3D 部品・モデルブラウザ・パラメータ | `ws-mech.png` | M12.1 |
+| CAM: 工具経路・工程・NC | `ws-cam.png` | M12.2 |
+| 流体: コンター・境界条件・残差 | `ws-cfd.png` | M13.1 |
+| 環境: 等時間日影図・規制判定 | `ws-env.png` | M13.2 |
+| パース: レンダー設定・進捗・履歴 | `ws-render.png` | M13.3 |
+| 積算: 工事費の内訳・出どころラベル・最適化の効果 | `ws-qto.png` | M9.3 |
+| 点群パネル | `ui.html`(点群ワークスペース) | M11.2 |
+| 工程 4D パネル | `ui.html`(施工ワークスペース) | M11.3 |
+| 法規チェックパネル | `ui.html`(意匠ワークスペース) | M7 |
+| ステータスバー(アドイン数・Undo・再生成時間) | 全画像の最下部 | M1.4, M5.6 |
+
+---
+
+## 7. 性能予算とベンチマーク
+
+`benches/` に置き、CI で記録する。予算を超えたら原因を調べてから次のマイルストーンに進む。
+
+| 項目 | 予算 | 測り方 |
+|---|---|---|
+| パラメータ 1 つの変更から画面への反映 | 16 ms 以内(段 A / B のみの場合) | 梁 1 本の断面変更 → 導出の再計算 → メッシュ更新 → 1 フレーム描画 |
+| 描画 | 10 万要素で 60 fps(単体 GPU)、30 fps(統合 GPU) | ダミー工場を自動でオービット |
+| 起動 | 1.5 秒以内(プラグイン 200 個) | 起動してウィンドウが操作できるまで |
+| ファイル読み込み | 10 万要素で 1 秒以内(表示可能になるまで) | `.dai` を開く |
+| 保存 | 差分保存 100 ms 以内 | 梁 10 本を変更して保存 |
+| コマンドパレット | 入力から結果表示まで 16 ms 以内(コマンド 2,000 個) | |
+| Python のクエリ | 梁 1 万本の数値列の取得 1 ms 以内(ゼロコピー) | `doc.query("Beam").rep("Load").M` |
+| 骨組解析 | 部材 1 万本で 1 秒以内 | `struct.frame` |
+| 日影の等時間図 | 500 × 500 格子で 1 秒以内 | `env.isochrone` |
+| GPU-LBM | 1 億セル更新/秒以上 | 工場の内部空間 |
+| 段 C | 回数と時間を記録(予算は設けず監視する) | ステータスバー |
+
+---
+
+## 8. テスト方針
+
+- 単体テスト: 各クレートの `tests/`。計算ドメインは理論解・文献値との比較を必ず入れる(骨組・FEA・LBM・日影・電圧降下・土量)
+- ゴールデンテスト: 図面の出力(SVG・DXF)、NC プログラム、IFC、xlsx を固定のサンプルから生成し、差分を確認する
+- 結合テスト: `tests/` でワークスペース横断の流れ(M14 の「つながり」)
+- Python: `python/tests/` を pytest で(ヘッドレス C)
+- プラグイン: 各 `domains/*/tests/`。サードパーティ形式のプラグインはホストに読み込んだ状態でもテストする
+- スクリーンショット: オフスクリーン描画で構成を検査(M14)
+- ファジング: `.dai` の読み込み、IFC・LandXML・STEP のパーサ、when 式(`cargo-fuzz`)
+- 性能: 7 章のベンチを CI で回し、10% 以上の悪化で警告
+
+---
+
+## 9. リスクと未決事項
+
+| 項目 | 内容 | 対応 |
+|---|---|---|
+| SolidCore の速度と頑健性 | SMLib の移植の速度・ブーリアンの頑健性は未検証 | 段 A / B で建築要素をほぼ処理し、段 C は計測する(M2)。致命的なら `kernel-api` の裏で差し替える |
+| DWG の書き出し | ODA は有償・契約が必要、LibreDWG は GPL | DXF を既定にし、DWG は外部ツール連携のプラグインにする案が有力。M8 で決める |
+| 四面体メッシャ | 主要な実装に GPL / AGPL のものがある | 外部プロセスとして呼ぶか、MPL / BSD のものを選ぶ。M12 で決める |
+| 法規の解釈 | 建築基準法・告示の判定は解釈の幅がある | `jp.regs` の判定には出典を必ず付け、「参考」と明示する。最終判断は人がする前提 |
+| 省エネ計算(BEI) | 公式の計算プログラムがある | 自前で公式値は出さず、入力値の集計と出力にとどめる |
+| 気象データ | 拡張アメダスなどは有償 | 晴天モデルを既定にし、気象ファイルの読み込みは利用者が用意する |
+| Python の GIL と応答性 | 組み込み Python が UI を止める恐れ | Python は再生成スレッドで動かさない。変更はコマンドキューに積む(M6) |
+| egui の大規模 UI | リボン・ドック・大量のパネルを egui で作る負荷 | M5 の最初にリボンとドックの試作で確かめる。だめなら UI だけ別の手段を検討 |
+| 範囲の大きさ | 15 ドメインは非常に大きい | M8 までを最優先にし、各ドメインは「モックの画面が実計算で出る」最小の範囲から作る |
+| solidcraft の追従 | 上流の変更で壊れる | タグに固定し、上げるときは CI で確認する |
+
+未決のまま進める事項は、決めた時点で `docs/design/` に 1 行で記録する。
+
+---
+
+## 10. 用語
+
+| 用語 | 意味 |
+|---|---|
+| 要素 | モデルの 1 つの物(壁・梁・ダクト・設備など) |
+| component | 要素に付くデータの種類(断面・荷重・系統など)。プラグインが追加できる |
+| 導出 | 他の component から計算される component(検定比・重量など) |
+| Tx | トランザクション。1 つの Undo の単位 |
+| ChangeSet | 適用前の変更の束。ジョブ・最適化・Python が返す |
+| Snapshot | ある時点の読み取り専用のモデル |
+| 段 A / B / C | 形状の作り方の 3 段階(1.2 節) |
+| tier | プラグインの実行形態(native / wasm / python / script) |
+| ワークスペース | ドメインごとの画面構成(リボン・パネル・表示スタイル・既定ビュー) |
+| when | コマンドが使える条件の式 |
