@@ -1,0 +1,52 @@
+# 入出力。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "core.io"
+name = "入出力"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-core-io"
+requires = []
+activation = ["onCommand:io.*", "onOpen:*.ifc", "onOpen:*.step"]
+
+[permissions]
+read = []
+write = []
+net = false
+fs = ["$user/import", "$user/export"]
+
+[[contributes.commands]]
+id = "io.ifc"
+title = "IFC 4.3 で書き出し"
+yomi = "あいえふしーでかきだし"
+group = "交換"
+workspaces = ["*"]
+
+[[contributes.commands]]
+id = "io.landxml"
+title = "LandXML を読み込む"
+yomi = "らんどえっくすえむえるをよみこむ"
+group = "交換"
+workspaces = ["civil"]
+
+[[contributes.commands]]
+id = "io.dwg"
+title = "DWG で書き出し"
+yomi = "でぃーだぶりゅーじーでかきだし"
+group = "交換"
+workspaces = ["arch", "civil"]
+
+[[contributes.menus]]
+command = "io.ifc"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.landxml"
+at = "ribbon/civil/交換"
+
+[[contributes.menus]]
+command = "io.dwg"
+at = "ribbon/arch/交換"
+
+[[contributes.menus]]
+command = "io.dwg"
+at = "ribbon/civil/交換"

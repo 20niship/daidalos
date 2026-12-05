@@ -1,0 +1,82 @@
+# 施工。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.construct"
+name = "施工"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-construct"
+requires = []
+activation = ["onWorkspace:construct", "onCommand:con.*"]
+
+[permissions]
+read = ["Kind", "Section"]
+write = ["Schedule", "Phase"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "construct"
+title = "施工"
+order = 13
+view = "平面図: 1FL(4D)"
+
+[[contributes.commands]]
+id = "con.4d"
+title = "工程を割り当て"
+yomi = "こうていをわりあて"
+group = "4D"
+workspaces = ["construct"]
+when = "selection.any()"
+ctx = true
+
+[[contributes.commands]]
+id = "con.play"
+title = "施工ステップを再生"
+yomi = "せこうすてっぷをさいせい"
+group = "4D"
+workspaces = ["construct"]
+
+[[contributes.commands]]
+id = "con.clash"
+title = "干渉チェック"
+yomi = "かんしょうちぇっく"
+group = "調整"
+workspaces = ["construct", "struct"]
+
+[[contributes.commands]]
+id = "con.qty"
+title = "数量を拾う"
+yomi = "すうりょうをひろう"
+group = "積算"
+workspaces = ["construct"]
+
+[[contributes.commands]]
+id = "con.crane"
+title = "揚重計画"
+yomi = "ようじゅうけいかく"
+group = "仮設"
+workspaces = ["construct"]
+
+[[contributes.menus]]
+command = "con.4d"
+at = "ribbon/construct/4D"
+
+[[contributes.menus]]
+command = "con.play"
+at = "ribbon/construct/4D"
+
+[[contributes.menus]]
+command = "con.clash"
+at = "ribbon/construct/調整"
+
+[[contributes.menus]]
+command = "con.clash"
+at = "ribbon/struct/調整"
+
+[[contributes.menus]]
+command = "con.qty"
+at = "ribbon/construct/積算"
+
+[[contributes.menus]]
+command = "con.crane"
+at = "ribbon/construct/仮設"

@@ -1,0 +1,106 @@
+# 点群。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.pointcloud"
+name = "点群"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-pointcloud"
+requires = []
+activation = ["onWorkspace:pc", "onCommand:pc.*", "onOpen:*.las", "onOpen:*.laz", "onOpen:*.e57"]
+
+[permissions]
+read = ["Kind", "Transform"]
+write = ["PointCloud"]
+net = false
+fs = ["$project/pointcloud"]
+
+[[contributes.workspaces]]
+id = "pc"
+title = "点群"
+order = 12
+view = "平面図: 1FL + 点群"
+
+[[contributes.commands]]
+id = "pc.import"
+title = "点群を読み込む"
+yomi = "てんぐんをよみこむ"
+group = "入力"
+workspaces = ["pc"]
+
+[[contributes.commands]]
+id = "pc.register"
+title = "位置合わせ"
+yomi = "いちあわせ"
+group = "処理"
+workspaces = ["pc"]
+
+[[contributes.commands]]
+id = "pc.filter"
+title = "ノイズ除去"
+yomi = "のいずじょきょ"
+group = "処理"
+workspaces = ["pc"]
+
+[[contributes.commands]]
+id = "pc.section"
+title = "点群から断面"
+yomi = "てんぐんからだんめん"
+group = "抽出"
+workspaces = ["pc"]
+
+[[contributes.commands]]
+id = "pc.fit"
+title = "点群から柱・梁を当てはめ"
+yomi = "てんぐんからはしら はりをあてはめ"
+group = "抽出"
+workspaces = ["pc", "struct"]
+
+[[contributes.commands]]
+id = "pc.compare"
+title = "設計との差分"
+yomi = "せっけいとのさぶん"
+group = "比較"
+workspaces = ["pc", "construct"]
+
+[[contributes.commands]]
+id = "pc.gs"
+title = "3D Gaussian Splatting 出力"
+yomi = "がうしあんすぷらってぃんぐしゅつりょく"
+group = "出力"
+workspaces = ["pc"]
+
+[[contributes.menus]]
+command = "pc.import"
+at = "ribbon/pc/入力"
+
+[[contributes.menus]]
+command = "pc.register"
+at = "ribbon/pc/処理"
+
+[[contributes.menus]]
+command = "pc.filter"
+at = "ribbon/pc/処理"
+
+[[contributes.menus]]
+command = "pc.section"
+at = "ribbon/pc/抽出"
+
+[[contributes.menus]]
+command = "pc.fit"
+at = "ribbon/pc/抽出"
+
+[[contributes.menus]]
+command = "pc.fit"
+at = "ribbon/struct/抽出"
+
+[[contributes.menus]]
+command = "pc.compare"
+at = "ribbon/pc/比較"
+
+[[contributes.menus]]
+command = "pc.compare"
+at = "ribbon/construct/比較"
+
+[[contributes.menus]]
+command = "pc.gs"
+at = "ribbon/pc/出力"

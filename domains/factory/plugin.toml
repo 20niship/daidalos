@@ -1,0 +1,80 @@
+# 工場レイアウト。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.factory"
+name = "工場レイアウト"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-factory"
+requires = []
+activation = ["onWorkspace:factory", "onCommand:fac.*"]
+
+[permissions]
+read = ["Kind"]
+write = ["Transform", "Clearance", "Flow"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "factory"
+title = "工場"
+order = 14
+view = "レイアウト: 1FL"
+
+[[contributes.commands]]
+id = "fac.place"
+title = "設備を配置"
+yomi = "せつびをはいち"
+group = "レイアウト"
+workspaces = ["factory"]
+
+[[contributes.commands]]
+id = "fac.align"
+title = "設備を整列"
+yomi = "せつびをせいれつ"
+group = "レイアウト"
+workspaces = ["factory"]
+when = "selection.any(Equipment)"
+ctx = true
+
+[[contributes.commands]]
+id = "fac.flow"
+title = "動線を描く"
+yomi = "どうせんをえがく"
+group = "搬送"
+workspaces = ["factory"]
+
+[[contributes.commands]]
+id = "fac.des"
+title = "離散事象シミュレーション"
+yomi = "りさんじしょうしみゅれーしょん"
+group = "解析"
+workspaces = ["factory"]
+
+[[contributes.commands]]
+id = "fac.clear"
+title = "保守エリアの干渉"
+yomi = "ほしゅえりあのかんしょう"
+group = "解析"
+workspaces = ["factory"]
+when = "selection.any(Equipment)"
+ctx = true
+
+[[contributes.menus]]
+command = "fac.place"
+at = "ribbon/factory/レイアウト"
+
+[[contributes.menus]]
+command = "fac.align"
+at = "ribbon/factory/レイアウト"
+
+[[contributes.menus]]
+command = "fac.flow"
+at = "ribbon/factory/搬送"
+
+[[contributes.menus]]
+command = "fac.des"
+at = "ribbon/factory/解析"
+
+[[contributes.menus]]
+command = "fac.clear"
+at = "ribbon/factory/解析"

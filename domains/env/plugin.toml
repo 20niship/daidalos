@@ -1,0 +1,86 @@
+# 環境・省エネ。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.env"
+name = "環境・省エネ"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-env"
+requires = []
+activation = ["onWorkspace:env", "onCommand:env.*"]
+
+[permissions]
+read = ["Kind", "Transform"]
+write = ["Site"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "env"
+title = "環境"
+order = 9
+
+[[contributes.commands]]
+id = "env.shadow"
+title = "日影図"
+yomi = "にちえいず"
+group = "日影"
+workspaces = ["env"]
+
+[[contributes.commands]]
+id = "env.isochrone"
+title = "等時間日影図"
+yomi = "とうじかんにちえいず"
+group = "日影"
+workspaces = ["env"]
+
+[[contributes.commands]]
+id = "env.sky"
+title = "天空率"
+yomi = "てんくうりつ"
+group = "日影"
+workspaces = ["env"]
+
+[[contributes.commands]]
+id = "env.solar"
+title = "日射量"
+yomi = "にっしゃりょう"
+group = "日射"
+workspaces = ["env"]
+
+[[contributes.commands]]
+id = "env.energy"
+title = "省エネ計算(BEI)"
+yomi = "しょうえねけいさん"
+group = "省エネ"
+workspaces = ["env"]
+
+[[contributes.commands]]
+id = "env.report"
+title = "日影図を出力"
+yomi = "にちえいずをしゅつりょく"
+group = "出力"
+workspaces = ["env"]
+
+[[contributes.menus]]
+command = "env.shadow"
+at = "ribbon/env/日影"
+
+[[contributes.menus]]
+command = "env.isochrone"
+at = "ribbon/env/日影"
+
+[[contributes.menus]]
+command = "env.sky"
+at = "ribbon/env/日影"
+
+[[contributes.menus]]
+command = "env.solar"
+at = "ribbon/env/日射"
+
+[[contributes.menus]]
+command = "env.energy"
+at = "ribbon/env/省エネ"
+
+[[contributes.menus]]
+command = "env.report"
+at = "ribbon/env/出力"

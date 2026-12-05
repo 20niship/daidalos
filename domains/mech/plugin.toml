@@ -1,0 +1,176 @@
+# 機械設計。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.mech"
+name = "機械設計"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-mech"
+requires = []
+activation = ["onWorkspace:mech", "onCommand:mech.*", "onOpen:*.dpt"]
+
+[permissions]
+read = ["Kind"]
+write = ["Feature", "Sketch", "Constraint", "Material"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "mech"
+title = "機械設計"
+order = 6
+view = "BRK-1024 ブラケット"
+
+[[contributes.commands]]
+id = "mech.sketch"
+title = "2D スケッチ"
+yomi = "すけっち"
+group = "スケッチ"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.extrude"
+title = "押し出し"
+yomi = "おしだし"
+group = "作成"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.revolve"
+title = "回転"
+yomi = "かいてん"
+group = "作成"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.hole"
+title = "穴"
+yomi = "あな"
+group = "修正"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.fillet"
+title = "フィレット"
+yomi = "ふぃれっと"
+group = "修正"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.chamfer"
+title = "面取り"
+yomi = "めんとり"
+group = "修正"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.shell"
+title = "シェル"
+yomi = "しぇる"
+group = "修正"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.pattern"
+title = "矩形パターン"
+yomi = "くけいぱたーん"
+group = "パターン"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.mirror"
+title = "ミラー"
+yomi = "みらー"
+group = "パターン"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.constraint"
+title = "拘束"
+yomi = "こうそく"
+group = "アセンブリ"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.drawing"
+title = "図面を作成"
+yomi = "ずめんをさくせい"
+group = "図面"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.fea"
+title = "応力解析(FEA)"
+yomi = "おうりょくかいせき"
+group = "解析"
+workspaces = ["mech"]
+
+[[contributes.commands]]
+id = "mech.step"
+title = "STEP で書き出し"
+yomi = "すてっぷでかきだし"
+group = "交換"
+workspaces = ["mech"]
+
+[[contributes.menus]]
+command = "mech.sketch"
+at = "ribbon/mech/スケッチ"
+
+[[contributes.menus]]
+command = "mech.extrude"
+at = "ribbon/mech/作成"
+
+[[contributes.menus]]
+command = "mech.revolve"
+at = "ribbon/mech/作成"
+
+[[contributes.menus]]
+command = "mech.hole"
+at = "ribbon/mech/修正"
+
+[[contributes.menus]]
+command = "mech.fillet"
+at = "ribbon/mech/修正"
+
+[[contributes.menus]]
+command = "mech.chamfer"
+at = "ribbon/mech/修正"
+
+[[contributes.menus]]
+command = "mech.shell"
+at = "ribbon/mech/修正"
+
+[[contributes.menus]]
+command = "mech.pattern"
+at = "ribbon/mech/パターン"
+
+[[contributes.menus]]
+command = "mech.mirror"
+at = "ribbon/mech/パターン"
+
+[[contributes.menus]]
+command = "mech.constraint"
+at = "ribbon/mech/アセンブリ"
+
+[[contributes.menus]]
+command = "mech.drawing"
+at = "ribbon/mech/図面"
+
+[[contributes.menus]]
+command = "mech.fea"
+at = "ribbon/mech/解析"
+
+[[contributes.menus]]
+command = "mech.step"
+at = "ribbon/mech/交換"
+
+[[contributes.keybindings]]
+key = "S"
+command = "mech.sketch"
+
+[[contributes.keybindings]]
+key = "E"
+command = "mech.extrude"
+
+[[contributes.keybindings]]
+key = "H"
+command = "mech.hole"

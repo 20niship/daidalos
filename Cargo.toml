@@ -15,6 +15,8 @@ daidalos-dag = { path = "crates/daidalos-dag" }
 daidalos-geom = { path = "crates/daidalos-geom" }
 daidalos-store = { path = "crates/daidalos-store" }
 daidalos-testkit = { path = "crates/daidalos-testkit" }
+daidalos-command = { path = "crates/daidalos-command" }
+daidalos-job = { path = "crates/daidalos-job" }
 
 # CAD カーネル(SolidCore)。タグ固定。理由は docs/design/architecture.md
 solidcraft-kernel = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.55.0" }
@@ -31,6 +33,10 @@ serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
 # 段 B の多角形演算(ブーリアンは内部で i_overlay)と三角形分割(earcut)
 geo = { version = "0.34.0", default-features = false, features = ["earcut"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse"] }
+semver = { version = "1.0.28", features = ["serde"] }
+rayon = "1.12.0"
+wana_kana = "5.0.0"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]

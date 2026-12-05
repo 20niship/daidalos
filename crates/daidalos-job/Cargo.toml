@@ -1,0 +1,15 @@
+[package]
+name = "daidalos-job"
+description = "ジョブ実行: 進捗・ログ・キャンセル・結果(ChangeSet / 場 / 時系列)の受け渡し"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+rayon = { workspace = true }
+thiserror = { workspace = true }

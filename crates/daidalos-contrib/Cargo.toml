@@ -1,0 +1,27 @@
+[package]
+name = "daidalos-contrib"
+description = "plugin.toml の解析・発見・semver 解決・静的登録・遅延アクティベーション・権限・衝突検出・性能予算"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-job = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+toml = { workspace = true }
+semver = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "startup"
+harness = false

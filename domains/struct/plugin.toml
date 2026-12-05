@@ -1,0 +1,119 @@
+# 構造。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.struct"
+name = "構造"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-struct"
+requires = []
+activation = ["onWorkspace:struct", "onCommand:struct.*"]
+
+[permissions]
+read = ["Kind", "Line", "Level"]
+write = ["Section", "rep:Load", "Check"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "struct"
+title = "構造計算"
+order = 2
+view = "軸組図: YB 通り"
+
+[[contributes.commands]]
+id = "struct.column"
+title = "柱"
+yomi = "はしら"
+group = "部材"
+workspaces = ["struct"]
+
+[[contributes.commands]]
+id = "struct.beam"
+title = "梁"
+yomi = "はり"
+group = "部材"
+workspaces = ["struct"]
+
+[[contributes.commands]]
+id = "struct.brace"
+title = "ブレース"
+yomi = "ぶれーす"
+group = "部材"
+workspaces = ["struct"]
+
+[[contributes.commands]]
+id = "struct.section"
+title = "断面を変更"
+yomi = "だんめんをへんこう"
+group = "断面"
+workspaces = ["struct"]
+when = "selection.any(Beam)"
+ctx = true
+
+[[contributes.commands.args]]
+name = "section"
+type = "string"
+title = "断面"
+description = "変更後の断面名(例: H-400×200)。省略すると 1 サイズ下げる"
+
+[[contributes.commands]]
+id = "struct.loads"
+title = "荷重を推定"
+yomi = "かじゅうをすいてい"
+group = "解析"
+workspaces = ["struct"]
+
+[[contributes.commands]]
+id = "struct.check"
+title = "断面検定"
+yomi = "だんめんけんてい"
+group = "解析"
+workspaces = ["struct"]
+ctx = true
+
+[[contributes.commands]]
+id = "struct.frame"
+title = "骨組解析"
+yomi = "ほねぐみかいせき"
+group = "解析"
+workspaces = ["struct"]
+
+[[contributes.commands]]
+id = "struct.steel"
+title = "鉄骨詳細・接合部"
+yomi = "てっこつしょうさい せつごうぶ"
+group = "詳細"
+workspaces = ["struct"]
+when = "selection.any(Beam)"
+
+[[contributes.menus]]
+command = "struct.column"
+at = "ribbon/struct/部材"
+
+[[contributes.menus]]
+command = "struct.beam"
+at = "ribbon/struct/部材"
+
+[[contributes.menus]]
+command = "struct.brace"
+at = "ribbon/struct/部材"
+
+[[contributes.menus]]
+command = "struct.section"
+at = "ribbon/struct/断面"
+
+[[contributes.menus]]
+command = "struct.loads"
+at = "ribbon/struct/解析"
+
+[[contributes.menus]]
+command = "struct.check"
+at = "ribbon/struct/解析"
+
+[[contributes.menus]]
+command = "struct.frame"
+at = "ribbon/struct/解析"
+
+[[contributes.menus]]
+command = "struct.steel"
+at = "ribbon/struct/詳細"

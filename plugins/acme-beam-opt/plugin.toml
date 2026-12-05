@@ -1,0 +1,48 @@
+# 梁断面最適化。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "acme.beam-opt"
+name = "梁断面最適化"
+version = "0.1.0"
+api = "^0.1"
+tier = "python"
+entry = "beam_opt:plugin"
+requires = ["dd.struct ^0.1"]
+activation = ["onCommand:acme.beam-opt.*", "onWorkspace:struct"]
+
+[permissions]
+read = ["Beam", "Section", "rep:Load"]
+write = ["Section"]
+net = false
+fs = ["$project/opt-cache"]
+
+[[contributes.commands]]
+id = "acme.beam-opt.run"
+title = "梁断面最適化"
+yomi = "はりだんめんさいてきか"
+group = "最適化"
+workspaces = ["struct"]
+ctx = true
+
+[[contributes.commands.args]]
+name = "max_ratio"
+type = "number"
+title = "検定比の上限"
+default = 1.0
+minimum = 0.1
+maximum = 1.0
+
+[[contributes.commands]]
+id = "acme.beam-opt.apply"
+title = "最適化結果を適用"
+yomi = "さいてきかけっかをてきよう"
+group = "最適化"
+workspaces = ["struct"]
+when = "opt.has_result"
+ctx = true
+
+[[contributes.menus]]
+command = "acme.beam-opt.run"
+at = "ribbon/struct/最適化"
+
+[[contributes.menus]]
+command = "acme.beam-opt.apply"
+at = "ribbon/struct/最適化"

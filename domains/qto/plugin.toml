@@ -1,0 +1,64 @@
+# 積算。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.qto"
+name = "積算"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-qto"
+requires = []
+activation = ["onWorkspace:qto", "onCommand:qto.*"]
+
+[permissions]
+read = ["Kind", "Section", "Finish"]
+write = ["Quantity", "Price"]
+net = false
+fs = ["$project/qto"]
+
+[[contributes.workspaces]]
+id = "qto"
+title = "積算"
+order = 11
+
+[[contributes.commands]]
+id = "qto.take"
+title = "数量を拾う"
+yomi = "すうりょうをひろう"
+group = "数量"
+workspaces = ["qto"]
+
+[[contributes.commands]]
+id = "qto.price"
+title = "単価を適用"
+yomi = "たんかをてきよう"
+group = "単価"
+workspaces = ["qto"]
+
+[[contributes.commands]]
+id = "qto.compare"
+title = "前回と比較"
+yomi = "ぜんかいとひかく"
+group = "比較"
+workspaces = ["qto"]
+
+[[contributes.commands]]
+id = "qto.excel"
+title = "内訳書を出力(Excel)"
+yomi = "うちわけしょをしゅつりょく"
+group = "出力"
+workspaces = ["qto"]
+
+[[contributes.menus]]
+command = "qto.take"
+at = "ribbon/qto/数量"
+
+[[contributes.menus]]
+command = "qto.price"
+at = "ribbon/qto/単価"
+
+[[contributes.menus]]
+command = "qto.compare"
+at = "ribbon/qto/比較"
+
+[[contributes.menus]]
+command = "qto.excel"
+at = "ribbon/qto/出力"
