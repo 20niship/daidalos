@@ -1,0 +1,26 @@
+# OpenFOAM 連携。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "ext.openfoam"
+name = "OpenFOAM 連携"
+version = "0.1.0"
+api = "^0.1"
+tier = "python"
+entry = "openfoam:plugin"
+requires = ["dd.cfd ^0.1"]
+activation = ["onCommand:ofoam.*"]
+
+[permissions]
+read = ["Kind", "Transform", "CfdDomain", "BoundaryCondition", "HeatSource"]
+write = []
+net = false
+fs = ["$project/openfoam"]
+
+[[contributes.commands]]
+id = "ofoam.run"
+title = "OpenFOAM で詳細解析"
+yomi = "おーぷんふぉーむでしょうさいかいせき"
+group = "詳細解析"
+workspaces = ["cfd"]
+
+[[contributes.menus]]
+command = "ofoam.run"
+at = "ribbon/cfd/詳細解析"

@@ -1,0 +1,148 @@
+# 建築意匠。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.arch"
+name = "建築意匠"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-arch"
+requires = []
+activation = ["onWorkspace:arch", "onCommand:arch.*"]
+
+[permissions]
+read = ["Kind", "Level", "Transform"]
+write = ["Wall", "Slab", "Roof", "Opening", "Room", "Finish"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "arch"
+title = "意匠"
+order = 1
+view = "平面図: 1FL"
+
+[[contributes.commands]]
+id = "arch.wall"
+title = "壁"
+yomi = "かべ"
+group = "作成"
+workspaces = ["arch"]
+
+[[contributes.commands]]
+id = "arch.slab"
+title = "床"
+yomi = "ゆか"
+group = "作成"
+workspaces = ["arch"]
+
+[[contributes.commands]]
+id = "arch.roof"
+title = "屋根"
+yomi = "やね"
+group = "作成"
+workspaces = ["arch"]
+
+[[contributes.commands]]
+id = "arch.opening"
+title = "開口を追加"
+yomi = "かいこうをついか"
+group = "開口"
+workspaces = ["arch"]
+when = "selection.any(Wall)"
+ctx = true
+
+[[contributes.commands]]
+id = "arch.door"
+title = "ドア / シャッター"
+yomi = "どあ しゃったー"
+group = "開口"
+workspaces = ["arch"]
+when = "selection.any(Wall)"
+
+[[contributes.commands]]
+id = "arch.finish"
+title = "仕上げを変更"
+yomi = "しあげをへんこう"
+group = "仕上げ"
+workspaces = ["arch"]
+when = "selection.any(Wall)"
+ctx = true
+
+[[contributes.commands]]
+id = "arch.room"
+title = "室を配置"
+yomi = "しつをはいち"
+group = "空間"
+workspaces = ["arch"]
+
+[[contributes.commands]]
+id = "arch.plan"
+title = "平面図を作成"
+yomi = "へいめんずをさくせい"
+group = "図面"
+workspaces = ["arch", "construct"]
+
+[[contributes.commands]]
+id = "arch.sectionview"
+title = "断面図を作成"
+yomi = "だんめんずをさくせい"
+group = "図面"
+workspaces = ["arch", "struct"]
+
+[[contributes.commands]]
+id = "arch.schedule"
+title = "建具表"
+yomi = "たてぐひょう"
+group = "図面"
+workspaces = ["arch"]
+
+[[contributes.menus]]
+command = "arch.wall"
+at = "ribbon/arch/作成"
+
+[[contributes.menus]]
+command = "arch.slab"
+at = "ribbon/arch/作成"
+
+[[contributes.menus]]
+command = "arch.roof"
+at = "ribbon/arch/作成"
+
+[[contributes.menus]]
+command = "arch.opening"
+at = "ribbon/arch/開口"
+
+[[contributes.menus]]
+command = "arch.door"
+at = "ribbon/arch/開口"
+
+[[contributes.menus]]
+command = "arch.finish"
+at = "ribbon/arch/仕上げ"
+
+[[contributes.menus]]
+command = "arch.room"
+at = "ribbon/arch/空間"
+
+[[contributes.menus]]
+command = "arch.plan"
+at = "ribbon/arch/図面"
+
+[[contributes.menus]]
+command = "arch.plan"
+at = "ribbon/construct/図面"
+
+[[contributes.menus]]
+command = "arch.sectionview"
+at = "ribbon/arch/図面"
+
+[[contributes.menus]]
+command = "arch.sectionview"
+at = "ribbon/struct/図面"
+
+[[contributes.menus]]
+command = "arch.schedule"
+at = "ribbon/arch/図面"
+
+[[contributes.keybindings]]
+key = "Shift W"
+command = "arch.wall"

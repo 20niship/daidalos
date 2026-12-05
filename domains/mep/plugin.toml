@@ -1,0 +1,123 @@
+# 設備(空調・衛生)。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.mep"
+name = "設備(空調・衛生)"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-mep"
+requires = []
+activation = ["onWorkspace:mep", "onCommand:mep.*"]
+
+[permissions]
+read = ["Kind", "Transform", "Section"]
+write = ["Duct", "Pipe", "Terminal", "System"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "mep"
+title = "設備"
+order = 3
+
+[[contributes.commands]]
+id = "mep.duct"
+title = "ダクト"
+yomi = "だくと"
+group = "作成"
+workspaces = ["mep"]
+
+[[contributes.commands]]
+id = "mep.pipe"
+title = "配管"
+yomi = "はいかん"
+group = "作成"
+workspaces = ["mep"]
+
+[[contributes.commands]]
+id = "mep.terminal"
+title = "吹出口・吸込口"
+yomi = "ふきだしぐち すいこみぐち"
+group = "作成"
+workspaces = ["mep"]
+
+[[contributes.commands]]
+id = "mep.route"
+title = "自動ルーティング"
+yomi = "じどうるーてぃんぐ"
+group = "作成"
+workspaces = ["mep"]
+
+[[contributes.commands]]
+id = "mep.size"
+title = "ダクトサイズ計算"
+yomi = "だくとさいずけいさん"
+group = "計算"
+workspaces = ["mep"]
+
+[[contributes.commands]]
+id = "mep.pressure"
+title = "静圧計算"
+yomi = "せいあつけいさん"
+group = "計算"
+workspaces = ["mep"]
+
+[[contributes.commands]]
+id = "mep.load"
+title = "空調負荷計算"
+yomi = "くうちょうふかけいさん"
+group = "計算"
+workspaces = ["mep", "env"]
+
+[[contributes.commands]]
+id = "mep.clash"
+title = "干渉チェック"
+yomi = "かんしょうちぇっく"
+group = "調整"
+workspaces = ["mep"]
+
+[[contributes.commands]]
+id = "mep.system"
+title = "系統図を作成"
+yomi = "けいとうずをさくせい"
+group = "図面"
+workspaces = ["mep"]
+
+[[contributes.menus]]
+command = "mep.duct"
+at = "ribbon/mep/作成"
+
+[[contributes.menus]]
+command = "mep.pipe"
+at = "ribbon/mep/作成"
+
+[[contributes.menus]]
+command = "mep.terminal"
+at = "ribbon/mep/作成"
+
+[[contributes.menus]]
+command = "mep.route"
+at = "ribbon/mep/作成"
+
+[[contributes.menus]]
+command = "mep.size"
+at = "ribbon/mep/計算"
+
+[[contributes.menus]]
+command = "mep.pressure"
+at = "ribbon/mep/計算"
+
+[[contributes.menus]]
+command = "mep.load"
+at = "ribbon/mep/計算"
+
+[[contributes.menus]]
+command = "mep.load"
+at = "ribbon/env/計算"
+
+[[contributes.menus]]
+command = "mep.clash"
+at = "ribbon/mep/調整"
+
+[[contributes.menus]]
+command = "mep.system"
+at = "ribbon/mep/図面"

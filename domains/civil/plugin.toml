@@ -1,0 +1,102 @@
+# 土木。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.civil"
+name = "土木"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-civil"
+requires = []
+activation = ["onWorkspace:civil", "onCommand:civil.*", "onOpen:*.xml"]
+
+[permissions]
+read = ["Kind"]
+write = ["Tin", "Alignment", "Profile", "Corridor"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "civil"
+title = "土木"
+order = 5
+view = "平面線形・縦断: 本線"
+
+[[contributes.commands]]
+id = "civil.tin"
+title = "地形 TIN を作成"
+yomi = "ちけいてぃんをさくせい"
+group = "地形"
+workspaces = ["civil"]
+
+[[contributes.commands]]
+id = "civil.align"
+title = "平面線形"
+yomi = "へいめんせんけい"
+group = "線形"
+workspaces = ["civil"]
+
+[[contributes.commands]]
+id = "civil.profile"
+title = "縦断"
+yomi = "じゅうだん"
+group = "線形"
+workspaces = ["civil"]
+
+[[contributes.commands]]
+id = "civil.corridor"
+title = "コリドー"
+yomi = "こりどー"
+group = "線形"
+workspaces = ["civil"]
+
+[[contributes.commands]]
+id = "civil.grading"
+title = "造成"
+yomi = "ぞうせい"
+group = "造成"
+workspaces = ["civil"]
+
+[[contributes.commands]]
+id = "civil.volume"
+title = "土量計算"
+yomi = "どりょうけいさん"
+group = "造成"
+workspaces = ["civil", "pc"]
+
+[[contributes.commands]]
+id = "civil.cross"
+title = "横断図"
+yomi = "おうだんず"
+group = "線形"
+workspaces = ["civil"]
+
+[[contributes.menus]]
+command = "civil.tin"
+at = "ribbon/civil/地形"
+
+[[contributes.menus]]
+command = "civil.align"
+at = "ribbon/civil/線形"
+
+[[contributes.menus]]
+command = "civil.profile"
+at = "ribbon/civil/線形"
+
+[[contributes.menus]]
+command = "civil.corridor"
+at = "ribbon/civil/線形"
+
+[[contributes.menus]]
+command = "civil.grading"
+at = "ribbon/civil/造成"
+
+[[contributes.menus]]
+command = "civil.volume"
+at = "ribbon/civil/造成"
+
+[[contributes.menus]]
+command = "civil.volume"
+at = "ribbon/pc/造成"
+
+[[contributes.menus]]
+command = "civil.cross"
+at = "ribbon/civil/線形"

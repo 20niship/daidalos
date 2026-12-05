@@ -1,0 +1,97 @@
+# Python。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "core.python"
+name = "Python"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-core-python"
+requires = []
+activation = ["onWorkspace:dev", "onCommand:py.*", "onCommand:dev.*"]
+
+[permissions]
+read = []
+write = []
+net = false
+fs = ["$project/scripts"]
+
+[[contributes.workspaces]]
+id = "dev"
+title = "Python・開発"
+order = 15
+view = "平面図: 1FL"
+
+[[contributes.commands]]
+id = "py.console"
+title = "Python コンソールを開く"
+yomi = "ぱいそんこんそーるをひらく"
+group = "Python"
+workspaces = ["dev"]
+undo = false
+
+[[contributes.commands]]
+id = "py.record"
+title = "マクロ記録を開始"
+yomi = "まくろきろくをかいし"
+group = "Python"
+workspaces = ["dev"]
+undo = false
+
+[[contributes.commands]]
+id = "py.stubs"
+title = "型スタブ(.pyi)を生成"
+yomi = "かたすたぶをせいせい"
+group = "Python"
+workspaces = ["dev"]
+undo = false
+
+[[contributes.commands]]
+id = "py.jupyter"
+title = "Jupyter カーネルを起動"
+yomi = "じゅぴたーかーねるをきどう"
+group = "Python"
+workspaces = ["dev"]
+undo = false
+
+[[contributes.commands]]
+id = "dev.reload"
+title = "プラグインを再読み込み"
+yomi = "ぷらぐいんをさいよみこみ"
+group = "開発"
+workspaces = ["dev"]
+undo = false
+
+[[contributes.commands]]
+id = "dev.profile"
+title = "プラグインの実行時間"
+yomi = "ぷらぐいんのじっこうじかん"
+group = "開発"
+workspaces = ["dev"]
+undo = false
+
+[[contributes.menus]]
+command = "py.console"
+at = "ribbon/dev/Python"
+
+[[contributes.menus]]
+command = "py.record"
+at = "ribbon/dev/Python"
+
+[[contributes.menus]]
+command = "py.stubs"
+at = "ribbon/dev/Python"
+
+[[contributes.menus]]
+command = "py.jupyter"
+at = "ribbon/dev/Python"
+
+[[contributes.menus]]
+command = "dev.reload"
+at = "ribbon/dev/開発"
+
+[[contributes.menus]]
+command = "dev.profile"
+at = "ribbon/dev/開発"
+
+[[contributes.keybindings]]
+key = "Ctrl Shift R"
+command = "dev.reload"

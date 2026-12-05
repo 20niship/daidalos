@@ -1,0 +1,109 @@
+# 気流解析。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.cfd"
+name = "気流解析"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-cfd"
+requires = []
+activation = ["onWorkspace:cfd", "onCommand:cfd.*"]
+
+[permissions]
+read = ["Kind", "Transform"]
+write = ["CfdDomain", "BoundaryCondition", "HeatSource"]
+net = false
+fs = []
+
+[[contributes.workspaces]]
+id = "cfd"
+title = "流体"
+order = 8
+view = "気流: 断面 Z = 1.5 m"
+
+[[contributes.commands]]
+id = "cfd.domain"
+title = "解析領域"
+yomi = "かいせきりょういき"
+group = "設定"
+workspaces = ["cfd"]
+
+[[contributes.commands]]
+id = "cfd.bc"
+title = "境界条件"
+yomi = "きょうかいじょうけん"
+group = "設定"
+workspaces = ["cfd"]
+
+[[contributes.commands]]
+id = "cfd.heat"
+title = "発熱源"
+yomi = "はつねつげん"
+group = "設定"
+workspaces = ["cfd"]
+
+[[contributes.commands]]
+id = "cfd.mesh"
+title = "格子を生成"
+yomi = "こうしをせいせい"
+group = "格子"
+workspaces = ["cfd"]
+
+[[contributes.commands]]
+id = "cfd.run"
+title = "解析を実行"
+yomi = "かいせきをじっこう"
+group = "解析"
+workspaces = ["cfd"]
+
+[[contributes.commands]]
+id = "cfd.contour"
+title = "断面コンター"
+yomi = "だんめんこんたー"
+group = "結果"
+workspaces = ["cfd"]
+
+[[contributes.commands]]
+id = "cfd.stream"
+title = "流線"
+yomi = "りゅうせん"
+group = "結果"
+workspaces = ["cfd"]
+
+[[contributes.commands]]
+id = "cfd.probe"
+title = "プローブ"
+yomi = "ぷろーぶ"
+group = "結果"
+workspaces = ["cfd"]
+
+[[contributes.menus]]
+command = "cfd.domain"
+at = "ribbon/cfd/設定"
+
+[[contributes.menus]]
+command = "cfd.bc"
+at = "ribbon/cfd/設定"
+
+[[contributes.menus]]
+command = "cfd.heat"
+at = "ribbon/cfd/設定"
+
+[[contributes.menus]]
+command = "cfd.mesh"
+at = "ribbon/cfd/格子"
+
+[[contributes.menus]]
+command = "cfd.run"
+at = "ribbon/cfd/解析"
+
+[[contributes.menus]]
+command = "cfd.contour"
+at = "ribbon/cfd/結果"
+
+[[contributes.menus]]
+command = "cfd.stream"
+at = "ribbon/cfd/結果"
+
+[[contributes.menus]]
+command = "cfd.probe"
+at = "ribbon/cfd/結果"

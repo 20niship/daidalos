@@ -1,0 +1,108 @@
+# CAM。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+id = "dd.cam"
+name = "CAM"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-cam"
+requires = []
+activation = ["onWorkspace:cam", "onCommand:cam.*"]
+
+[permissions]
+read = ["Feature", "Material"]
+write = ["Setup", "Operation"]
+net = false
+fs = ["$project/nc"]
+
+[[contributes.workspaces]]
+id = "cam"
+title = "CAM"
+order = 7
+
+[[contributes.commands]]
+id = "cam.setup"
+title = "段取り・原点"
+yomi = "だんどり げんてん"
+group = "段取り"
+workspaces = ["cam"]
+
+[[contributes.commands]]
+id = "cam.face"
+title = "面削り"
+yomi = "めんけずり"
+group = "2.5 軸"
+workspaces = ["cam"]
+
+[[contributes.commands]]
+id = "cam.contour"
+title = "輪郭"
+yomi = "りんかく"
+group = "2.5 軸"
+workspaces = ["cam"]
+
+[[contributes.commands]]
+id = "cam.pocket"
+title = "ポケット"
+yomi = "ぽけっと"
+group = "2.5 軸"
+workspaces = ["cam"]
+
+[[contributes.commands]]
+id = "cam.drill"
+title = "穴あけ"
+yomi = "あなあけ"
+group = "穴"
+workspaces = ["cam"]
+
+[[contributes.commands]]
+id = "cam.sim"
+title = "加工シミュレーション"
+yomi = "かこうしみゅれーしょん"
+group = "検証"
+workspaces = ["cam"]
+
+[[contributes.commands]]
+id = "cam.post"
+title = "ポスト処理(NC 出力)"
+yomi = "ぽすとしょり"
+group = "出力"
+workspaces = ["cam"]
+
+[[contributes.commands]]
+id = "cam.sheet"
+title = "段取り指示書"
+yomi = "だんどりしじしょ"
+group = "出力"
+workspaces = ["cam"]
+
+[[contributes.menus]]
+command = "cam.setup"
+at = "ribbon/cam/段取り"
+
+[[contributes.menus]]
+command = "cam.face"
+at = "ribbon/cam/2.5 軸"
+
+[[contributes.menus]]
+command = "cam.contour"
+at = "ribbon/cam/2.5 軸"
+
+[[contributes.menus]]
+command = "cam.pocket"
+at = "ribbon/cam/2.5 軸"
+
+[[contributes.menus]]
+command = "cam.drill"
+at = "ribbon/cam/穴"
+
+[[contributes.menus]]
+command = "cam.sim"
+at = "ribbon/cam/検証"
+
+[[contributes.menus]]
+command = "cam.post"
+at = "ribbon/cam/出力"
+
+[[contributes.menus]]
+command = "cam.sheet"
+at = "ribbon/cam/出力"
