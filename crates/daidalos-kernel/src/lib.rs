@@ -1,6 +1,6 @@
 //! 段 C。ドメインは [`Recipe`] だけを渡し、SolidCore には `solidcraft-kernel-api` の `Modelling` 越しに頼む。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -90,13 +90,11 @@ pub struct Stats {
 }
 
 struct Job {
-    id: ElementId,
     key: MeshKey,
     recipe: Recipe,
 }
 
 struct Done {
-    id: ElementId,
     key: MeshKey,
     result: Result<Mesh, String>,
     time: Duration,
@@ -106,7 +104,8 @@ struct Done {
 pub struct Queue {
     jobs: Mutex<Sender<Job>>,
     done: Mutex<Receiver<Done>>,
-    inflight: Mutex<HashSet<MeshKey>>,
+    /// 計算中の形状と、それを待っている要素(同じ形状の要素は 1 回の計算を共有する)
+    inflight: Mutex<HashMap<MeshKey, Vec<ElementId>>>,
     stats: Mutex<Stats>,
     /// 断面を取るために B-rep を残す
     // ponytail: 捨てない。部品が多くなったら最近使ったものだけにする
@@ -133,7 +132,6 @@ impl Queue {
                         m
                     });
                     let d = Done {
-                        id: j.id,
                         key: j.key,
                         result,
                         time: t.elapsed(),
@@ -160,11 +158,16 @@ impl Queue {
     }
 
     pub fn request(&self, id: ElementId, key: MeshKey, recipe: Recipe) {
-        if !self.inflight.lock().expect("lock").insert(key) {
+        let mut inflight = self.inflight.lock().expect("lock");
+        if let Some(ids) = inflight.get_mut(&key) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
             return;
         }
+        inflight.insert(key, vec![id]);
         self.stats.lock().expect("lock").requests += 1;
-        let _ = self.jobs.lock().expect("lock").send(Job { id, key, recipe });
+        let _ = self.jobs.lock().expect("lock").send(Job { key, recipe });
     }
 
     pub fn stats(&self) -> Stats {
@@ -180,7 +183,7 @@ impl Queue {
         let done: Vec<Done> = self.done.lock().expect("lock").try_iter().collect();
         let mut out = Vec::new();
         for d in done {
-            self.inflight.lock().expect("lock").remove(&d.key);
+            let ids = self.inflight.lock().expect("lock").remove(&d.key).unwrap_or_default();
             {
                 let mut s = self.stats.lock().expect("lock");
                 s.total += d.time;
@@ -190,25 +193,27 @@ impl Queue {
                 }
             }
             let mesh = d.result.map(|m| library.insert(d.key, m));
-            // 計算中に作り方が変わった要素には反映しない(新しい要求が別に来ている)
-            let Some(g) = doc.get::<Geometry>(d.id).filter(|g| g.pending == Some(d.key)).cloned() else {
-                continue;
-            };
-            let (g, err) = match mesh {
-                Ok(m) => (
-                    Geometry {
-                        mesh: d.key,
-                        bounds: m.bounds(),
-                        pending: None,
-                        ..g
-                    },
-                    None,
-                ),
-                Err(e) => (Geometry { pending: None, ..g }, Some(GeomError(e))),
-            };
-            doc.set_derived(d.id, Some(g)).expect("Geometry は登録済み");
-            doc.set_derived(d.id, err).expect("GeomError は登録済み");
-            out.push(d.id);
+            for id in ids {
+                // 計算中に作り方が変わった要素には反映しない(新しい要求が別に来ている)
+                let Some(g) = doc.get::<Geometry>(id).filter(|g| g.pending == Some(d.key)).cloned() else {
+                    continue;
+                };
+                let (g, err) = match &mesh {
+                    Ok(m) => (
+                        Geometry {
+                            mesh: d.key,
+                            bounds: m.bounds(),
+                            pending: None,
+                            ..g
+                        },
+                        None,
+                    ),
+                    Err(e) => (Geometry { pending: None, ..g }, Some(GeomError(e.clone()))),
+                };
+                doc.set_derived(id, Some(g)).expect("Geometry は登録済み");
+                doc.set_derived(id, err).expect("GeomError は登録済み");
+                out.push(id);
+            }
         }
         out
     }

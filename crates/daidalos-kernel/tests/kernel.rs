@@ -54,9 +54,11 @@ fn queue_replaces_placeholder_and_reports_errors() {
         }),
     );
     let mut tx = doc.begin("部品");
-    let (a, b) = (tx.spawn(), tx.spawn());
+    let (a, b, a2) = (tx.spawn(), tx.spawn(), tx.spawn());
     tx.set(a, Part(bracket())).unwrap();
     tx.set(b, Part(bad)).unwrap();
+    // 同じ形状の要素は計算を共有し、両方に反映される
+    tx.set(a2, Part(bracket())).unwrap();
     tx.commit(Op::new("mech.part", Source::Api));
     dag.recompute(&mut doc);
 
@@ -70,6 +72,7 @@ fn queue_replaces_placeholder_and_reports_errors() {
     let ga = doc.get::<Geometry>(a).unwrap();
     assert_eq!((ga.mesh, ga.pending), (bracket().key(), None));
     assert!((g.library.get(ga.mesh).unwrap().volume() - BRACKET_VOLUME).abs() / BRACKET_VOLUME < 1e-2);
+    assert_eq!(doc.get::<Geometry>(a2).unwrap().pending, None);
     assert!(doc.get::<GeomError>(a).is_none());
     assert!(doc.get::<GeomError>(b).is_some());
     let s = q.stats();
