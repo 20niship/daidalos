@@ -1,0 +1,25 @@
+[package]
+name = "daidalos-render"
+description = "wgpu の描画: インスタンシング、深度、MSAA、エッジ、表示スタイル、ID バッファのピッキング、カリングと LOD、2D 図面と文字、オフスクリーン描画"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-view = { workspace = true }
+wgpu = { workspace = true }
+glam = { workspace = true }
+bytemuck = { workspace = true }
+pollster = { workspace = true }
+png = { workspace = true }
+ab_glyph = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }

@@ -1,0 +1,112 @@
+# M3 の操作スクリプト(1600x1000)。書式:
+#   key K | drag left|middle|right x0 y0 x1 y1 [手数] | wheel x y 段 | click x y | shift_click x y
+#   click_el 名前 | shift_click_el 名前 | click_plan_el 名前 | shift_click_plan_el 名前 | shot ファイル | rec 名前 / rec off | wait N
+# 実行: cargo run -p daidalos-viewer -- --headless --script apps/daidalos-viewer/scripts/m3.txt --out docs/images/m3
+
+wait 1
+shot 01-initial-iso.png
+drag left 700 500 960 525 20
+shot 02-orbit.png
+wheel 800 500 3
+shot 03-zoom.png
+drag right 800 500 620 560 10
+shot 04-pan.png
+
+key 9
+click_el 大梁 YC 4-5
+shot 05-pick-beam.png
+shift_click_el 大梁 YC 5-6
+shift_click_el 柱 X5-YC
+shot 06-shift-add-select.png
+key Z
+wheel 800 500 -2
+shot 07-zoom-to-selection.png
+
+key 9
+key 3
+shot 08-style-wireframe.png
+key 4
+shot 09-style-hidden-line.png
+key 5
+shot 10-style-xray.png
+key 2
+shot 10b-style-shaded-edges.png
+key 1
+
+key S
+shot 11-section-box.png
+key S
+
+key Shift 3
+click_el 柱 X5-YC
+shift_click_el 柱 X6-YC
+shift_click_el 大梁 YC 5-6
+shift_click_el 大梁 YD 5-6
+shift_click_el 大梁 X5 C-D
+shift_click_el 大梁 X6 C-D
+key I
+key Z
+key Esc
+key Shift 3
+wheel 800 500 -1
+shot 12-isolate.png
+key U
+key 9
+
+key Shift 3
+shot 13-category-hidden-walls.png
+key Shift 3
+
+key P
+click_plan_el 柱 X3-YB
+shift_click_plan_el 射出成形機 #4
+shot 14-plan-1-200.png
+wheel 420 820 5
+shot 14b-plan-zoom.png
+key P
+shot 15-split-view-3d-plan.png
+key P
+key Esc
+
+key 9
+click_el 大梁 YC 4-5
+key Z
+wheel 800 500 -1
+drag left 800 500 800 540 5
+shot 16a-before-edit.png
+key E
+key E
+key E
+key E
+key E
+key E
+shot 16-edit-beam-section.png
+key Ctrl Z
+key Ctrl Z
+key Ctrl Z
+key Ctrl Z
+key Ctrl Z
+key Ctrl Z
+shot 17-undo.png
+key Ctrl Y
+key Ctrl Y
+key Ctrl Y
+key Ctrl Y
+key Ctrl Y
+key Ctrl Y
+shot 18-redo.png
+
+key Esc
+key 2
+key 6
+shot 19-view-top.png
+key 7
+shot 19b-view-front.png
+key 8
+shot 19c-view-right.png
+key 9
+key 1
+key V
+drag left 700 500 900 500 10
+key Shift V
+shot 19d-save-view.png

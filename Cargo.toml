@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "apps/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +17,9 @@ daidalos-store = { path = "crates/daidalos-store" }
 daidalos-testkit = { path = "crates/daidalos-testkit" }
 daidalos-command = { path = "crates/daidalos-command" }
 daidalos-job = { path = "crates/daidalos-job" }
+daidalos-contrib = { path = "crates/daidalos-contrib" }
+daidalos-view = { path = "crates/daidalos-view" }
+daidalos-render = { path = "crates/daidalos-render" }
 
 # CAD カーネル(SolidCore)。タグ固定。理由は docs/design/architecture.md
 solidcraft-kernel = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.55.0" }
@@ -37,6 +40,14 @@ toml = { version = "1.2.3", default-features = false, features = ["std", "serde"
 semver = { version = "1.0.28", features = ["serde"] }
 rayon = "1.12.0"
 wana_kana = "5.0.0"
+# 描画(M3)。wgpu は webgpu(ブラウザ)以外の既定のバックエンド
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12", "gles"] }
+winit = "0.30.13"
+glam = "0.33.12"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+pollster = "1.0.3"
+png = "0.18.1"
+ab_glyph = "0.2.32"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]
