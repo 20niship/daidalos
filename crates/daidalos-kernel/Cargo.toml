@@ -1,0 +1,14 @@
+[package]
+name = "daidalos-kernel"
+description = "段 C: solidcraft(SolidCore)への接続。M0 では取り込みの動作確認だけを置く"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+solidcraft-kernel = { workspace = true }
+solidcraft-kernel-api = { workspace = true }
