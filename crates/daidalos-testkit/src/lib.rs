@@ -6,8 +6,11 @@ use daidalos_core::components::{
 };
 use daidalos_core::{ComponentInfo, Document, ElementId, Op, Source, bevy_ecs};
 use daidalos_dag::{Dag, DagError};
+use daidalos_geom::tier_b::{Opening, Wall};
+use daidalos_geom::{Geom, Profile, Recipe, Spec, TierCSink};
 use daidalos_units::Unit;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// 線材・壁の基準線(m)
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -210,6 +213,15 @@ pub fn factory2() -> Document {
             tx.set(id, GridRef(vec![gxs[i], gys[j]])).unwrap();
             tx.set(id, Level(fl)).unwrap();
             tx.set(id, TypeRef(col_t)).unwrap();
+            // 柱の軸。形状(段 A)の押し出し範囲
+            tx.set(
+                id,
+                Line {
+                    start: [gx(i), gy(j), 0.0],
+                    end: [gx(i), gy(j), EAVE],
+                },
+            )
+            .unwrap();
         }
     }
 
@@ -401,6 +413,130 @@ pub fn synthetic_beams(n: usize) -> Document {
     }
     tx.commit(Op::new("testkit.synthetic", Source::Api));
     doc
+}
+
+/// 形状の作り方(`daidalos-geom` に渡す)。読む component は [`GEOM_INPUTS`]
+pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
+    let line = || doc.get::<Line>(id);
+    let size = || doc.get::<Size>(id).map(|s| s.0);
+    let roll = doc.get::<Transform>(id).map_or(0.0, |t| t.rotation_z);
+    let prism = |profile, l: &Line| Spec::Prism {
+        profile,
+        start: l.start,
+        end: l.end,
+        roll,
+    };
+    match doc.get::<Kind>(id)? {
+        Kind::Column | Kind::Beam | Kind::Brace => {
+            Some(prism(Profile::parse(&doc.get_inherited::<Section>(id)?.0)?, line()?))
+        }
+        Kind::Pipe => Some(prism(
+            Profile::Circle {
+                d: doc.get::<Diameter>(id)?.0,
+            },
+            line()?,
+        )),
+        Kind::Duct => {
+            let p = match (doc.get::<Diameter>(id), size()) {
+                (Some(d), _) => Profile::Circle { d: d.0 },
+                (None, Some(s)) => Profile::Rect { w: s[0], h: s[2] },
+                _ => return None,
+            };
+            Some(prism(p, line()?))
+        }
+        Kind::Equipment => {
+            let (t, s) = (doc.get::<Transform>(id)?, size()?);
+            let p = t.translation;
+            Some(Spec::Prism {
+                profile: Profile::Rect { w: s[0], h: s[1] },
+                start: p,
+                end: [p[0], p[1], p[2] + s[2]],
+                roll,
+            })
+        }
+        Kind::Wall => {
+            let (l, s) = (line()?, size()?);
+            Some(Spec::Wall(Wall {
+                start: [l.start[0], l.start[1]],
+                end: [l.end[0], l.end[1]],
+                base: l.start[2],
+                height: s[2],
+                thickness: s[1],
+            }))
+        }
+        Kind::Opening => {
+            let (t, s) = (doc.get::<Transform>(id)?, size()?);
+            Some(Spec::Opening {
+                host: doc.get::<Host>(id)?.0,
+                opening: Opening {
+                    at: [t.translation[0], t.translation[1]],
+                    width: s[0],
+                    bottom: t.translation[2],
+                    height: s[2],
+                },
+            })
+        }
+        _ => None,
+    }
+}
+
+/// [`spec`] が読む component
+pub const GEOM_INPUTS: [&str; 8] = [
+    "Kind",
+    "Line",
+    "Section",
+    "TypeRef",
+    "Size",
+    "Diameter",
+    "Transform",
+    "Host",
+];
+
+/// 形状の導出を登録する。段 C の受け口は `daidalos-kernel` の `Queue::sink` を渡す
+pub fn geometry(dag: &mut Dag, doc: &mut Document, tier_c: Option<Arc<TierCSink>>) -> Geom {
+    if doc.component_info("Geometry").is_none() {
+        daidalos_geom::register(doc);
+    }
+    let g = Geom::new(Arc::new(spec), tier_c);
+    g.rule(dag, doc, &GEOM_INPUTS).expect("形状の導出は循環しない");
+    g
+}
+
+/// 段 C の代表ケースのブラケット(m): 底板 100×60×8、立板 100×8×60、底板の穴 φ10 × 2、三角のリブ 32×32×6
+pub fn bracket() -> Recipe {
+    let b = |min, max| Box::new(Recipe::Box { min, max });
+    let hole = |x: f64| {
+        Box::new(Recipe::Cylinder {
+            base: [x, 0.035, -0.001],
+            axis: [0.0, 0.0, 1.0],
+            radius: 0.005,
+            height: 0.010,
+        })
+    };
+    let plates = Recipe::Union(
+        b([0.0, 0.0, 0.0], [0.1, 0.06, 0.008]),
+        b([0.0, 0.0, 0.0], [0.1, 0.008, 0.06]),
+    );
+    let rib = Recipe::Extrude {
+        origin: [0.047, 0.0, 0.0],
+        x: [0.0, 1.0, 0.0],
+        y: [0.0, 0.0, 1.0],
+        outline: vec![[0.008, 0.008], [0.04, 0.008], [0.008, 0.04]],
+        depth: 0.006,
+    };
+    let holed = Recipe::Cut(Box::new(Recipe::Cut(Box::new(plates), hole(0.025))), hole(0.075));
+    Recipe::Union(Box::new(holed), Box::new(rib))
+}
+
+/// 導出と形状つきの factory2。一度全部計算した状態で返す
+pub fn factory2_with_geometry(tier_c: Option<Arc<TierCSink>>) -> (Document, Dag, Geom) {
+    let mut doc = factory2();
+    let mut dag = Dag::new();
+    rules(&mut dag, &doc).expect("サンプルの導出は循環しない");
+    let g = geometry(&mut dag, &mut doc, tier_c);
+    dag.recompute(&mut doc);
+    g.finish(&mut doc);
+    (doc, dag, g)
 }
 
 /// 導出つきの factory2。導出は一度全部計算した状態で返す

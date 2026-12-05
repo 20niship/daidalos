@@ -1,7 +1,7 @@
 # よく使うコマンド。`just --list` で一覧
 
 # ベンチを持つクレート(solidcraft を release でビルドしないように絞る)
-bench_crates := "-p daidalos-core -p daidalos-dag -p daidalos-store"
+bench_crates := "-p daidalos-core -p daidalos-dag -p daidalos-store -p daidalos-geom"
 
 build:
     cargo build --workspace
@@ -21,3 +21,7 @@ deny:
 
 bench:
     cargo bench {{bench_crates}}
+
+# 段 C のベンチ(solidcraft を release でビルドするので別にする)
+bench-kernel:
+    cargo bench -p daidalos-kernel

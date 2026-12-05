@@ -1,0 +1,26 @@
+[package]
+name = "daidalos-geom"
+description = "形状: 段 A(パラメトリックメッシュ)、段 B(2.5D 多角形演算)、BVH、断面切断、干渉判定"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-dag = { workspace = true }
+geo = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }
+daidalos-store = { workspace = true }
+criterion = { workspace = true }
+
+[[bench]]
+name = "geom"
+harness = false
