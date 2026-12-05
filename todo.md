@@ -294,7 +294,7 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
   - [ ] ライセンスを確認し、`deny.toml` に許可リストを書く(MIT / Apache-2.0 / BSD / Zlib / MPL-2.0 / Unicode)
   - [ ] SolidCore で直方体どうしのブーリアンを行う最小の動作確認を `crates/daidalos-kernel/tests/smoke.rs` に置く
 - [ ] CI(GitHub Actions)
-  - [ ] `ci.yml`: fmt --check、clippy -D warnings、test(Linux / Windows / macOS)、cargo-deny
+  - [ ] `ci.yml`: fmt --check、clippy -D warnings、test(Ubuntu のみ。Windows・macOS は CI 時間が長いため外した)、cargo-deny
   - [ ] `bench.yml`: main への push で criterion を回し、結果を artifact に保存
   - [ ] キャッシュ(`Swatinem/rust-cache`)
 - [ ] `docs/design/` に以下を作る(各 1 ページ、決定事項だけを書く)
@@ -306,7 +306,7 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
   - [ ] 柱 45 本(□-400×400×19)、大梁 76 本(H 形鋼)、外壁、シャッター 2 基、設備 14 台、配管(冷却水 200A・圧縮空気 80A)
   - [ ] 乱数は固定シードにする(モックの `seed*16807` と同じく再現できること)
 - 完了条件
-  - [ ] `just test` が 3 OS で通る
+  - [ ] `just test` が CI(Ubuntu)で通る
   - [ ] SolidCore のブーリアンが CI 上で動く
 
 ### M1 コアモデル(`daidalos-core` / `daidalos-dag` / `daidalos-store` / `daidalos-units`)
