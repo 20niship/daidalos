@@ -244,6 +244,12 @@ impl Host {
             };
             self.index.entry(p.manifest.id.clone()).or_insert(i);
         }
+        // 依存が循環していると activate が再帰し続けるので、循環に入っているものは無効にする
+        for i in 0..self.plugins.len() {
+            if self.plugins[i].is_enabled() && self.in_cycle(i) {
+                self.plugins[i].disabled = Some("依存が循環しています".into());
+            }
+        }
         // 依存先が無効なら依存元も無効にする。変わらなくなるまで繰り返す
         loop {
             let mut changed = false;
@@ -278,6 +284,24 @@ impl Host {
                 p.instance = None;
             }
         }
+    }
+
+    /// `start` から依存をたどって `start` に戻るか
+    fn in_cycle(&self, start: usize) -> bool {
+        let mut seen = vec![false; self.plugins.len()];
+        let mut stack = vec![start];
+        while let Some(i) = stack.pop() {
+            for (id, _) in self.plugins[i].manifest.requirements() {
+                let Some(&j) = self.index.get(id) else { continue };
+                if j == start {
+                    return true;
+                }
+                if !std::mem::replace(&mut seen[j], true) {
+                    stack.push(j);
+                }
+            }
+        }
+        false
     }
 
     /// 有効なプラグインの貢献点をレジストリに入れる。コードは読まない
@@ -499,7 +523,7 @@ impl Host {
         let inst = self.activate(&cmd.plugin)?;
         let i = self.index[&cmd.plugin];
         self.registry.note_used(id);
-        if self.plugins[i].over_budget {
+        if self.plugins[i].over_budget && cmd.undo {
             let args = cmd
                 .args_schema
                 .validate(&args)

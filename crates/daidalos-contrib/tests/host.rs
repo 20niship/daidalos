@@ -494,3 +494,15 @@ fn two_hundred_dummy_plugins_load_fast() {
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");
 }
+
+#[test]
+fn dependency_cycle_is_disabled() {
+    let m = |id: &str, dep: &str| {
+        manifest(&format!(
+            "id = \"{id}\"\nversion = \"1.0.0\"\napi = \"^0.1\"\ntier = \"native\"\nrequires = [\"{dep}\"]\n"
+        ))
+    };
+    let mut h = Host::new(vec![m("x.a", "x.b"), m("x.b", "x.a")]);
+    assert!(h.plugin("x.a").unwrap().disabled.as_deref().unwrap().contains("循環"));
+    assert!(h.activate("x.a").is_err());
+}
