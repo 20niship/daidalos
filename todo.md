@@ -286,117 +286,117 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 
 ### M0 リポジトリ基盤
 
-- [ ] `Cargo.toml` をワークスペースにする(`resolver = "3"`、`[workspace.dependencies]` で版を一元管理)
-- [ ] `rust-toolchain.toml`(stable を固定)、`rustfmt.toml`、`clippy.toml`
-- [ ] `justfile`: `build` / `test` / `lint` / `bench` / `run` / `wheel` / `dist`
-- [ ] solidcraft の取り込み
-  - [ ] `tangency-labs/solidcraft` の `v0.2.0` を git 依存で追加(`solidcraft-kernel-api`、`solidcraft-kernel`、`solidcraft-smlib`、`solidcraft-math`、`solidcraft-geom`)
-  - [ ] ライセンスを確認し、`deny.toml` に許可リストを書く(MIT / Apache-2.0 / BSD / Zlib / MPL-2.0 / Unicode)
-  - [ ] SolidCore で直方体どうしのブーリアンを行う最小の動作確認を `crates/daidalos-kernel/tests/smoke.rs` に置く
-- [ ] CI(GitHub Actions)
-  - [ ] `ci.yml`: fmt --check、clippy -D warnings、test(Ubuntu のみ。Windows・macOS は CI 時間が長いため外した)、cargo-deny
-  - [ ] `bench.yml`: main への push で criterion を回し、結果を artifact に保存
-  - [ ] キャッシュ(`Swatinem/rust-cache`)
-- [ ] `docs/design/` に以下を作る(各 1 ページ、決定事項だけを書く)
-  - [ ] `architecture.md`(モックの `#architecture` の内容を移す)
-  - [ ] `geometry-tiers.md`(段 A / B / C)
-  - [ ] `file-format.md`(`.dai`)
-- [ ] `crates/daidalos-testkit`: `factory2()` でモックと同じ工場モデルを生成する関数
-  - [ ] 通り芯 X1〜X9 / YA〜YE(スパン 10 m、8 × 4 スパン、80 m × 40 m)
-  - [ ] 柱 45 本(□-400×400×19)、大梁 76 本(H 形鋼)、外壁、シャッター 2 基、設備 14 台、配管(冷却水 200A・圧縮空気 80A)
-  - [ ] 乱数は固定シードにする(モックの `seed*16807` と同じく再現できること)
+- [x] `Cargo.toml` をワークスペースにする(`resolver = "3"`、`[workspace.dependencies]` で版を一元管理)
+- [x] `rust-toolchain.toml`(stable を固定)、`rustfmt.toml`、`clippy.toml`
+- [x] `justfile`: `build` / `test` / `lint` / `bench` / `run` / `wheel` / `dist`(一部: `run` / `wheel` / `dist` はアプリと wheel ができてから足す)
+- [x] solidcraft の取り込み
+  - [x] `tangency-labs/solidcraft` を git 依存で追加(v0.2.0 は使えなかったので `v0.55.0` に固定)(`solidcraft-kernel-api`、`solidcraft-kernel`、`solidcraft-smlib`、`solidcraft-math`、`solidcraft-geom`)
+  - [x] ライセンスを確認し、`deny.toml` に許可リストを書く(MIT / Apache-2.0 / BSD / Zlib / MPL-2.0 / Unicode)
+  - [x] SolidCore で直方体どうしのブーリアンを行う最小の動作確認を `crates/daidalos-kernel/tests/smoke.rs` に置く
+- [x] CI(GitHub Actions)
+  - [x] `ci.yml`: fmt --check、clippy -D warnings、test(Ubuntu のみ。Windows・macOS は CI 時間が長いため外した)、cargo-deny
+  - [x] `bench.yml`: main への push で criterion を回し、結果を artifact に保存
+  - [x] キャッシュ(`Swatinem/rust-cache`)
+- [x] `docs/design/` に以下を作る(各 1 ページ、決定事項だけを書く)
+  - [x] `architecture.md`(モックの `#architecture` の内容を移す)
+  - [x] `geometry-tiers.md`(段 A / B / C)
+  - [x] `file-format.md`(`.dai`)
+- [x] `crates/daidalos-testkit`: `factory2()` でモックと同じ工場モデルを生成する関数
+  - [x] 通り芯 X1〜X9 / YA〜YE(スパン 10 m、8 × 4 スパン、80 m × 40 m)
+  - [x] 柱 45 本(□-400×400×19)、大梁 76 本(H 形鋼)、外壁、シャッター 2 基、設備 14 台、配管(冷却水 200A・圧縮空気 80A)
+  - [x] 乱数は固定シードにする(モックの `seed*16807` と同じく再現できること)
 - 完了条件
-  - [ ] `just test` が CI(Ubuntu)で通る
-  - [ ] SolidCore のブーリアンが CI 上で動く
+  - [x] `just test` が CI(Ubuntu)で通る
+  - [x] SolidCore のブーリアンが CI 上で動く
 
 ### M1 コアモデル(`daidalos-core` / `daidalos-dag` / `daidalos-store` / `daidalos-units`)
 
 #### M1.1 要素と component
 
-- [ ] `ElementId`(u64、ドキュメント内で永続。削除しても再利用しない)
-- [ ] `bevy_ecs::World` をラップした `Document` 型
-- [ ] component の登録 API: 名前・型・単位・既定値・提供元プラグイン ID・Python 公開名
-- [ ] 基本 component: `Name`、`Kind`(Wall / Column / Beam / ...)、`Level`、`GridRef`、`Transform`、`TypeRef`、`Category`、`Visibility`、`Tag`
-- [ ] 型(ファミリとタイプ): タイプのパラメータを要素が継承し、要素側で上書きできる
-- [ ] レベル・通り芯を要素として扱う
-- [ ] 列指向のクエリ: `doc.query::<(&Beam, &Section)>().filter(...)`
-- [ ] Arrow への書き出し(列ごと、ゼロコピーにできる型はゼロコピー)
-- [ ] ベンチ: 10 万要素の生成、クエリ、Arrow 書き出しの時間
+- [x] `ElementId`(u64、ドキュメント内で永続。削除しても再利用しない)
+- [x] `bevy_ecs::World` をラップした `Document` 型
+- [x] component の登録 API: 名前・型・単位・既定値・提供元プラグイン ID・Python 公開名
+- [x] 基本 component: `Name`、`Kind`(Wall / Column / Beam / ...)、`Level`、`GridRef`、`Transform`、`TypeRef`、`Category`、`Visibility`、`Tag`
+- [x] 型(ファミリとタイプ): タイプのパラメータを要素が継承し、要素側で上書きできる
+- [x] レベル・通り芯を要素として扱う
+- [x] 列指向のクエリ: `doc.query::<(&Beam, &Section)>().filter(...)`
+- [x] Arrow への書き出し(列ごと、ゼロコピーにできる型はゼロコピー)
+- [x] ベンチ: 10 万要素の生成、クエリ、Arrow 書き出しの時間
 
 #### M1.2 単位(`daidalos-units`)
 
-- [ ] 内部は SI(m・kg・s・N)。表示単位はユーザー設定
-- [ ] 書式: `21,600 m³/h`、`463 kN·m`、`1/543`、`H-300×150` などモックにある表記がすべて出せる
-- [ ] 文字列からの解析(`"8 m"`、`"8000"` を mm として扱う設定)
+- [x] 内部は SI(m・kg・s・N)。表示単位はユーザー設定
+- [x] 書式: `21,600 m³/h`、`463 kN·m`、`1/543`、`H-300×150` などモックにある表記がすべて出せる
+- [x] 文字列からの解析(`"8 m"`、`"8000"` を mm として扱う設定)
 
 #### M1.3 トランザクションと Undo
 
-- [ ] `Tx`: 要素の追加・削除・component の設定をまとめる。`commit` で 1 つの Undo になる
-- [ ] Undo / Redo のスタック。逆操作は差分(変更前の値)で持つ
-- [ ] `ChangeSet`: ジョブ・最適化・Python が返す「適用前の変更」。差分の一覧表示、一部だけ適用、破棄ができる
-- [ ] 操作ログ: Tx ごとにコマンド ID・引数・発行元(UI / Python / MCP など)・時刻を記録。マクロ記録の元データにする
-- [ ] 同時実行: Tx はメインのコマンドキューで直列に実行。読み取りは `Snapshot`(コピーオンライトの読み取り専用ビュー)で並行可
+- [x] `Tx`: 要素の追加・削除・component の設定をまとめる。`commit` で 1 つの Undo になる
+- [x] Undo / Redo のスタック。逆操作は差分(変更前の値)で持つ
+- [x] `ChangeSet`: ジョブ・最適化・Python が返す「適用前の変更」。差分の一覧表示、一部だけ適用、破棄ができる
+- [x] 操作ログ: Tx ごとにコマンド ID・引数・発行元(UI / Python / MCP など)・時刻を記録。マクロ記録の元データにする
+- [x] 同時実行: Tx はメインのコマンドキューで直列に実行。読み取りは `Snapshot`(コピーオンライトの読み取り専用ビュー)で並行可
 
 #### M1.4 依存 DAG(`daidalos-dag`)
 
-- [ ] 導出 component の宣言: `derive(output, inputs, fn)`。例: `Beam.ratio ← (Section, Load)`
-- [ ] 変更された component から、影響を受ける導出だけを再計算する(トポロジカル順、要素単位で差分)
-- [ ] 循環の検出とエラー表示
-- [ ] 再計算時間を導出ごと・プラグインごとに計測(ステータスバーの「再生成 0.8 ms」と `dev.profile`)
-- [ ] 予算超過の導出を非同期(ジョブ)側に回す仕組み
-- [ ] ベンチ: 梁 1 本の断面変更で、その梁の検定比と重量だけが再計算されることを検証
+- [x] 導出 component の宣言: `derive(output, inputs, fn)`。例: `Beam.ratio ← (Section, Load)`
+- [x] 変更された component から、影響を受ける導出だけを再計算する(トポロジカル順、要素単位で差分)
+- [x] 循環の検出とエラー表示
+- [x] 再計算時間を導出ごと・プラグインごとに計測(ステータスバーの「再生成 0.8 ms」と `dev.profile`)
+- [x] 予算超過の導出を非同期(ジョブ)側に回す仕組み(一部: 超過した導出を `Report::deferred` に出し `Dag::run_deferred` で実行できる。`daidalos-job` へ実際に投げる配線は M5)
+- [x] ベンチ: 梁 1 本の断面変更で、その梁の検定比と重量だけが再計算されることを検証
 
 #### M1.5 保存(`daidalos-store`、`.dai`)
 
-- [ ] スキーマ: `meta`(版・必要プラグインと版)、component ごとのテーブル、`mesh_cache`、`oplog`
-- [ ] 保存・読み込み・差分保存(変更された行だけ書く)・自動保存
-- [ ] 未知の component(プラグインがない)はバイナリのまま保持し、保存時に書き戻す
-- [ ] 表示メッシュのキャッシュを同梱し、カーネルなしでも表示できる
-- [ ] スキーマの移行(版番号ごとの移行関数)
-- [ ] ベンチ: 10 万要素の保存・読み込みが各 1 秒以内
+- [x] スキーマ: `meta`(版・必要プラグインと版)、component ごとのテーブル、`mesh_cache`、`oplog`
+- [x] 保存・読み込み・差分保存(変更された行だけ書く)・自動保存
+- [x] 未知の component(プラグインがない)はバイナリのまま保持し、保存時に書き戻す
+- [x] 表示メッシュのキャッシュを同梱し、カーネルなしでも表示できる
+- [x] スキーマの移行(版番号ごとの移行関数)
+- [x] ベンチ: 10 万要素の保存・読み込みが各 1 秒以内
 
 - 完了条件
-  - [ ] `factory2()` を作り、梁の断面変更 → Undo → Redo → 保存 → 読み込みで同じ状態に戻ることをテストで確認
-  - [ ] 梁 1 本の変更で、再計算される導出がその梁に関するものだけであることをテストで確認
+  - [x] `factory2()` を作り、梁の断面変更 → Undo → Redo → 保存 → 読み込みで同じ状態に戻ることをテストで確認
+  - [x] 梁 1 本の変更で、再計算される導出がその梁に関するものだけであることをテストで確認
 
 ### M2 形状(`daidalos-geom` / `daidalos-kernel`)
 
 #### M2.1 段 A
 
-- [ ] プロファイル(H 形鋼・角形鋼管・円形鋼管・矩形・円)× 押し出し方向 × 長さから、メッシュを直接生成
-- [ ] 同じ形状は 1 つのメッシュを共有し、インスタンス(変換行列)だけを持つ
-- [ ] LOD: 遠景は箱、近景は断面形状
-- [ ] 対象: 柱・梁・ブレース・ダクト(矩形・円形)・配管・スラブ(多角形の押し出し)・設備(カタログの箱・円柱・メッシュ)
+- [x] プロファイル(H 形鋼・角形鋼管・円形鋼管・矩形・円)× 押し出し方向 × 長さから、メッシュを直接生成
+- [x] 同じ形状は 1 つのメッシュを共有し、インスタンス(変換行列)だけを持つ
+- [x] LOD: 遠景は箱、近景は断面形状
+- [x] 対象: 柱・梁・ブレース・ダクト(矩形・円形)・配管・スラブ(多角形の押し出し)・設備(カタログの箱・円柱・メッシュ)
 
 #### M2.2 段 B
 
-- [ ] 壁の基準線・厚さ・高さから、平面形状(多角形)を作る
-- [ ] 壁どうしの取り合い(L 字・T 字・十字)を多角形演算で処理する
-- [ ] 開口(ドア・窓・シャッター)を、壁の立面多角形から引く
-- [ ] 床の穴・段差
-- [ ] 2.5D の多角形を押し出してメッシュにする
+- [x] 壁の基準線・厚さ・高さから、平面形状(多角形)を作る
+- [x] 壁どうしの取り合い(L 字・T 字・十字)を多角形演算で処理する
+- [x] 開口(ドア・窓・シャッター)を、壁の立面多角形から引く
+- [ ] 床の穴・段差(未完: 段差は未実装。穴は実装済み)
+- [x] 2.5D の多角形を押し出してメッシュにする
 
 #### M2.3 段 C(`daidalos-kernel`)
 
-- [ ] `solidcraft-kernel-api` のトレイトを使う薄い層を作る(ドメイン側は直接 SolidCore を呼ばない)
-- [ ] 非同期キュー: 要求 → ワーカースレッドで B-rep 計算 → テッセレーション → メッシュキャッシュ
-- [ ] 計算中は段 A の代替形状(外接箱など)を表示する
-- [ ] 段 C の回数と時間を計測し、ステータスバーと `dev.profile` に出す
-- [ ] 失敗時(ブーリアンの失敗など)は要素にエラーを付け、問題パネルに出す
+- [x] `solidcraft-kernel-api` のトレイトを使う薄い層を作る(ドメイン側は直接 SolidCore を呼ばない)
+- [x] 非同期キュー: 要求 → ワーカースレッドで B-rep 計算 → テッセレーション → メッシュキャッシュ
+- [x] 計算中は段 A の代替形状(外接箱など)を表示する
+- [x] 段 C の回数と時間を計測し、ステータスバーと `dev.profile` に出す
+- [x] 失敗時(ブーリアンの失敗など)は要素にエラーを付け、問題パネルに出す
 
 #### M2.4 共通
 
-- [ ] BVH(要素の外接箱)。干渉チェック・ピッキング・断面で使う
-- [ ] 断面の切断: 段 A は解析的に 2D の線分を出す。段 B は多角形を切る。段 C はカーネルで切る
-- [ ] 2 要素の干渉判定: 外接箱 → 凸包 → メッシュの三角形どうし。めり込み量(mm)を返す(設備の「-120 mm」)
-- [ ] ベンチ
-  - [ ] 段 A で 10 万要素の再生成が 16 ms 以内(差分のみの場合)
-  - [ ] 壁 500 枚と開口 300 個の段 B 再生成時間
-  - [ ] 段 C の代表ケース(ブラケット部品)の再生成時間
+- [x] BVH(要素の外接箱)。干渉チェック・ピッキング・断面で使う
+- [x] 断面の切断: 段 A は解析的に 2D の線分を出す。段 B は多角形を切る。段 C はカーネルで切る
+- [x] 2 要素の干渉判定: 外接箱 → 凸包 → メッシュの三角形どうし。めり込み量(mm)を返す(設備の「-120 mm」)(一部: めり込み量は凸包どうしの値なので、H 形鋼などの凹んだ形では大きめに出る)
+- [x] ベンチ
+  - [x] 段 A で 10 万要素の再生成が 16 ms 以内(差分のみの場合)
+  - [x] 壁 500 枚と開口 300 個の段 B 再生成時間
+  - [x] 段 C の代表ケース(ブラケット部品)の再生成時間
 
 - 完了条件
-  - [ ] `factory2` の全要素が段 A / B だけで形状化され、段 C が 0 件になる
-  - [ ] ブラケット部品の B-rep が SolidCore で作れる
+  - [x] `factory2` の全要素が段 A / B だけで形状化され、段 C が 0 件になる
+  - [x] ブラケット部品の B-rep が SolidCore で作れる
 
 ### M3 描画とビュー(`daidalos-render` / `daidalos-view`)
 
@@ -437,41 +437,41 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 
 #### M4.1 コマンドレジストリ
 
-- [ ] `Command { id, title, group, workspaces, when, args_schema, undo, permissions, key, icon, ctx, tier }`
-- [ ] when 式の言語: `workspace == struct && selection.any(Beam)`、`undo.available`、`opt.has_result` など。モックの条件(常に / 何か選択中 / 梁・壁・設備・柱を選択中 / 元に戻せる変更がある / 最適化の結果がある)がすべて書ける
-- [ ] when が偽のときの理由文字列を返す(パレットとリボンのツールチップに出す)
-- [ ] 引数スキーマ(JSON Schema の部分集合)。UI のダイアログ・Python の関数シグネチャ・MCP のツール定義を同じスキーマから作る
-- [ ] 実行経路を 1 つにする: 権限チェック → Tx 開始 → 実行 → commit → 操作ログ。入口(UI・Python・MCP・CLI)に関係なく同じ
-- [ ] ショートカットの登録と衝突検出
-- [ ] コマンドの検索(あいまい一致、日本語、ローマ字読み)と順位付け(ワークスペース一致・選択との一致・最近の利用)
+- [x] `Command { id, title, group, workspaces, when, args_schema, undo, permissions, key, icon, ctx, tier }`
+- [x] when 式の言語: `workspace == struct && selection.any(Beam)`、`undo.available`、`opt.has_result` など。モックの条件(常に / 何か選択中 / 梁・壁・設備・柱を選択中 / 元に戻せる変更がある / 最適化の結果がある)がすべて書ける
+- [x] when が偽のときの理由文字列を返す(パレットとリボンのツールチップに出す)
+- [x] 引数スキーマ(JSON Schema の部分集合)。UI のダイアログ・Python の関数シグネチャ・MCP のツール定義を同じスキーマから作る
+- [x] 実行経路を 1 つにする: 権限チェック → Tx 開始 → 実行 → commit → 操作ログ。入口(UI・Python・MCP・CLI)に関係なく同じ
+- [x] ショートカットの登録と衝突検出
+- [x] コマンドの検索(あいまい一致、日本語、ローマ字読み)と順位付け(ワークスペース一致・選択との一致・最近の利用)
 
 #### M4.2 プラグイン(`daidalos-contrib`)
 
-- [ ] `plugin.toml` の解析(モックの `#architecture` の例と同じ形式)
-  - [ ] `id` / `version` / `api` / `tier` / `entry` / `requires` / `activation`
-  - [ ] `[permissions]` read / write / net / fs
-  - [ ] `contributes.*`: commands / menus / keybindings / workspaces / tools / inspectors / panels / components / rules / validators / optimizers / solvers / io / settings / l10n
-- [ ] 発見: `domains/*`(組み込み)、ユーザーのプラグインディレクトリ、`.dpk`
-- [ ] 依存解決(semver)。解決できないプラグインは無効にし、理由をアドインパネルに出す
-- [ ] 静的な登録: コードを読み込まずにコマンド・メニュー・インスペクタ・パネルを登録
-- [ ] 遅延アクティベーション: `onCommand:*`、`onWorkspace:*`、`onOpen:*.ifc` の事象で初めてロード
-- [ ] 有効 / 無効の切替(アドインパネル)。無効にすると、そのプラグインのリボン・パネル・インスペクタが即座に消える
-- [ ] 権限: 宣言外の component への書き込みを実行時に拒否する
-- [ ] 衝突: 同じキー・同じ component への書き込みを検出して表示する(後から入れたものが黙って勝たない)
-- [ ] 性能予算: ルールの実行時間・メモリ・呼び出し回数をプラグインごとに計測し、超過したものをジョブ側へ回す
-- [ ] ホットリロード(`dev.reload`): WASM・Python・Rhai
+- [x] `plugin.toml` の解析(モックの `#architecture` の例と同じ形式)
+  - [x] `id` / `version` / `api` / `tier` / `entry` / `requires` / `activation`
+  - [x] `[permissions]` read / write / net / fs
+  - [x] `contributes.*`: commands / menus / keybindings / workspaces / tools / inspectors / panels / components / rules / validators / optimizers / solvers / io / settings / l10n
+- [x] 発見: `domains/*`(組み込み)、ユーザーのプラグインディレクトリ、`.dpk`(一部: `.dpk` は見つけるだけで、読み込みは署名検証と一緒に M7)
+- [x] 依存解決(semver)。解決できないプラグインは無効にし、理由をアドインパネルに出す
+- [x] 静的な登録: コードを読み込まずにコマンド・メニュー・インスペクタ・パネルを登録
+- [x] 遅延アクティベーション: `onCommand:*`、`onWorkspace:*`、`onOpen:*.ifc` の事象で初めてロード
+- [x] 有効 / 無効の切替(アドインパネル)。無効にすると、そのプラグインのリボン・パネル・インスペクタが即座に消える
+- [x] 権限: 宣言外の component への書き込みを実行時に拒否する
+- [x] 衝突: 同じキー・同じ component への書き込みを検出して表示する(後から入れたものが黙って勝たない)
+- [x] 性能予算: ルールの実行時間・メモリ・呼び出し回数をプラグインごとに計測し、超過したものをジョブ側へ回す(一部: 実行時間と回数だけ。メモリは未計測)
+- [x] ホットリロード(`dev.reload`): WASM・Python・Rhai(一部: manifest の読み直しと登録し直しだけ。WASM・Python・Rhai のコードの読み直しは M6・M7)
 
 #### M4.3 ジョブ(`daidalos-job`)
 
-- [ ] ジョブ: 名前・進捗(0〜1)・ログ・キャンセル・結果(ChangeSet / 場のデータ / 時系列)
-- [ ] スレッドプール(CPU)と GPU キュー
-- [ ] 結果の ChangeSet は「確認してから適用」。自動適用の設定も可
-- [ ] ジョブ・ログのパネルに時刻・プラグイン ID・メッセージを流す(モックの下部ペイン)
+- [x] ジョブ: 名前・進捗(0〜1)・ログ・キャンセル・結果(ChangeSet / 場のデータ / 時系列)
+- [x] スレッドプール(CPU)と GPU キュー(一部: CPU のスレッドプールだけ。GPU キューは M13 の GPU-LBM と一緒に作る)
+- [x] 結果の ChangeSet は「確認してから適用」。自動適用の設定も可
+- [x] ジョブ・ログのパネルに時刻・プラグイン ID・メッセージを流す(モックの下部ペイン)
 
 - 完了条件
-  - [ ] モックの 20 プラグインの `plugin.toml` を(中身は空のコマンドで)全部書き、すべてのコマンドがレジストリに並ぶ
-  - [ ] when の条件どおりに有効 / 無効が切り替わることをテストで確認
-  - [ ] プラグイン 200 個(ダミー)を入れても起動が 1.5 秒以内
+  - [x] モックの 20 プラグインの `plugin.toml` を(中身は空のコマンドで)全部書き、すべてのコマンドがレジストリに並ぶ
+  - [x] when の条件どおりに有効 / 無効が切り替わることをテストで確認
+  - [x] プラグイン 200 個(ダミー)を入れても起動が 1.5 秒以内
 
 ### M5 UI シェル(`daidalos-shell` / `daidalos-declui` / `apps/daidalos-desktop`)
 
@@ -978,3 +978,44 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 | tier | プラグインの実行形態(native / wasm / python / script) |
 | ワークスペース | ドメインごとの画面構成(リボン・パネル・表示スタイル・既定ビュー) |
 | when | コマンドが使える条件の式 |
+
+## 11. 進捗と現状の課題(2026-12-06 時点)
+
+### 進捗
+
+| マイルストーン | 状態 | PR |
+|---|---|---|
+| M0 リポジトリ基盤 | 完了 | #3 |
+| M1 コアモデル | 完了 | #3 |
+| M2 形状 | 完了(床の段差だけ未実装) | #6 |
+| M3 描画とビュー | 未着手 | |
+| M4 コマンドとプラグイン基盤 | 完了(一部は M5〜M7 で仕上げる) | #5 |
+| CI を Ubuntu だけにする | 完了 | #4 |
+| M5〜M15 | 未着手 | |
+
+ベンチの結果(手元の計測):
+
+| 項目 | 結果 | 予算 |
+|---|---|---|
+| 10 万要素のうち 1 要素を段 A で再生成 | 1.65 µs | 16 ms |
+| 10 万要素のうち 1,000 要素を段 A で再生成 | 1.26 ms | 16 ms |
+| 10 万要素を段 A で全部再生成 | 59.5 ms | — |
+| 壁 500 枚 + 開口 300 個を段 B で全部再生成 | 10.1 ms | — |
+| ブラケット部品の B-rep(段 C、SolidCore) | 約 28 ms | 計測のみ |
+| ダミー 200 個を含むプラグイン 220 個の登録 | 7.9 ms | 1.5 秒 |
+| コマンド 1,129 個からの検索 | 0.56 ms | — |
+
+### 現状の課題
+
+- **画面がまだない。** ライブラリのクレートとテスト・ベンチだけで、実行できるアプリ(`apps/`)はない。モデル・形状・Undo を目で確かめられるのは M3 のビューア以降。次は M3 を優先する。
+- **10 万要素を 60 fps で描けるかは未検証。** 形状の再生成は予算内だが、描画の性能は M3 で初めて測れる。
+- **solidcraft の内部 API に依存している。** テッセレーション(`Body::mesh`)と断面(`plane_section_regions`)は `solidcraft-kernel-api` にトレイトがないため、`daidalos-kernel` の中だけで SolidCore を直接呼んでいる。solidcraft の版を上げるときに壊れやすい。上流に API の追加を提案するか、版を上げるたびにここを確かめる。
+- **干渉のめり込み量が凹んだ形で大きめに出る。** 凸包どうしの押し戻し量で近似しているため。干渉しているかどうかの判定は三角形どうしで正確。設備の干渉リストで数値が問題になれば、三角形 BVH を使った正確な計算に替える。
+- **段 C の B-rep をメモリから捨てていない。** 断面を取るために全部残している。部品が多くなったら最近使ったものだけにする。
+- **段 B の壁の取り合い相手を線形に探している。** 壁が数千を超えたら BVH で引く。
+- **予算超過の処理が途中まで。** DAG の導出は超過を記録して `run_deferred` で実行できるが、`daidalos-job` に投げて結果を戻す配線はない。プラグインの予算はメモリを測っていない。
+- **プラグインのコードを読み込む仕組みはまだない。** 20 プラグインの `plugin.toml` は登録できるが、ローダがないので実行すると「未実装」を返す。native は M5 以降、Python は M6、WASM と `.dpk` の署名は M7。
+- **CI は Ubuntu だけ。** Windows・macOS での動作は確かめていない。配布(M15)の前に、リリース時だけ 3 OS で回すジョブを足す。
+- **ディスク使用量が大きい。** solidcraft を含むビルドで target が数十 GB になる。手元では `CARGO_INCREMENTAL=0` と debuginfo なしでビルドしている。
+- **未決事項:** Undo の履歴をファイルを開き直した後も残すかどうか。テストモデル名 `factory2`(第2工場)をより分かりやすい名前に変えるかどうか。
+
