@@ -1,6 +1,6 @@
 [package]
 name = "daidalos-kernel"
-description = "段 C: solidcraft(SolidCore)への接続。M0 では取り込みの動作確認だけを置く"
+description = "段 C: solidcraft-kernel-api のトレイト越しに SolidCore で B-rep を作る非同期キュー"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,18 @@ publish = false
 [lints]
 workspace = true
 
-[dev-dependencies]
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-geom = { workspace = true }
 solidcraft-kernel = { workspace = true }
 solidcraft-kernel-api = { workspace = true }
+
+[dev-dependencies]
+daidalos-dag = { workspace = true }
+serde = { workspace = true }
+daidalos-testkit = { workspace = true }
+criterion = { workspace = true }
+
+[[bench]]
+name = "kernel"
+harness = false

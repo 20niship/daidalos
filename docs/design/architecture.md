@@ -40,7 +40,8 @@
 | `daidalos-core` | `Document`(`bevy_ecs::World` を包む)、`ElementId`、component の登録、Tx / Undo / Redo、ChangeSet、操作ログ、Snapshot、Arrow 書き出し |
 | `daidalos-dag` | 導出 component の差分再計算・循環検出・計測・予算超過の切り出し |
 | `daidalos-store` | `.dai`(SQLite)の保存・読み込み・差分保存([file-format.md](file-format.md)) |
-| `daidalos-kernel` | 段 C(SolidCore)への接続。M0 では取り込みの動作確認だけ |
+| `daidalos-geom` | 段 A・B の形状、BVH、断面、干渉(M2) |
+| `daidalos-kernel` | 段 C: `Modelling` トレイト越しに SolidCore で B-rep、非同期キュー、計測(M2) |
 | `daidalos-testkit` | サンプルモデル(`factory2()`) |
 
 - 要素は bevy の Entity だが、外へは永続の `ElementId`(u64、削除しても再利用しない)だけを見せる

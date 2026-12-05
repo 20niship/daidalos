@@ -12,6 +12,8 @@ license = "MIT"
 daidalos-units = { path = "crates/daidalos-units" }
 daidalos-core = { path = "crates/daidalos-core" }
 daidalos-dag = { path = "crates/daidalos-dag" }
+daidalos-geom = { path = "crates/daidalos-geom" }
+daidalos-store = { path = "crates/daidalos-store" }
 daidalos-testkit = { path = "crates/daidalos-testkit" }
 daidalos-command = { path = "crates/daidalos-command" }
 daidalos-job = { path = "crates/daidalos-job" }
@@ -29,6 +31,8 @@ serde = { version = "1.0.229", features = ["derive"] }
 # float_roundtrip: f64 を保存・読み込みしてもビット単位で同じ値に戻す
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
+# 段 B の多角形演算(ブーリアンは内部で i_overlay)と三角形分割(earcut)
+geo = { version = "0.34.0", default-features = false, features = ["earcut"] }
 toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse"] }
 semver = { version = "1.0.28", features = ["serde"] }
 rayon = "1.12.0"

@@ -1,6 +1,6 @@
 [package]
 name = "daidalos-testkit"
-description = "テスト・ベンチ用のサンプルモデル(factory2 など)"
+description = "テスト・ベンチ用のサンプルモデル(factory2 など)と、その形状の作り方"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,5 +12,6 @@ workspace = true
 [dependencies]
 daidalos-core = { workspace = true }
 daidalos-dag = { workspace = true }
+daidalos-geom = { workspace = true }
 daidalos-units = { workspace = true }
 serde = { workspace = true }
