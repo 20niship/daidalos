@@ -1,0 +1,97 @@
+//! 全ドメインで共通に使う基本 component。`Document::new` が `core` として登録する。
+
+use bevy_ecs::component::Component;
+use serde::{Deserialize, Serialize};
+
+use crate::ElementId;
+
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct Name(pub String);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Kind {
+    Level,
+    Grid,
+    /// ファミリのタイプ(パラメータを持ち、要素が `TypeRef` で参照する)
+    Type,
+    Wall,
+    Slab,
+    Roof,
+    Opening,
+    Column,
+    Beam,
+    Brace,
+    Equipment,
+    Pipe,
+    Duct,
+}
+
+/// 要素が属するレベル要素
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Level(pub ElementId);
+
+/// レベル要素の高さ(m)
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct Elevation(pub f64);
+
+/// 通り芯要素の基準線(平面、m)
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GridLine {
+    pub start: [f64; 2],
+    pub end: [f64; 2],
+}
+
+/// 要素が乗る通り芯要素(柱なら交点の 2 本)
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct GridRef(pub Vec<ElementId>);
+
+/// 位置(m)と z 軸まわりの回転(rad)
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct Transform {
+    pub translation: [f64; 3],
+    pub rotation_z: f64,
+}
+
+/// 要素のタイプ要素。タイプの component を継承する(`Document::get_inherited`)
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TypeRef(pub ElementId);
+
+/// ファミリ名(タイプ要素に付ける。例: `H形鋼`)
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct Family(pub String);
+
+/// 表示・集計のカテゴリ(例: `構造柱`)
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct Category(pub String);
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Visibility(pub bool);
+
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct Tag(pub Vec<String>);
+
+pub(crate) fn register(doc: &mut crate::Document) {
+    use crate::ComponentInfo as C;
+    use daidalos_units::Unit;
+    let r = [
+        doc.register::<Name>(C::new("Name", "core")),
+        doc.register::<Kind>(C::new("Kind", "core")),
+        doc.register::<Level>(C::new("Level", "core")),
+        doc.register::<Elevation>(C::new("Elevation", "core").unit(Unit::M).default_value(&Elevation(0.0))),
+        doc.register::<GridLine>(C::new("GridLine", "core").unit(Unit::M)),
+        doc.register::<GridRef>(C::new("GridRef", "core").py_name("grid")),
+        doc.register::<Transform>(
+            C::new("Transform", "core")
+                .unit(Unit::M)
+                .default_value(&Transform::default()),
+        ),
+        doc.register::<TypeRef>(C::new("TypeRef", "core").py_name("type")),
+        doc.register::<Family>(C::new("Family", "core")),
+        doc.register::<Category>(C::new("Category", "core")),
+        doc.register::<Visibility>(C::new("Visibility", "core").default_value(&Visibility(true))),
+        doc.register::<Tag>(C::new("Tag", "core")),
+    ];
+    r.into_iter()
+        .collect::<crate::Result<()>>()
+        .expect("core の component は重複しない");
+}

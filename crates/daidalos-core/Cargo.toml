@@ -1,0 +1,28 @@
+[package]
+name = "daidalos-core"
+description = "ECS の要素と component、要素 ID、Tx / Undo、ChangeSet、操作ログ、Snapshot、Arrow 書き出し"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-units = { workspace = true }
+bevy_ecs = { workspace = true }
+arrow-array = { workspace = true }
+arrow-schema = { workspace = true }
+serde_arrow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }
+criterion = { workspace = true }
+
+[[bench]]
+name = "core"
+harness = false
