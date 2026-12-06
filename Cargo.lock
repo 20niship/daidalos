@@ -1470,6 +1470,7 @@ dependencies = [
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-render",
+ "daidalos-store",
  "daidalos-testkit",
  "daidalos-view",
  "pollster",

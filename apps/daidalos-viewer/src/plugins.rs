@@ -11,7 +11,10 @@ use daidalos_testkit::{H_SECTIONS, Section};
 use serde_json::{Value, json};
 
 /// ビューアが実装しているコマンド。これ以外はレジストリに載るだけで「未実装」
-pub const IMPLEMENTED: [&str; 6] = [
+pub const IMPLEMENTED: [&str; 9] = [
+    "core.save",
+    "core.saveas",
+    "core.open",
     "core.undo",
     "core.redo",
     "core.select.none",

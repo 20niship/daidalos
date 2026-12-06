@@ -130,7 +130,14 @@ impl Shell {
                 }
                 // タイトル: 残りの中央
                 let view = &self.tabs[self.tab].name;
-                let (a, b) = ("Daidalos", format!("  ·  {} · {view}", self.app.title));
+                let (a, b) = (
+                    "Daidalos",
+                    format!(
+                        "  ·  {}{} · {view}",
+                        self.app.title,
+                        if self.app.unsaved() { " *" } else { "" }
+                    ),
+                );
                 let (wa, wb) = (
                     text_w(ui.painter(), a, bold(st::F_BODY)),
                     text_w(ui.painter(), &b, body(st::F_BODY)),

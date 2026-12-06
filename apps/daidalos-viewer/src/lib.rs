@@ -95,6 +95,12 @@ pub struct App {
     view_index: usize,
     /// 開いた時点の Undo の数。モデルを作った Tx までは戻さない
     base_undo: usize,
+    /// 開いている・保存したプロジェクト(`.dai`)。新規のものは None
+    project: Option<(std::path::PathBuf, daidalos_store::Store)>,
+    /// 最後に保存・読み込みしたときの Undo の数(今と違えば未保存)
+    saved_undo: usize,
+    /// アプリが、シェルにファイルダイアログ付きで実行してほしいコマンド(保存先がないときの Ctrl S など)
+    want_dialog: Option<String>,
     /// 平面図で動かしている作図ツール(壁・設備の配置)
     pub tool: Option<Tool>,
     /// 断面図を出しているときの切断線
@@ -164,6 +170,9 @@ impl App {
             overlay: true,
             view_index: 0,
             base_undo: doc_undo,
+            project: None,
+            saved_undo: doc_undo,
+            want_dialog: None,
             tool: None,
             section_cut: None,
             jobs: Vec::new(),
@@ -191,6 +200,8 @@ impl App {
         *self.geom_handle.lock().expect("lock") = self.geom.clone();
         self.title = title.into();
         self.base_undo = self.doc.undo_len();
+        self.saved_undo = self.base_undo;
+        self.project = None;
         self.scene = Scene::build(&self.doc);
         self.scene_dirty = false;
         let a = self.aspect3d();
@@ -206,6 +217,55 @@ impl App {
         self.sheet = None;
         self.play = None;
         self.note_selection();
+    }
+
+    /// ダイアログを開いて実行してほしいコマンドがあれば取り出す(シェルが毎フレーム呼ぶ)
+    pub fn take_dialog(&mut self) -> Option<String> {
+        self.want_dialog.take()
+    }
+
+    /// 保存していない変更があるか
+    pub fn unsaved(&self) -> bool {
+        self.doc.undo_len() != self.saved_undo
+    }
+
+    /// 開いているプロジェクトのパス(新規なら None)
+    pub fn project_path(&self) -> Option<&std::path::Path> {
+        self.project.as_ref().map(|p| p.0.as_path())
+    }
+
+    /// `.dai` に保存する。`path` を渡すと名前を付けて保存、None なら今のファイルに上書き(差分だけ書く)
+    pub fn save_project(&mut self, path: Option<&std::path::Path>) -> Result<String, String> {
+        if let Some(p) = path {
+            let store = daidalos_store::Store::create(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            self.project = Some((p.to_path_buf(), store));
+        }
+        let Some((p, store)) = &mut self.project else {
+            return Err("保存先がありません。名前を付けて保存してください".into());
+        };
+        let st = store.save(&mut self.doc).map_err(|e| format!("{}: {e}", p.display()))?;
+        self.saved_undo = self.doc.undo_len();
+        self.title = p
+            .file_stem()
+            .map_or("無題".into(), |n| n.to_string_lossy().into_owned());
+        Ok(format!(
+            "保存しました({}、{} 行)→ {}",
+            if st.full { "全体" } else { "差分" },
+            st.rows,
+            p.display()
+        ))
+    }
+
+    /// `.dai` を開く(今のモデルは置き換える)
+    pub fn open_project(&mut self, path: &std::path::Path) -> Result<String, String> {
+        let m = domains::open(path)?;
+        let store = daidalos_store::Store::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let title = path
+            .file_stem()
+            .map_or("無題".into(), |n| n.to_string_lossy().into_owned());
+        self.replace(&title, m);
+        self.project = Some((path.to_path_buf(), store));
+        Ok(format!("開きました: {} 要素 ← {}", self.doc.len(), path.display()))
     }
 
     /// 新規プロジェクト: `arch`(通り芯だけ)、`factory`(設備を除いた factory2)
@@ -674,6 +734,25 @@ impl App {
 
     /// 引数付きで実行する(インスペクタの「適用」など)。経路は [`App::command`] と同じ
     pub fn command_args(&mut self, id: &str, args: serde_json::Value) {
+        if matches!(id, "core.save" | "core.saveas" | "core.open") {
+            let path = args
+                .get("path")
+                .and_then(|p| p.as_str())
+                .filter(|p| !p.is_empty())
+                .map(std::path::PathBuf::from);
+            if id == "core.save" && path.is_none() && self.project.is_none() {
+                self.want_dialog = Some("core.saveas".into());
+                return;
+            }
+            let r = match (id, path) {
+                ("core.save", p) => self.save_project(p.as_deref()),
+                ("core.saveas", Some(p)) => self.save_project(Some(&p)),
+                ("core.open", Some(p)) => self.open_project(&p),
+                _ => Err("ファイルのパスが要ります".into()),
+            };
+            self.status = r.unwrap_or_else(|e| format!("{id} に失敗: {e}"));
+            return;
+        }
         // 座標のない arch.wall / fac.place は、平面図でクリックして作図するツールを始める
         let has = |k: &str| args.get(k).is_some();
         let tool = match id {
@@ -995,7 +1074,15 @@ impl App {
             flags.push(format!("一時非表示 {}", self.view.hidden.len()));
         }
         let lines = [
-            (format!("Daidalos ビューア — {}", self.title), 15.0, ink),
+            (
+                format!(
+                    "Daidalos ビューア — {}{}",
+                    self.title,
+                    if self.unsaved() { " *" } else { "" }
+                ),
+                15.0,
+                ink,
+            ),
             (
                 format!(
                     "要素 {} | 描画 {} | 表示: {} | {:.0} fps ({:.2} ms) | Undo {} / Redo {}",
