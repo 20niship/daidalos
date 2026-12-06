@@ -19,6 +19,9 @@ daidalos-command = { workspace = true }
 daidalos-contrib = { workspace = true }
 daidalos-arch = { workspace = true }
 daidalos-factory = { workspace = true }
+daidalos-civil = { workspace = true }
+daidalos-pointcloud = { workspace = true }
+daidalos-construct = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }

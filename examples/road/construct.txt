@@ -1,0 +1,5 @@
+# 施工の例(M11.3)。factory2 に工程表を割り当て、4D 再生・干渉チェック・クレーンの揚重判定。
+cmd con.4d {"csv": "examples/road/schedule.csv"}
+cmd con.play {"date": "2026-05-25"}
+cmd con.clash {}
+cmd con.crane {"x": 0, "y": 0}

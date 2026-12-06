@@ -227,6 +227,11 @@ impl Shell {
                         if self.ws_id == "factory" {
                             self.declui(ui, t, &daidalos_factory::catalog_panel(), &mut acts);
                         }
+                        if matches!(self.ws_id.as_str(), "civil" | "pc" | "construct")
+                            && let Some(j) = self.domain_panel()
+                        {
+                            self.declui(ui, t, &j, &mut acts);
+                        }
                         ui.add_space(3.0);
                         tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked);
                     });
@@ -701,6 +706,9 @@ impl Shell {
         match self.ws_id.as_str() {
             "arch" => Some(daidalos_arch::panel(&self.app.doc)),
             "factory" => Some(daidalos_factory::result_panel(&self.app.doc)),
+            "civil" => Some(daidalos_civil::panel(&self.app.doc)),
+            "pc" => Some(daidalos_pointcloud::panel(&self.app.doc)),
+            "construct" => Some(daidalos_construct::panel(&self.app.doc, self.app.play)),
             _ => None,
         }
     }

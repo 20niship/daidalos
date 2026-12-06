@@ -1,0 +1,17 @@
+[package]
+name = "gen-road"
+description = "M11 の例のデータ(合成の地形 LandXML・工場の点群スキャン PLY/LAS)を作る小さなバイナリ(出力は Git に上げない)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-civil = { workspace = true }
+daidalos-pointcloud = { workspace = true }
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-testkit = { workspace = true }

@@ -1154,6 +1154,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-civil"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-io",
+ "daidalos-testkit",
+ "daidalos-units",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-command"
 version = "0.1.0"
 dependencies = [
@@ -1162,6 +1178,20 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "wana_kana",
+]
+
+[[package]]
+name = "daidalos-construct"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-testkit",
+ "daidalos-view",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1300,6 +1330,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-pointcloud"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-testkit",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-py"
 version = "0.1.0"
 dependencies = [
@@ -1338,13 +1382,16 @@ name = "daidalos-shell"
 version = "0.1.0"
 dependencies = [
  "daidalos-arch",
+ "daidalos-civil",
  "daidalos-command",
+ "daidalos-construct",
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-declui",
  "daidalos-factory",
  "daidalos-io",
  "daidalos-job",
+ "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-render",
  "daidalos-testkit",
@@ -1410,7 +1457,9 @@ name = "daidalos-viewer"
 version = "0.1.0"
 dependencies = [
  "daidalos-arch",
+ "daidalos-civil",
  "daidalos-command",
+ "daidalos-construct",
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-dag",
@@ -1418,6 +1467,7 @@ dependencies = [
  "daidalos-geom",
  "daidalos-io",
  "daidalos-job",
+ "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-render",
  "daidalos-testkit",
@@ -1931,6 +1981,17 @@ version = "0.1.0"
 dependencies = [
  "daidalos-io",
  "daidalos-store",
+ "daidalos-testkit",
+]
+
+[[package]]
+name = "gen-road"
+version = "0.1.0"
+dependencies = [
+ "daidalos-civil",
+ "daidalos-command",
+ "daidalos-core",
+ "daidalos-pointcloud",
  "daidalos-testkit",
 ]
 

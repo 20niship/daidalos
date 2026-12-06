@@ -1,4 +1,4 @@
-# 施工。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 施工。docs/mock/ui.html の定義から作成。実装は domains/construct(daidalos-construct)
 id = "dd.construct"
 name = "施工"
 version = "0.1.0"
@@ -10,7 +10,7 @@ activation = ["onWorkspace:construct", "onCommand:con.*"]
 
 [permissions]
 read = ["Kind", "Section"]
-write = ["Schedule", "Phase"]
+write = ["Schedule", "Phase", "Clash", "Crane"]
 net = false
 fs = []
 
@@ -26,15 +26,35 @@ title = "工程を割り当て"
 yomi = "こうていをわりあて"
 group = "4D"
 workspaces = ["construct"]
-when = "selection.any()"
-ctx = true
+
+
+[[contributes.commands.args]]
+name = "csv"
+type = "string"
+title = "工程表(CSV)"
+description = "code,name,開始,終了,rule(Kind か Kind:名前の glob、| 区切り)"
+format = "path-open"
+
+[[contributes.commands.args]]
+name = "task"
+type = "string"
+title = "タスクのコード"
+description = "選択した要素をこのタスクに割り当てる"
 
 [[contributes.commands]]
 id = "con.play"
+undo = false
 title = "施工ステップを再生"
 yomi = "せこうすてっぷをさいせい"
 group = "4D"
 workspaces = ["construct"]
+
+
+[[contributes.commands.args]]
+name = "date"
+type = "string"
+title = "日付"
+description = "YYYY-MM-DD。省略すると全工程の完了"
 
 [[contributes.commands]]
 id = "con.clash"
@@ -43,8 +63,36 @@ yomi = "かんしょうちぇっく"
 group = "調整"
 workspaces = ["construct", "struct"]
 
+
+[[contributes.commands.args]]
+name = "tol_mm"
+type = "number"
+title = "許容"
+description = "mm。これを超えるめり込みを干渉とする"
+default = 5.0
+
+[[contributes.commands.args]]
+name = "exclude"
+type = "string"
+title = "除外ルール"
+description = "Kind-Kind をカンマ区切り。省略すると接合の組を除く"
+
+[[contributes.commands.args]]
+name = "target"
+type = "integer"
+title = "干渉の ID"
+description = "状態を変えるとき"
+
+[[contributes.commands.args]]
+name = "state"
+type = "string"
+title = "状態"
+description = ""
+enum = ["新規", "確認済み", "解決"]
+
 [[contributes.commands]]
 id = "con.qty"
+undo = false
 title = "数量を拾う"
 yomi = "すうりょうをひろう"
 group = "積算"
@@ -56,6 +104,28 @@ title = "揚重計画"
 yomi = "ようじゅうけいかく"
 group = "仮設"
 workspaces = ["construct"]
+
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "table"
+type = "string"
+title = "定格荷重表"
+description = "半径:t をカンマ区切り"
+default = "10:120,20:70,30:45,40:30"
 
 [[contributes.menus]]
 command = "con.4d"

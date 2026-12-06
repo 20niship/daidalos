@@ -15,6 +15,9 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     }
     daidalos_arch::register(&mut doc);
     daidalos_factory::register(&mut doc);
+    daidalos_civil::register(&mut doc);
+    daidalos_pointcloud::register(&mut doc);
+    daidalos_construct::register(&mut doc);
     let mut dag = Dag::new();
     daidalos_testkit::rules(&mut dag, &doc).expect("導出は循環しない");
     daidalos_arch::rules(&mut dag, &doc).expect("導出は循環しない");
@@ -86,5 +89,12 @@ pub fn factory_blank() -> (Document, Dag, Geom) {
         tx.despawn(id).expect("ある");
     }
     tx.commit(Op::new("設備を除く", Source::Api));
+    attach(doc)
+}
+
+/// 土木の新規プロジェクト: 形状のない空のモデル(地形・線形は `civil.*` コマンドで作る)
+pub fn road_blank() -> (Document, Dag, Geom) {
+    let mut doc = Document::new();
+    daidalos_testkit::register(&mut doc);
     attach(doc)
 }
