@@ -1,18 +1,20 @@
-//! タイトルバー・ワークスペースタブ・リボン・アクティビティバー・ステータスバー・コマンドパレット。
+//! タイトルバー・ワークスペースタブ・リボン・オプションバー・アクティビティバー・ステータスバー・コマンドパレット。
 
 use daidalos_command::Tier;
-use egui::{
-    Align, Align2, Color32, FontId, Key, Layout, Modifiers, Panel, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2,
-};
+use egui::{Align2, Color32, Id, Key, Modifiers, Panel, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use crate::app::{Bottom, PaletteState, STATUS_H, Shell, TITLE_H, WS_H, fill, implemented};
+use crate::app::{Bottom, PaletteState, Shell, TITLE_H, WS_H, fill, implemented};
+use crate::icons;
 use crate::palette;
-use crate::ribbon::{self, Button, Group};
+use crate::ribbon::{Button, Group};
+use crate::style::{self as st, R, R_LG, R_SM, body, bold, mono, text, text_w};
 use crate::theme::Theme;
 use crate::workspace::SideTab;
 
-const RIBBON_H: f32 = 108.0;
+pub const RIBBON_H: f32 = 102.0;
+pub const OPT_H: f32 = 30.0;
 const LABEL_W: f32 = 72.0;
+const GROUP_PAD: f32 = 3.0;
 
 fn tier_badge(t: Tier) -> Option<&'static str> {
     match t {
@@ -21,6 +23,10 @@ fn tier_badge(t: Tier) -> Option<&'static str> {
         Tier::Script => Some("S"),
         Tier::Native => None,
     }
+}
+
+fn hit(ui: &Ui, r: Rect, id: impl std::hash::Hash + std::fmt::Debug) -> Response {
+    ui.interact(r, ui.scope_id().with(id), Sense::click())
 }
 
 impl Shell {
@@ -32,53 +38,108 @@ impl Shell {
             .exact_size(TITLE_H)
             .frame(fill(t.chrome))
             .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(46.0, TITLE_H), Sense::hover());
-                    ui.painter().rect_filled(r, 0.0, t.accent.color());
-                    ui.painter().text(
-                        r.center(),
-                        Align2::CENTER_CENTER,
-                        "D",
-                        FontId::proportional(16.0),
-                        t.accent_ink.color(),
-                    );
-                    let view = &self.tabs[self.tab].name;
-                    ui.label(
-                        RichText::new(format!("Daidalos — {} — {view}", self.app.title)).color(t.chrome_ink.color()),
-                    );
-                    ui.add_space(12.0);
-                    for (id, label, tip) in [
-                        ("core.undo", "戻", "元に戻す(Ctrl Z)"),
-                        ("core.redo", "進", "やり直し(Ctrl Y)"),
-                    ] {
-                        let b = ui
-                            .button(RichText::new(label).color(t.chrome_ink.color()))
-                            .on_hover_text(tip);
-                        if b.clicked() {
-                            quick = Some(id);
-                        }
+                let r = ui.max_rect();
+                let cy = r.center().y;
+                let ink = t.chrome_ink.color();
+                let mute = t.chrome_mute.color();
+                st::hline(ui.painter(), r, r.bottom() - 0.5, t.chrome_line.color());
+                // アプリボタン 46x34
+                let app = Rect::from_min_size(r.min, vec2(46.0, TITLE_H));
+                ui.painter().rect_filled(app, 0.0, t.accent.color());
+                text(
+                    ui.painter(),
+                    app.center(),
+                    Align2::CENTER_CENTER,
+                    "D",
+                    bold(16.0),
+                    t.accent_ink.color(),
+                );
+                // クイックアクセス: 26x26、間 1px
+                let mut x = app.right() + 8.0;
+                for (id, icon, tip) in [
+                    ("core.undo", "undo", "元に戻す(Ctrl Z)"),
+                    ("core.redo", "redo", "やり直し(Ctrl Y)"),
+                ] {
+                    let b = Rect::from_center_size(pos2(x + 13.0, cy), vec2(26.0, 26.0));
+                    let resp = hit(ui, b, id).on_hover_text(tip);
+                    if resp.hovered() {
+                        ui.painter().rect_filled(b, R, t.chrome2.color());
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.add_space(8.0);
-                        if ui
-                            .button(RichText::new(format!("テーマ: {}", t.name)).color(t.chrome_ink.color()))
-                            .on_hover_text("クリックでテーマを切り替える(dark / light / themes/*.toml)")
-                            .clicked()
-                        {
-                            next_theme = Some(self.themes.next(&t.name).to_string());
-                        }
-                        let n = self.app.host().registry().len();
-                        let search = ui.add_sized(
-                            [280.0, 22.0],
-                            egui::Button::new(
-                                RichText::new(format!("コマンドを検索({n} 件)  Ctrl K")).color(t.chrome_mute.color()),
-                            )
-                            .fill(t.chrome2.color())
-                            .stroke(Stroke::new(1.0, t.chrome_line.color())),
-                        );
-                        open_palette |= search.clicked();
-                    });
-                });
+                    icons::draw(ui.painter(), icon, b.center(), 16.0, ink);
+                    if resp.clicked() {
+                        quick = Some(id);
+                    }
+                    x += 27.0;
+                }
+                // 右端から: コマンド検索 250x24、テーマ切替(vtabs)
+                let n = self.app.host().registry().len();
+                let pal = Rect::from_min_size(pos2(r.right() - 8.0 - 250.0, cy - 12.0), vec2(250.0, 24.0));
+                let resp = hit(ui, pal, "palbtn");
+                let line = if resp.hovered() { t.chrome_mute } else { t.chrome_line };
+                st::frame(ui.painter(), pal, R, t.chrome_input(), Some(line.color()));
+                icons::draw(ui.painter(), "search", pal.left_center() + vec2(16.0, 0.0), 14.0, mute);
+                text(
+                    ui.painter(),
+                    pal.left_center() + vec2(30.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    format!("コマンドを検索({n})"),
+                    body(st::F_BODY),
+                    mute,
+                );
+                let kbd = Rect::from_min_size(pal.right_top() + vec2(-48.0, 4.0), vec2(42.0, 16.0));
+                ui.painter()
+                    .rect_stroke(kbd, R, Stroke::new(1.0, t.chrome_line.color()), StrokeKind::Inside);
+                text(
+                    ui.painter(),
+                    kbd.center(),
+                    Align2::CENTER_CENTER,
+                    "Ctrl K",
+                    mono(10.0),
+                    mute,
+                );
+                open_palette |= resp.clicked();
+                let names: Vec<String> = self.themes.names().map(String::from).collect();
+                let seg_w: Vec<f32> = names
+                    .iter()
+                    .map(|n| text_w(ui.painter(), n, body(st::F_BODY)) + 20.0)
+                    .collect();
+                let total: f32 = seg_w.iter().sum();
+                let vt = Rect::from_min_size(pos2(pal.left() - 8.0 - total - 2.0, cy - 12.0), vec2(total + 2.0, 24.0));
+                ui.painter()
+                    .rect_stroke(vt, R, Stroke::new(1.0, t.chrome_line.color()), StrokeKind::Inside);
+                let mut sx = vt.left() + 1.0;
+                for (nm, w) in names.iter().zip(&seg_w) {
+                    let seg = Rect::from_min_size(pos2(sx, vt.top() + 1.0), vec2(*w, 22.0));
+                    let cur = *nm == t.name;
+                    let resp = hit(ui, seg, ("theme", nm)).on_hover_text("テーマを切り替える(themes/*.toml で追加)");
+                    if cur {
+                        ui.painter().rect_filled(seg, R_SM, t.chrome2.color());
+                    }
+                    text(
+                        ui.painter(),
+                        seg.center(),
+                        Align2::CENTER_CENTER,
+                        nm,
+                        body(st::F_BODY),
+                        if cur { ink } else { mute },
+                    );
+                    if resp.clicked() {
+                        next_theme = Some(nm.clone());
+                    }
+                    sx += w;
+                }
+                // タイトル: 残りの中央
+                let view = &self.tabs[self.tab].name;
+                let (a, b) = ("Daidalos", format!("  ·  {} · {view}", self.app.title));
+                let (wa, wb) = (
+                    text_w(ui.painter(), a, bold(st::F_BODY)),
+                    text_w(ui.painter(), &b, body(st::F_BODY)),
+                );
+                let (lo, hi) = (x + 8.0, vt.left() - 8.0);
+                let sx = ((lo + hi) / 2.0 - (wa + wb) / 2.0).max(lo);
+                let p = ui.painter().with_clip_rect(Rect::from_x_y_ranges(lo..=hi, r.y_range()));
+                text(&p, pos2(sx, cy), Align2::LEFT_CENTER, a, bold(st::F_BODY), ink);
+                text(&p, pos2(sx + wa, cy), Align2::LEFT_CENTER, b, body(st::F_BODY), mute);
             });
         if let Some(id) = quick {
             self.run(id);
@@ -96,104 +157,234 @@ impl Shell {
 
     pub fn ws_tabs(&mut self, ui: &mut Ui, t: &Theme) {
         let mut pick = None;
-        Panel::top("wstabs")
-            .exact_size(WS_H)
-            .frame(fill(t.chrome2))
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    for w in &self.wss {
-                        let on = w.id == self.ws_id;
-                        let txt =
-                            RichText::new(&w.title).color(if on { t.accent_ink.color() } else { t.chrome_ink.color() });
-                        let b = egui::Button::new(txt)
-                            .fill(if on { t.accent.color() } else { Color32::TRANSPARENT })
-                            .stroke(Stroke::NONE);
-                        if ui.add(b).on_hover_text(format!("{}({})", w.title, w.view)).clicked() {
-                            pick = Some(w.id.clone());
-                        }
-                    }
-                });
-            });
+        let mut want_ctx = self.ctx_tab;
+        let ctx_name = self.rb.context.as_ref().map(|(n, _)| n.clone());
+        let mut active_x = (0.0, 0.0);
+        Panel::top("wstabs").exact_size(WS_H).frame(fill(t.rib)).show(ui, |ui| {
+            let r = ui.max_rect();
+            let top = r.top() + 3.0;
+            let mut x = r.left() + 6.0;
+            let tab = |ui: &mut Ui, x: f32, label: &str, f: egui::FontId| {
+                let w = text_w(ui.painter(), label, f) + 28.0;
+                (Rect::from_min_max(pos2(x, top), pos2(x + w, r.bottom())), w)
+            };
+            for w in &self.wss {
+                let on = w.id == self.ws_id && !want_ctx;
+                let f = if on { bold(12.5) } else { body(12.5) };
+                let (b, wd) = tab(ui, x, &w.title, f.clone());
+                let resp = hit(ui, b, ("ws", &w.id)).on_hover_text(format!("{}({})", w.title, w.view));
+                let p = ui.painter();
+                if on {
+                    active_x = (b.left(), b.right());
+                    p.rect_filled(b, 0.0, t.panel.color());
+                    let c = t.line.color();
+                    p.line_segment([b.left_top(), b.left_bottom()], Stroke::new(1.0, c));
+                    p.line_segment([b.right_top(), b.right_bottom()], Stroke::new(1.0, c));
+                    p.line_segment([b.left_top(), b.right_top()], Stroke::new(1.0, c));
+                }
+                let ink = if on {
+                    t.ink.color()
+                } else if resp.hovered() {
+                    t.accent.color()
+                } else {
+                    t.ink.color()
+                };
+                text(
+                    p,
+                    pos2(b.center().x, b.center().y + 0.5),
+                    Align2::CENTER_CENTER,
+                    &w.title,
+                    f,
+                    ink,
+                );
+                if resp.clicked() {
+                    pick = Some(w.id.clone());
+                }
+                x += wd;
+            }
+            if let Some(name) = &ctx_name {
+                x += 12.0;
+                let f = bold(12.5);
+                let (b, _) = tab(ui, x, name, f.clone());
+                let resp = hit(ui, b, "ctxtab");
+                let p = ui.painter();
+                p.rect_filled(
+                    b,
+                    egui::CornerRadius {
+                        nw: R_SM as u8,
+                        ne: R_SM as u8,
+                        sw: 0,
+                        se: 0,
+                    },
+                    t.ctx_fill(),
+                );
+                let c = Stroke::new(1.0, t.ctxtab.color());
+                for (a, bb) in [
+                    (b.left_bottom(), b.left_top()),
+                    (b.left_top(), b.right_top()),
+                    (b.right_top(), b.right_bottom()),
+                ] {
+                    p.line_segment([a, bb], c);
+                }
+                if want_ctx {
+                    active_x = (b.left(), b.right());
+                }
+                text(
+                    p,
+                    pos2(b.center().x, b.center().y + 0.5),
+                    Align2::CENTER_CENTER,
+                    name,
+                    f,
+                    t.ctxtab.color(),
+                );
+                if resp.clicked() {
+                    want_ctx = true;
+                }
+            }
+        });
         if let Some(id) = pick {
+            want_ctx = false;
             self.set_ws(&id);
         }
+        self.ctx_tab = want_ctx;
+        self.ws_x = active_x;
     }
 
     pub fn ribbon(&mut self, ui: &mut Ui, t: &Theme) {
-        let cx = self.app.context();
-        let rb = ribbon::build(self.app.host(), &cx, &implemented);
-        // 選択が外れたらコンテキストタブから戻す
-        if rb.context.is_none() {
+        if self.rb.context.is_none() {
             self.ctx_tab = false;
         }
+        let ctxp = self.ctx_tab && self.rb.context.is_some();
+        let groups: Vec<Group> = match (&self.rb.context, ctxp) {
+            (Some((_, g)), true) => g.clone(),
+            _ => self.rb.groups.clone(),
+        };
         let mut click: Option<String> = None;
-        let mut want_ctx = self.ctx_tab;
+        let ws_x = self.ws_x;
         Panel::top("ribbon")
             .exact_size(RIBBON_H)
-            .frame(fill(t.rib))
+            .frame(fill(t.panel))
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
-                ui.horizontal(|ui| {
-                    let title = self.ws().title.clone();
-                    if ui.selectable_label(!want_ctx, RichText::new(title).strong()).clicked() {
-                        want_ctx = false;
-                    }
-                    if let Some((name, _)) = &rb.context {
-                        let on = want_ctx;
-                        let txt = RichText::new(name).color(if on { t.accent_ink.color() } else { t.ctxtab.color() });
-                        let b = egui::Button::new(txt).fill(if on { t.ctxtab.color() } else { Color32::TRANSPARENT });
-                        if ui.add(b).clicked() {
-                            want_ctx = true;
-                        }
-                    }
-                });
-                ui.separator();
-                let groups: &[Group] = match (&rb.context, want_ctx) {
-                    (Some((_, g)), true) => g,
-                    _ => &rb.groups,
-                };
+                let r = ui.max_rect();
+                let line = t.line.color();
+                let p = ui.painter();
+                // 上の線は選択中のタブの下だけ途切れる
+                let y = r.top() + 0.5;
+                p.line_segment([pos2(r.left(), y), pos2(ws_x.0, y)], Stroke::new(1.0, line));
+                p.line_segment([pos2(ws_x.1, y), pos2(r.right(), y)], Stroke::new(1.0, line));
+                st::hline(p, r, r.bottom() - 0.5, line);
+                let inner = Rect::from_min_max(r.min + vec2(6.0, 4.0), r.max - vec2(6.0, 4.0));
+                let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(inner));
                 egui::ScrollArea::horizontal()
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(&mut ui, |ui| {
+                        ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
                         ui.horizontal_top(|ui| {
-                            for g in groups {
-                                if let Some(id) = ribbon_group(ui, t, g) {
+                            for g in &groups {
+                                if let Some(id) = ribbon_group(ui, t, g, ctxp) {
                                     click = Some(id);
                                 }
-                                ui.separator();
                             }
                         });
                     });
             });
-        self.ctx_tab = want_ctx;
         if let Some(id) = click {
             self.run(&id);
         }
+    }
+
+    pub fn option_bar(&mut self, ui: &mut Ui, t: &Theme) {
+        Panel::top("options")
+            .exact_size(OPT_H)
+            .frame(fill(t.rib))
+            .show(ui, |ui| {
+                let r = ui.max_rect();
+                let p = ui.painter();
+                st::hline(p, r, r.bottom() - 0.5, t.line.color());
+                let cy = r.center().y;
+                let mut x = r.left() + 10.0;
+                let mode = if self.ctx_tab { "修正" } else { "選択" };
+                let on = self.ctx_tab;
+                let c = if on { t.ctxtab } else { t.ink };
+                text(p, pos2(x, cy), Align2::LEFT_CENTER, mode, bold(st::F_BODY), c.color());
+                x += text_w(p, mode, bold(st::F_BODY)) + 10.0;
+                let ws = self.ws().title.clone();
+                let view = self.tabs[self.tab].name.clone();
+                for (label, val) in [("ビュー", view), ("ワークスペース", ws)] {
+                    text(
+                        p,
+                        pos2(x, cy),
+                        Align2::LEFT_CENTER,
+                        label,
+                        body(st::F_BODY),
+                        t.mute.color(),
+                    );
+                    x += text_w(p, label, body(st::F_BODY)) + 6.0;
+                    let w = (text_w(p, &val, body(st::F_BODY)) + 14.0).max(96.0);
+                    st::field_box(
+                        p,
+                        t,
+                        Rect::from_min_size(pos2(x, cy - 11.0), vec2(w, 22.0)),
+                        &val,
+                        t.ink.color(),
+                    );
+                    x += w + 10.0;
+                }
+                st::vline(
+                    p,
+                    x + 0.5,
+                    Rect::from_center_size(pos2(x, cy), vec2(1.0, 18.0)),
+                    t.line.color(),
+                );
+                x += 11.0;
+                text(
+                    p,
+                    pos2(x, cy),
+                    Align2::LEFT_CENTER,
+                    "図面の要素をクリックして選択。Shift+クリックで追加、Esc で解除",
+                    body(st::F_BODY),
+                    t.mute.color(),
+                );
+            });
     }
 
     pub fn status_bar(&mut self, ui: &mut Ui, t: &Theme) {
         let total = self.app.host().plugins().len();
         let on = self.app.host().plugins().iter().filter(|p| p.is_enabled()).count();
         let ws = self.ws().title.clone();
-        let mute = t.chrome_mute.color();
-        ui.horizontal_centered(|ui| {
-            ui.set_height(STATUS_H);
-            ui.label(RichText::new(&self.app.status).small().color(t.chrome_ink.color()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let items = [
-                    self.app.title.clone(),
-                    format!("描画 {:.1} ms", self.app.frame_ms),
-                    format!("Undo {}", self.app.undo_count()),
-                    format!("アドイン {on}/{total}"),
-                    format!("WS: {ws}"),
-                ];
-                for s in items {
-                    ui.label(RichText::new(s).small().color(mute));
-                    ui.separator();
-                }
-            });
-        });
+        let r = ui.max_rect();
+        let p = ui.painter().clone();
+        st::hline(&p, r, r.top() + 0.5, t.line.color());
+        let cy = r.center().y + 0.5;
+        let f = body(st::F_SM);
+        let mut x = r.right();
+        let items = [
+            (self.app.title.clone(), false),
+            (format!("描画 {:.1} ms", self.app.frame_ms), true),
+            (format!("Undo {}", self.app.undo_count()), false),
+            (format!("アドイン {on}/{total}"), false),
+            (format!("ワークスペース: {ws}"), false),
+        ];
+        for (s, dot) in items {
+            let w = text_w(&p, &s, f.clone()) + 20.0 + if dot { 12.0 } else { 0.0 };
+            x -= w;
+            st::vline(&p, x + 0.5, r.shrink2(vec2(0.0, 1.0)), t.line.color());
+            let tx = x + 10.0;
+            if dot {
+                p.circle_filled(pos2(tx + 3.5, cy), 3.5, t.ok.color());
+            }
+            text(
+                &p,
+                pos2(tx + if dot { 12.0 } else { 0.0 }, cy),
+                Align2::LEFT_CENTER,
+                s,
+                f.clone(),
+                t.mute.color(),
+            );
+        }
+        let msg = st::fit(&p, &self.app.status, &f, (x - r.left() - 16.0).max(0.0));
+        text(&p, pos2(r.left() + 8.0, cy), Align2::LEFT_CENTER, msg, f, t.ink.color());
     }
 
     pub fn activity_bar(&mut self, ui: &mut Ui, t: &Theme) {
@@ -201,33 +392,65 @@ impl Shell {
         let mut py = false;
         let mut settings = false;
         Panel::left("activity")
-            .exact_size(crate::layout::ACTIVITY)
+            .exact_size(crate::layout::ACTIVITY + 6.0)
             .resizable(false)
-            .frame(fill(t.chrome))
+            .frame(egui::Frame::new().fill(t.bg.color()).inner_margin(work_margin(3, 3)))
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+                let r = ui.max_rect();
+                ui.painter().rect_filled(r, 0.0, t.chrome.color());
+                let mut y = r.top() + 4.0;
+                let cx = r.center().x;
+                let btn = |ui: &mut Ui, y: f32, icon: &str, tip: &str, on: bool, badge: Option<usize>| {
+                    let b = Rect::from_center_size(pos2(cx, y + 19.0), vec2(38.0, 38.0));
+                    let resp = hit(ui, b, tip).on_hover_text(tip);
+                    let p = ui.painter();
+                    if on || resp.hovered() {
+                        p.rect_filled(b, R, t.chrome2.color());
+                    }
+                    if on {
+                        p.rect_filled(Rect::from_min_size(b.min, vec2(3.0, b.height())), 0.0, t.accent.color());
+                    }
+                    let c = if on || resp.hovered() {
+                        t.chrome_ink
+                    } else {
+                        t.chrome_mute
+                    };
+                    icons::draw(p, icon, b.center(), 22.0, c.color());
+                    if let Some(n) = badge {
+                        let c = pos2(b.right() - 8.0, b.top() + 9.0);
+                        p.circle_filled(c, 7.5, t.opt.color());
+                        text(p, c, Align2::CENTER_CENTER, n, mono(9.0), t.accent_ink.color());
+                    }
+                    resp
+                };
                 for tab in SideTab::ALL {
-                    let on = self.side == Some(tab);
                     let badge = (tab == SideTab::Addins)
                         .then(|| self.app.host().plugins().iter().filter(|p| !p.is_enabled()).count())
                         .filter(|n| *n > 0);
-                    if activity_button(ui, t, tab.glyph(), tab.title(), on, badge).clicked() {
+                    if btn(ui, y, tab.icon(), tab.title(), self.side == Some(tab), badge).clicked() {
                         toggle = Some(tab);
                     }
+                    y += 40.0;
                 }
-                ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-                    if activity_button(ui, t, "設", "設定(テーマ)", self.settings_open, None).clicked() {
-                        settings = true;
-                    }
-                    if activity_button(ui, t, "Py", "Python コンソール", self.bottom == Bottom::Python, None).clicked()
-                    {
-                        py = true;
-                    }
-                });
+                let bottom = r.bottom() - 4.0;
+                let yy = bottom - 38.0;
+                if btn(ui, yy, "gear", "設定(テーマ)", self.settings_open, None).clicked() {
+                    settings = true;
+                }
+                if btn(
+                    ui,
+                    yy - 40.0,
+                    "term",
+                    "Python コンソール",
+                    self.bottom == Bottom::Python,
+                    None,
+                )
+                .clicked()
+                {
+                    py = true;
+                }
             });
         if let Some(tab) = toggle {
-            // アクティブを再クリックで畳む
             self.side = (self.side != Some(tab)).then_some(tab);
         }
         if py {
@@ -242,8 +465,10 @@ impl Shell {
             egui::Window::new("設定")
                 .collapsible(false)
                 .default_pos([60.0, 600.0])
+                .frame(egui::Frame::window(&ctx.global_style()).inner_margin(10))
                 .open(&mut self.settings_open)
                 .show(&ctx, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
                     ui.label("テーマ");
                     for n in self.themes.names() {
                         if ui.radio(t.name == n, n).clicked() {
@@ -251,8 +476,8 @@ impl Shell {
                         }
                     }
                     ui.label(
-                        RichText::new("themes/*.toml で追加できる")
-                            .small()
+                        egui::RichText::new("themes/*.toml で追加できる")
+                            .size(st::F_SM)
                             .color(t.mute.color()),
                     );
                 });
@@ -281,88 +506,127 @@ impl Shell {
         let mut run: Option<String> = None;
         let mut close = esc;
         let screen = ctx.content_rect();
-        egui::Area::new(egui::Id::unique("palette"))
+        ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("pal-dim")))
+            .rect_filled(screen, 0.0, t.scrim());
+        let w = 640.0_f32.min(screen.width() - 32.0);
+        egui::Area::new(Id::unique("palette"))
             .order(egui::Order::Foreground)
-            .fixed_pos(egui::pos2(screen.center().x - 280.0, screen.top() + 70.0))
+            .fixed_pos(pos2(screen.center().x - w / 2.0, screen.top() + screen.height() * 0.09))
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).fill(t.panel.color()).show(ui, |ui| {
-                    ui.set_width(560.0);
-                    let q = ui.add(
-                        egui::TextEdit::singleline(&mut st.query)
-                            .hint_text("コマンドを検索(かな・ローマ字・ID)")
-                            .desired_width(f32::INFINITY),
-                    );
-                    q.request_focus();
-                    if q.changed() {
-                        st.sel = 0;
-                    }
-                    let usable = rows.iter().filter(|r| r.disabled.is_none()).count();
-                    ui.label(
-                        RichText::new(format!(
-                            "{n} 件(使える {usable} / 使えない {})  ↑↓ 選択  Enter 実行  Esc 閉じる",
-                            n - usable
-                        ))
-                        .small()
-                        .color(t.mute.color()),
-                    );
-                    ui.separator();
-                    egui::ScrollArea::vertical()
-                        .max_height(420.0)
-                        .auto_shrink([false, true])
-                        .show_rows(ui, 20.0, n, |ui, range| {
-                            for i in range {
-                                let r = &rows[i];
-                                let on = i == st.sel;
-                                let (rect, resp) =
-                                    ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click());
-                                if on || resp.hovered() {
-                                    ui.painter()
-                                        .rect_filled(rect, 3.0, if on { t.hover } else { t.panel2 }.color());
-                                }
-                                if on && (down || up) {
-                                    ui.scroll_to_rect(rect, None);
-                                }
-                                let dim = r.disabled.is_some();
-                                let ink = if dim { t.mute.color() } else { t.ink.color() };
-                                let p = ui.painter();
-                                p.text(
-                                    rect.left_center() + vec2(6.0, 0.0),
-                                    Align2::LEFT_CENTER,
-                                    &r.title,
-                                    FontId::proportional(13.0),
-                                    ink,
-                                );
-                                p.text(
-                                    rect.left_center() + vec2(230.0, 0.0),
-                                    Align2::LEFT_CENTER,
-                                    format!("{} · {}", r.plugin, r.id),
-                                    FontId::proportional(10.0),
-                                    t.mute.color(),
-                                );
-                                if let Some(s) = palette::status(r) {
-                                    let c = if dim { t.bad } else { t.warn };
-                                    p.text(
-                                        rect.right_center() - vec2(6.0, 0.0),
-                                        Align2::RIGHT_CENTER,
-                                        s,
-                                        FontId::proportional(10.0),
-                                        c.color(),
+                egui::Frame::new()
+                    .fill(t.panel.color())
+                    .stroke(Stroke::new(1.0, t.line.color()))
+                    .corner_radius(t.radius_lg())
+                    .shadow(ctx.global_style().visuals.window_shadow)
+                    .show(ui, |ui| {
+                        ui.set_width(w - 2.0);
+                        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                        let (qr, _) = ui.allocate_exact_size(vec2(w - 2.0, 44.0), Sense::hover());
+                        let q = ui.put(
+                            qr.shrink2(vec2(14.0, 6.0)),
+                            egui::TextEdit::singleline(&mut st.query)
+                                .frame(egui::Frame::NONE)
+                                .font(body(15.0))
+                                .align(egui::Align2::LEFT_CENTER)
+                                .hint_text("コマンドを検索(かな・ローマ字・ID)")
+                                .desired_width(f32::INFINITY),
+                        );
+                        q.request_focus();
+                        if q.changed() {
+                            st.sel = 0;
+                        }
+                        st::hline(ui.painter(), qr, qr.bottom() - 0.5, t.line.color());
+                        egui::ScrollArea::vertical()
+                            .max_height(420.0)
+                            .auto_shrink([false, true])
+                            .show_rows(ui, 44.0, n, |ui, range| {
+                                for i in range {
+                                    let r = &rows[i];
+                                    let on = i == st.sel;
+                                    let (rect, resp) = st::row(ui, 44.0, Sense::click());
+                                    let p = ui.painter();
+                                    if on {
+                                        p.rect_filled(rect, 0.0, t.hover.color());
+                                        p.rect_filled(
+                                            Rect::from_min_size(rect.min, vec2(3.0, 44.0)),
+                                            0.0,
+                                            t.accent.color(),
+                                        );
+                                    } else if resp.hovered() {
+                                        p.rect_filled(rect, 0.0, t.panel2.color());
+                                    }
+                                    if on && (down || up) {
+                                        ui.scroll_to_rect(rect, None);
+                                    }
+                                    let dis = r.disabled.is_some();
+                                    let a = if dis { 0.7 } else { 1.0 };
+                                    let ink = if dis { t.mute.color() } else { t.ink.color() };
+                                    let ic = pos2(rect.left() + 28.0, rect.center().y);
+                                    icons::draw(
+                                        p,
+                                        &icons::for_command(&r.id, None),
+                                        ic,
+                                        20.0,
+                                        t.ic.color().gamma_multiply(a),
                                     );
-                                } else if let Some(k) = &r.key {
-                                    p.text(
-                                        rect.right_center() - vec2(6.0, 0.0),
-                                        Align2::RIGHT_CENTER,
-                                        k,
-                                        FontId::proportional(10.0),
+                                    let tx = rect.left() + 52.0;
+                                    text(
+                                        p,
+                                        pos2(tx, rect.center().y - 9.0),
+                                        Align2::LEFT_CENTER,
+                                        &r.title,
+                                        body(13.5),
+                                        ink.gamma_multiply(a),
+                                    );
+                                    text(
+                                        p,
+                                        pos2(tx, rect.center().y + 9.5),
+                                        Align2::LEFT_CENTER,
+                                        format!("{} · {}", r.plugin, r.id),
+                                        body(st::F_SM),
                                         t.mute.color(),
                                     );
+                                    let right = pos2(rect.right() - 14.0, rect.center().y);
+                                    if let Some(s) = palette::status(r) {
+                                        let c = if dis { t.bad } else { t.warn };
+                                        st::chip_right(p, right, &s, c.color());
+                                    } else if let Some(k) = &r.key {
+                                        let kw = text_w(p, k, mono(10.5)) + 10.0;
+                                        let kr = Rect::from_min_size(pos2(right.x - kw, right.y - 8.0), vec2(kw, 16.0));
+                                        st::frame(p, kr, R, t.panel.color(), Some(t.line.color()));
+                                        text(p, kr.center(), Align2::CENTER_CENTER, k, mono(10.5), t.mute.color());
+                                    }
+                                    if resp.clicked() {
+                                        run = Some(r.id.clone());
+                                    }
                                 }
-                                if resp.clicked() {
-                                    run = Some(r.id.clone());
-                                }
-                            }
-                        });
-                });
+                            });
+                        let (fr, _) = ui.allocate_exact_size(vec2(w - 2.0, 28.0), Sense::hover());
+                        let p = ui.painter();
+                        p.rect_filled(
+                            fr,
+                            egui::CornerRadius {
+                                nw: 0,
+                                ne: 0,
+                                sw: R_LG as u8 - 1,
+                                se: R_LG as u8 - 1,
+                            },
+                            t.rib.color(),
+                        );
+                        st::hline(p, fr, fr.top() + 0.5, t.line.color());
+                        let usable = rows.iter().filter(|r| r.disabled.is_none()).count();
+                        text(
+                            p,
+                            pos2(fr.left() + 14.0, fr.center().y),
+                            Align2::LEFT_CENTER,
+                            format!(
+                                "{n} 件(使える {usable} / 使えない {})   ↑↓ 選択   Enter 実行   Esc 閉じる",
+                                n - usable
+                            ),
+                            body(st::F_SM),
+                            t.mute.color(),
+                        );
+                    });
             });
         if enter {
             run = rows.get(st.sel).map(|r| r.id.clone());
@@ -377,127 +641,142 @@ impl Shell {
     }
 }
 
-fn activity_button(ui: &mut Ui, t: &Theme, glyph: &str, tip: &str, on: bool, badge: Option<usize>) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(crate::layout::ACTIVITY, 40.0), Sense::click());
-    let p = ui.painter();
-    if on {
-        p.rect_filled(rect, 0.0, t.chrome2.color());
-        p.rect_filled(
-            Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
-            0.0,
-            t.accent.color(),
-        );
-    } else if resp.hovered() {
-        p.rect_filled(rect, 0.0, t.chrome2.color().gamma_multiply(0.6));
+impl Shell {
+    /// 開発用のアイコン一覧(`DAIDALOS_SHOTS_STEPS` の `icons` 手順で出す)。全アイコンを 40px と 16px で並べる
+    pub fn icon_gallery(&mut self, ctx: &egui::Context, t: &Theme) {
+        if !self.gallery {
+            return;
+        }
+        let screen = ctx.content_rect();
+        egui::Area::new(Id::unique("icon-gallery"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (r, _) = ui.allocate_exact_size(screen.size(), Sense::hover());
+                let p = ui.painter();
+                p.rect_filled(r, 0.0, t.panel.color());
+                let names: Vec<&str> = icons::all().collect();
+                let (cw, ch) = (96.0, 84.0);
+                let cols = ((r.width() - 20.0) / cw) as usize;
+                for (i, n) in names.iter().enumerate() {
+                    let (cx, cy) = ((i % cols) as f32, (i / cols) as f32);
+                    let o = r.min + vec2(10.0 + cx * cw, 10.0 + cy * ch);
+                    let cell = Rect::from_min_size(o, vec2(cw - 6.0, ch - 6.0));
+                    st::frame(p, cell, R_SM, t.panel.color(), Some(t.line2.color()));
+                    icons::draw_w(p, n, o + vec2(30.0, 24.0), 36.0, t.ic.color(), 1.3);
+                    icons::draw(p, n, o + vec2(70.0, 24.0), 16.0, t.ic.color());
+                    text(
+                        p,
+                        o + vec2((cw - 6.0) / 2.0, 58.0),
+                        Align2::CENTER_CENTER,
+                        n,
+                        mono(9.5),
+                        t.mute.color(),
+                    );
+                }
+            });
     }
-    let ink = if on { t.chrome_ink } else { t.chrome_mute };
-    p.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        glyph,
-        FontId::proportional(15.0),
-        ink.color(),
-    );
-    if let Some(n) = badge {
-        let c = rect.right_top() + vec2(-9.0, 9.0);
-        p.circle_filled(c, 7.0, t.warn.color());
-        p.text(
-            c,
-            Align2::CENTER_CENTER,
-            n.to_string(),
-            FontId::proportional(9.0),
-            Color32::BLACK,
-        );
-    }
-    resp.on_hover_text(tip)
 }
 
-/// グループ 1 つ。押されたコマンド ID を返す
-fn ribbon_group(ui: &mut Ui, t: &Theme, g: &Group) -> Option<String> {
+/// 作業領域のパネルの外側の余白(左右の隙間 `l`・`r`、上下は 3px)
+pub fn work_margin(l: i8, r: i8) -> egui::Margin {
+    egui::Margin {
+        left: l,
+        right: r,
+        top: st::GAP,
+        bottom: st::GAP,
+    }
+}
+
+/// グループ 1 つ(`.rpanel`)。押されたコマンド ID を返す
+fn ribbon_group(ui: &mut Ui, t: &Theme, g: &Group, ctxp: bool) -> Option<String> {
+    let f = body(st::F_SM);
+    let large: Vec<&Button> = g.buttons.iter().filter(|b| b.large).collect();
+    let small: Vec<&Button> = g.buttons.iter().filter(|b| !b.large).collect();
+    let cols: Vec<&[&Button]> = small.chunks(3).collect();
+    let col_w: Vec<f32> = cols
+        .iter()
+        .map(|c| {
+            c.iter()
+                .map(|b| text_w(ui.painter(), &b.title, f.clone()).min(120.0) + 4.0 + 16.0 + 6.0 + 8.0 + 2.0)
+                .fold(0.0, f32::max)
+        })
+        .collect();
+    let n = large.len() + cols.len();
+    let body_w =
+        GROUP_PAD * 2.0 + large.len() as f32 * LABEL_W + col_w.iter().sum::<f32>() + n.saturating_sub(1) as f32;
+    let title_w = text_w(ui.painter(), &g.name, body(st::F_XS)) + 16.0;
+    let w = body_w.max(title_w) + 2.0;
+    let h = ui.available_height();
+    let (r, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+    let p = ui.painter().clone();
+    let (border, bg) = if ctxp {
+        (t.ctxtab.color(), t.ctx_panel())
+    } else {
+        (t.line2.color(), t.panel.color())
+    };
+    st::frame(&p, r, R, bg, Some(border));
+    let inner = r.shrink(1.0);
+    let title = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 18.0), inner.max);
+    let (tbg, tink) = if ctxp {
+        (t.ctxtab.color(), t.accent_ink.color())
+    } else {
+        (t.panel2.color(), t.mute.color())
+    };
+    p.rect_filled(
+        title,
+        egui::CornerRadius {
+            nw: 0,
+            ne: 0,
+            sw: R as u8 - 1,
+            se: R as u8 - 1,
+        },
+        tbg,
+    );
+    st::hline(&p, title, title.top() + 0.5, border);
+    text(
+        &p,
+        title.center(),
+        Align2::CENTER_CENTER,
+        &g.name,
+        if ctxp { bold(st::F_XS) } else { body(st::F_XS) },
+        tink,
+    );
     let mut click = None;
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        ui.horizontal_top(|ui| {
-            for b in g.buttons.iter().filter(|b| b.large) {
-                if ribbon_button(ui, t, b, vec2(LABEL_W, 62.0)).clicked() {
-                    click = Some(b.id.clone());
-                }
+    let mut x = inner.left() + GROUP_PAD;
+    let top = inner.top() + GROUP_PAD;
+    let bh = inner.height() - 18.0 - GROUP_PAD;
+    for b in &large {
+        let br = Rect::from_min_size(pos2(x, top), vec2(LABEL_W, bh));
+        if ribbon_large(ui, t, b, br).clicked() {
+            click = Some(b.id.clone());
+        }
+        x += LABEL_W + 1.0;
+    }
+    for (c, cw) in cols.iter().zip(&col_w) {
+        for (i, b) in c.iter().enumerate() {
+            let br = Rect::from_min_size(pos2(x, top + i as f32 * 24.0), vec2(*cw, 24.0));
+            if ribbon_small(ui, t, b, br).clicked() {
+                click = Some(b.id.clone());
             }
-            let small: Vec<&Button> = g.buttons.iter().filter(|b| !b.large).collect();
-            for col in small.chunks(3) {
-                ui.vertical(|ui| {
-                    for b in col {
-                        if ribbon_button(ui, t, b, vec2(120.0, 20.0)).clicked() {
-                            click = Some(b.id.clone());
-                        }
-                    }
-                });
-            }
-        });
-        ui.label(RichText::new(&g.name).small().color(t.mute.color()));
-    });
+        }
+        x += cw + 1.0;
+    }
     click
 }
 
-/// 大ボタンは 72 px 幅でラベルを 2 行まで、小ボタンは 1 行。無効なら理由をツールチップに出す
-fn ribbon_button(ui: &mut Ui, t: &Theme, b: &Button, size: egui::Vec2) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let usable = b.disabled.is_none();
-    let p = ui.painter();
-    if resp.hovered() && usable {
-        p.rect_filled(rect, 3.0, t.hover.color());
-        p.rect_stroke(rect, 3.0, Stroke::new(1.0, t.hover_line.color()), StrokeKind::Inside);
-    }
-    let ink = if usable {
-        t.ink.color()
-    } else {
-        t.mute.color().gamma_multiply(0.6)
-    };
-    let ic = if usable {
-        t.ic.color()
-    } else {
-        t.mute.color().gamma_multiply(0.5)
-    };
-    let initial: String = b.title.chars().next().map(String::from).unwrap_or_default();
-    if b.large {
-        let c = rect.center_top() + vec2(0.0, 18.0);
-        p.circle_filled(c, 13.0, ic.gamma_multiply(0.18));
-        p.circle_stroke(c, 13.0, Stroke::new(1.0, ic));
-        p.text(c, Align2::CENTER_CENTER, initial, FontId::proportional(13.0), ic);
-        for (i, line) in ribbon::wrap_label(&b.title, LABEL_W - 4.0, 11.0).iter().enumerate() {
-            p.text(
-                rect.center_top() + vec2(0.0, 40.0 + i as f32 * 12.0),
-                Align2::CENTER_TOP,
-                line,
-                FontId::proportional(11.0),
-                ink,
-            );
-        }
-    } else {
-        let c = rect.left_center() + vec2(10.0, 0.0);
-        p.circle_stroke(c, 7.0, Stroke::new(1.0, ic));
-        p.text(c, Align2::CENTER_CENTER, initial, FontId::proportional(9.0), ic);
-        let line = ribbon::wrap_label(&b.title, size.x - 40.0, 11.0)
-            .into_iter()
-            .next()
-            .unwrap_or_default();
-        p.text(
-            rect.left_center() + vec2(22.0, 0.0),
-            Align2::LEFT_CENTER,
-            line,
-            FontId::proportional(11.0),
-            ink,
-        );
-    }
-    if let Some(tag) = tier_badge(b.tier) {
-        let c = rect.right_top() + vec2(-9.0, 7.0);
-        let col = match b.tier {
-            Tier::Python => t.py,
-            Tier::Wasm => t.wasm,
-            _ => t.script,
+fn button_bg(ui: &Ui, t: &Theme, b: &Button, r: Rect, resp: &Response) {
+    if b.disabled.is_none() && resp.hovered() {
+        let fill = if resp.is_pointer_button_down_on() {
+            t.pressed()
+        } else {
+            t.hover.color()
         };
-        p.text(c, Align2::CENTER_CENTER, tag, FontId::proportional(8.0), col.color());
+        st::frame(ui.painter(), r, R, fill, Some(t.hover_line.color()));
     }
+}
+
+fn tooltip(resp: Response, b: &Button) -> Response {
     if let Some(why) = &b.disabled {
         resp.on_hover_text(format!("{}\n使えない理由: {why}", b.title))
     } else if !b.implemented {
@@ -508,4 +787,86 @@ fn ribbon_button(ui: &mut Ui, t: &Theme, b: &Button, size: egui::Vec2) -> egui::
             None => b.title.clone(),
         })
     }
+}
+
+fn tier_color(t: &Theme, tier: Tier) -> Color32 {
+    match tier {
+        Tier::Python => t.py,
+        Tier::Wasm => t.wasm,
+        _ => t.script,
+    }
+    .color()
+}
+
+/// 大ボタン(`.rb.L`): 72px 幅、上 5px、アイコン 30px、間 4px、ラベル 2 行
+fn ribbon_large(ui: &mut Ui, t: &Theme, b: &Button, r: Rect) -> Response {
+    let sense = if b.disabled.is_none() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let resp = ui.interact(r, ui.scope_id().with(("rbL", &b.id)), sense);
+    button_bg(ui, t, b, r, &resp);
+    let on = b.disabled.is_none();
+    let p = ui.painter();
+    let ic = st::dim(t.ic.color(), on);
+    let ink = st::dim(t.ink.color(), on);
+    let c = pos2(r.center().x, r.top() + 5.0 + 15.0);
+    icons::draw_w(p, &icons::for_command(&b.id, b.icon.as_deref()), c, 30.0, ic, 1.3);
+    if let Some(tag) = tier_badge(b.tier) {
+        let w = text_w(p, tag, bold(8.0)) + 4.0;
+        let br = Rect::from_min_size(pos2(c.x + 15.0 + 6.0 - w, c.y + 15.0 + 3.0 - 10.0), vec2(w, 10.0));
+        p.rect_filled(br, R_SM, st::dim(tier_color(t, b.tier), on));
+        text(
+            p,
+            br.center(),
+            Align2::CENTER_CENTER,
+            tag,
+            bold(8.0),
+            t.accent_ink.color(),
+        );
+    }
+    let f = body(st::F_SM);
+    for (i, line) in st::wrap2(p, &b.title, &f, LABEL_W - 6.0).iter().enumerate() {
+        text(
+            p,
+            pos2(r.center().x, r.top() + 5.0 + 30.0 + 4.0 + i as f32 * 14.0),
+            Align2::CENTER_TOP,
+            line,
+            f.clone(),
+            ink,
+        );
+    }
+    tooltip(resp, b)
+}
+
+/// 小ボタン(`.rb.S`): 高さ 24px、アイコン 16px、間 6px
+fn ribbon_small(ui: &mut Ui, t: &Theme, b: &Button, r: Rect) -> Response {
+    let sense = if b.disabled.is_none() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let resp = ui.interact(r, ui.scope_id().with(("rbS", &b.id)), sense);
+    button_bg(ui, t, b, r, &resp);
+    let on = b.disabled.is_none();
+    let p = ui.painter();
+    icons::draw(
+        p,
+        &icons::for_command(&b.id, b.icon.as_deref()),
+        pos2(r.left() + 4.0 + 8.0, r.center().y),
+        16.0,
+        st::dim(t.ic.color(), on),
+    );
+    let f = body(st::F_SM);
+    let s = st::fit(p, &b.title, &f, r.width() - 4.0 - 16.0 - 6.0 - 8.0);
+    text(
+        p,
+        pos2(r.left() + 4.0 + 16.0 + 6.0, r.center().y),
+        Align2::LEFT_CENTER,
+        s,
+        f,
+        st::dim(t.ink.color(), on),
+    );
+    tooltip(resp, b)
 }

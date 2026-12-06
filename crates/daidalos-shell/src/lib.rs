@@ -3,12 +3,14 @@
 
 mod app;
 mod chrome;
+mod icons;
 pub mod inspector;
 pub mod layout;
 pub mod palette;
 mod panels;
 pub mod ribbon;
 mod shots;
+mod style;
 pub mod theme;
 pub mod tree;
 pub mod viewgeom;

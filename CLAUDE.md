@@ -10,3 +10,4 @@
 - solidcraft のテストはしない
 - 日常の `cargo test` / `clippy` / `build` は `--exclude daidalos-kernel` を付けて solidcraft に触れない(`just test` / `just lint` / `just build` は付けてある)。kernel を直す必要があるときは、ユーザーが指示した場合だけ、固定した設定のまま `cargo build -p daidalos-kernel` で一度だけビルドする
 - 重いビルド・テストは同じ target で 2 本同時に走らせない(ロック待ちで遅くなる)
+- `git worktree` は使わない。worktree ごとに target ができ、solidcraft のビルドが worktree の数だけ走って極端に遅くなるため。例外は、独立した複数のエージェントが並列で実装し、同じフォルダで作業すると衝突しそうなときだけ。その場合も一時的に使い、終わったらすぐ `git worktree remove` で片付ける。worktree を使うときは `CARGO_TARGET_DIR` で元の target を共有するのではなく、solidcraft をビルドしない作業(ドキュメントなど)に限る

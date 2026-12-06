@@ -2,12 +2,11 @@
 
 use daidalos_view::{Style, ViewKind};
 use daidalos_viewer::{Button, Input, Layout as ViewLayout, SCALE};
-use egui::{
-    Align, Align2, Color32, Event, FontId, Key, Layout, Panel, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui,
-    load::SizedTexture, vec2,
-};
+use egui::{Align2, Event, Key, Pos2, Rect, Sense, Shape, Stroke, Ui, load::SizedTexture, pos2, vec2};
 
-use crate::app::{DocTab, Shell, fill};
+use crate::app::{DocTab, Shell};
+use crate::icons;
+use crate::style::{self as st, R, R_SM, body, mono, text, text_w};
 use crate::theme::Theme;
 use crate::viewgeom;
 
@@ -92,45 +91,71 @@ impl Shell {
     }
 
     pub fn center(&mut self, ui: &mut Ui, t: &Theme) {
-        self.doc_tabs(ui, t);
-        Panel::bottom("viewbar")
-            .exact_size(26.0)
-            .frame(fill(t.panel2).inner_margin(egui::Margin::symmetric(8, 0)))
-            .show(ui, |ui| self.view_bar(ui, t));
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(Color32::BLACK))
-            .show(ui, |ui| self.viewport(ui, t));
+        st::dock(ui, t, |ui| {
+            self.doc_tabs(ui, t);
+            let full = ui.available_rect_before_wrap();
+            let bar = Rect::from_min_max(pos2(full.left(), full.bottom() - st::H_HEAD), full.max);
+            let vp = Rect::from_min_max(full.min, pos2(full.right(), bar.top()));
+            let mut vui = ui.new_child(egui::UiBuilder::new().max_rect(vp));
+            vui.set_clip_rect(vp);
+            self.viewport(&mut vui, t);
+            self.view_bar(ui, t, bar);
+        });
     }
 
     fn doc_tabs(&mut self, ui: &mut Ui, t: &Theme) {
         let mut pick = None;
         let mut close = None;
         let mut open = false;
-        Panel::top("doctabs")
-            .exact_size(26.0)
-            .frame(fill(t.panel2))
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    let many = self.tabs.len() > 1;
-                    for (i, tab) in self.tabs.iter().enumerate() {
-                        let on = i == self.tab;
-                        if ui.selectable_label(on, &tab.name).clicked() {
-                            pick = Some(i);
-                        }
-                        if many && ui.small_button("×").on_hover_text("タブを閉じる").clicked() {
-                            close = Some(i);
-                        }
-                    }
-                    if ui
-                        .small_button("＋")
-                        .on_hover_text("今のビューを新しいタブで開く")
-                        .clicked()
-                    {
-                        open = true;
-                    }
-                });
-            });
+        let (r, _) = st::row(ui, st::H_TAB, Sense::hover());
+        let p = ui.painter().clone();
+        p.rect_filled(r, 0.0, t.panel2.color());
+        st::hline(&p, r, r.bottom() - 0.5, t.line.color());
+        let mut x = r.left();
+        let f = body(st::F_BODY);
+        for (i, tab) in self.tabs.iter().enumerate() {
+            let on = i == self.tab;
+            let w = 10.0 + text_w(&p, &tab.name, f.clone()) + 8.0 + 11.0 + 10.0;
+            let tr = Rect::from_min_size(pos2(x, r.top()), vec2(w, r.height() - 1.0));
+            if on {
+                p.rect_filled(tr, 0.0, t.plan.color());
+                st::top_bar(&p, tr, t.accent.color());
+            }
+            let resp = ui.interact(tr, ui.scope_id().with(("doctab", i)), Sense::click());
+            let cy = tr.center().y + 1.0;
+            text(
+                &p,
+                pos2(tr.left() + 10.0, cy),
+                Align2::LEFT_CENTER,
+                &tab.name,
+                f.clone(),
+                if on { t.ink.color() } else { t.mute.color() },
+            );
+            let xr = Rect::from_center_size(pos2(tr.right() - 15.5, cy), vec2(16.0, 16.0));
+            let cresp = ui
+                .interact(xr, ui.scope_id().with(("docclose", i)), Sense::click())
+                .on_hover_text("タブを閉じる");
+            if cresp.hovered() {
+                p.rect_filled(xr, R_SM, t.line2.color());
+            }
+            icons::draw(&p, "close", xr.center(), 11.0, t.mute.color());
+            if cresp.clicked() && self.tabs.len() > 1 {
+                close = Some(i);
+            } else if resp.clicked() {
+                pick = Some(i);
+            }
+            x += w;
+            st::vline(&p, x - 0.5, tr, t.line.color());
+        }
+        let pr = Rect::from_min_size(pos2(x, r.top()), vec2(26.0, r.height() - 1.0));
+        let resp = ui
+            .interact(pr, ui.scope_id().with("doctab-new"), Sense::click())
+            .on_hover_text("今のビューを新しいタブで開く");
+        if resp.hovered() {
+            p.rect_filled(pr, 0.0, t.hover.color());
+        }
+        icons::draw(&p, "plus", pr.center(), 13.0, t.mute.color());
+        open |= resp.clicked();
         if let Some(i) = close {
             self.close_tab(i);
         } else if let Some(i) = pick {
@@ -141,47 +166,102 @@ impl Shell {
         }
     }
 
-    fn view_bar(&mut self, ui: &mut Ui, t: &Theme) {
+    /// `.vcb`: 24px のビューバー。縮尺・詳細度・表示スタイル・日照・断面・一時非表示・座標
+    fn view_bar(&mut self, ui: &mut Ui, t: &Theme, bar: Rect) {
         let mut cmd: Option<&'static str> = None;
-        ui.horizontal_centered(|ui| {
-            ui.label(RichText::new(format!("縮尺 1 : {}", SCALE as u32)).small());
-            egui::ComboBox::from_id_salt("detail")
-                .selected_text(["粗い", "中", "詳細"][self.detail])
-                .width(60.0)
-                .show_ui(ui, |ui| {
-                    for (i, n) in ["粗い", "中", "詳細"].into_iter().enumerate() {
-                        ui.selectable_value(&mut self.detail, i, n);
+        let p = ui.painter().clone();
+        p.rect_filled(bar, 0.0, t.panel2.color());
+        st::hline(&p, bar, bar.top() + 0.5, t.line.color());
+        let scale = format!("縮尺 1 : {}", SCALE as u32);
+        let sw = text_w(&p, &scale, body(st::F_SM));
+        text(
+            &p,
+            pos2(bar.left() + 6.0, bar.center().y),
+            Align2::LEFT_CENTER,
+            &scale,
+            body(st::F_SM),
+            t.ink.color(),
+        );
+        st::vline(
+            &p,
+            bar.left() + 6.0 + sw + 8.0,
+            Rect::from_center_size(pos2(bar.left() + 6.0 + sw + 8.0, bar.center().y), vec2(1.0, 20.0)),
+            t.line.color(),
+        );
+        let inner = Rect::from_min_max(
+            pos2(bar.left() + sw + 26.0, bar.top() + 1.0),
+            pos2(bar.right() - 150.0, bar.bottom() - 1.0),
+        );
+        let mut cui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        cui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+        cui.spacing_mut().interact_size.y = 20.0;
+        cui.spacing_mut().button_padding = vec2(6.0, 0.0);
+        let (dr, _) = cui.allocate_exact_size(vec2(56.0, 20.0), Sense::hover());
+        st::dropdown(
+            &mut cui,
+            t,
+            "detail",
+            dr,
+            ["粗い", "中", "詳細"][self.detail],
+            |ui| {
+                for (i, n) in ["粗い", "中", "詳細"].into_iter().enumerate() {
+                    if st::menu_item(ui, t, n, self.detail == i) {
+                        self.detail = i;
+                        egui::Popup::close_all(ui.ctx());
                     }
-                });
-            egui::ComboBox::from_id_salt("style")
-                .selected_text(self.app.view.style.label())
-                .width(150.0)
-                .show_ui(ui, |ui| {
-                    for s in Style::ALL {
-                        ui.selectable_value(&mut self.app.view.style, s, s.label());
-                    }
-                });
-            ui.toggle_value(&mut self.sun, "日照")
-                .on_hover_text("日照の表示は M10(環境)で入る");
-            if ui.button("切り取り").on_hover_text("断面ボックス(S)").clicked() {
-                cmd = Some("core.section");
-            }
-            if ui.button("一時非表示").on_hover_text("選択を隠す").clicked() {
-                self.app.view.hide_selection();
-                self.app.plan = None;
-            }
-            if ui.button("表示").on_hover_text("選択だけ表示(I)").clicked() {
-                cmd = Some("core.isolate");
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| match self.cursor {
-                Some([x, y]) => {
-                    ui.label(RichText::new(format!("X {x:8.2}  Y {y:8.2} m")).monospace().size(11.0));
                 }
-                None => {
-                    ui.label(RichText::new("X —  Y —").monospace().size(11.0).color(t.mute.color()));
+            },
+        );
+        let (sr, _) = cui.allocate_exact_size(vec2(124.0, 20.0), Sense::hover());
+        st::dropdown(&mut cui, t, "style", sr, self.app.view.style.label(), |ui| {
+            for s in Style::ALL {
+                if st::menu_item(ui, t, s.label(), self.app.view.style == s) {
+                    self.app.view.style = s;
+                    egui::Popup::close_all(ui.ctx());
                 }
-            });
+            }
         });
+        if flat(&mut cui, t, "日照", self.sun)
+            .on_hover_text("日照の表示は M10(環境)で入る")
+            .clicked()
+        {
+            self.sun = !self.sun;
+        }
+        if flat(&mut cui, t, "切り取り", false)
+            .on_hover_text("断面ボックス(S)")
+            .clicked()
+        {
+            cmd = Some("core.section");
+        }
+        if flat(&mut cui, t, "一時非表示", false)
+            .on_hover_text("選択を隠す")
+            .clicked()
+        {
+            self.app.view.hide_selection();
+            self.app.plan = None;
+        }
+        if flat(&mut cui, t, "表示", false)
+            .on_hover_text("選択だけ表示(I)")
+            .clicked()
+        {
+            cmd = Some("core.isolate");
+        }
+        let xy = match self.cursor {
+            Some([x, y]) => format!("X {x:8.2}  Y {y:8.2}  m"),
+            None => "X —  Y —".to_string(),
+        };
+        text(
+            &p,
+            pos2(bar.right() - 8.0, bar.center().y),
+            Align2::RIGHT_CENTER,
+            xy,
+            mono(st::F_SM),
+            t.mute.color(),
+        );
         if let Some(c) = cmd {
             self.run(c);
         }
@@ -279,41 +359,44 @@ impl Shell {
         self.app.sheet.map(|s| viewgeom::plan_point(&s, SCALE, x, y))
     }
 
-    /// 右端の縦ツール(全体表示・選択にズーム・ズーム ±)
+    /// 右端の縦ツール(`.navbar`: 全体表示・選択にズーム・ズーム ±)
     fn vertical_tools(&mut self, ui: &mut Ui, t: &Theme, rect: Rect) {
         let mut ev: Vec<Input> = Vec::new();
-        let (w, h) = (rect.width() as f64, rect.height() as f64);
         let ppp = ui.ctx().pixels_per_point() as f64;
-        let c = (w * ppp / 2.0, h * ppp / 2.0);
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(Rect::from_min_size(
-                    rect.right_top() + vec2(-34.0, 90.0),
-                    vec2(30.0, 150.0),
-                ))
-                .layout(Layout::top_down(Align::Center)),
-            |ui| {
-                ui.visuals_mut().widgets.inactive.weak_bg_fill = t.panel.color().gamma_multiply(0.9);
-                let b = |ui: &mut Ui, s: &str, tip: &str| {
-                    ui.add_sized([26.0, 26.0], egui::Button::new(s))
-                        .on_hover_text(tip)
-                        .clicked()
-                };
-                if b(ui, "全", "全体表示(F)") {
-                    ev.push(Input::Key("F".into()));
-                }
-                if b(ui, "選", "選択にズーム(Z)") {
-                    ev.push(Input::Key("Z".into()));
-                }
-                if b(ui, "＋", "ズームイン") {
-                    ev.push(Input::Wheel(c.0, c.1, 1.0));
-                }
-                if b(ui, "－", "ズームアウト") {
-                    ev.push(Input::Wheel(c.0, c.1, -1.0));
-                }
-                ui.label(RichText::new("パン: 中ボタン").size(9.0).color(Color32::GRAY));
-            },
+        let c = (rect.width() as f64 * ppp / 2.0, rect.height() as f64 * ppp / 2.0);
+        let bar = Rect::from_center_size(
+            pos2(rect.right() - 8.0 - 14.5, rect.center().y),
+            vec2(30.0, 4.0 * 28.0 + 2.0),
         );
+        let p = ui.painter().clone();
+        p.rect_filled(bar.translate(vec2(0.0, 1.0)).expand(1.0), R, t.shadow());
+        st::frame(&p, bar, R, t.panel.color().gamma_multiply(0.94), Some(t.line.color()));
+        for (i, (icon, tip)) in [
+            ("target", "選択にズーム(Z)"),
+            ("fit", "全体表示(F)"),
+            ("plus", "ズームイン"),
+            ("minus", "ズームアウト"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let b = Rect::from_min_size(bar.min + vec2(1.0, 1.0 + i as f32 * 28.0), vec2(28.0, 28.0));
+            let resp = ui
+                .interact(b, ui.scope_id().with(("nav", i)), Sense::click())
+                .on_hover_text(tip);
+            if resp.hovered() {
+                p.rect_filled(b, R_SM, t.hover.color());
+            }
+            icons::draw(&p, icon, b.center(), 16.0, t.ic.color());
+            if resp.clicked() {
+                ev.push(match i {
+                    0 => Input::Key("Z".into()),
+                    1 => Input::Key("F".into()),
+                    2 => Input::Wheel(c.0, c.1, 1.0),
+                    _ => Input::Wheel(c.0, c.1, -1.0),
+                });
+            }
+        }
         for e in ev {
             self.app.event(e);
         }
@@ -324,8 +407,8 @@ impl Shell {
         if self.app.rects().0.is_none() {
             return;
         }
-        let size = 64.0;
-        let origin = rect.right_top() + vec2(-size - 44.0, 12.0);
+        let size = 76.0;
+        let origin = rect.right_top() + vec2(-size - 46.0, 10.0);
         let faces = viewgeom::cube_faces(&self.app.view.camera);
         let mut press: Option<&'static str> = None;
         let to = |p: [f64; 2]| origin + vec2(p[0] as f32, p[1] as f32) * size;
@@ -333,14 +416,14 @@ impl Shell {
         let clicked = ui.input(|i| i.pointer.primary_pressed());
         let painter = ui.painter();
         let home = Rect::from_min_size(origin + vec2(-26.0, 0.0), vec2(22.0, 22.0));
-        painter.rect_filled(home, 3.0, t.panel.color().gamma_multiply(0.9));
-        painter.text(
-            home.center(),
-            Align2::CENTER_CENTER,
-            "家",
-            FontId::proportional(14.0),
-            t.ink.color(),
+        st::frame(
+            painter,
+            home,
+            R,
+            t.panel.color().gamma_multiply(0.94),
+            Some(t.line.color()),
         );
+        icons::draw(painter, "target", home.center(), 14.0, t.ic.color());
         if clicked && pointer.is_some_and(|p| home.contains(p)) {
             press = Some("9");
         }
@@ -358,7 +441,7 @@ impl Shell {
                 center.to_pos2(),
                 Align2::CENTER_CENTER,
                 f.label,
-                FontId::proportional(12.0),
+                body(st::F_BODY),
                 t.ink.color(),
             );
             if hot && clicked {
@@ -385,4 +468,25 @@ impl Shell {
             });
         }
     }
+}
+
+/// 平らなテキストボタン(ビューバー用、高さ 20px)
+fn flat(ui: &mut Ui, t: &Theme, label: &str, on: bool) -> egui::Response {
+    let w = text_w(ui.painter(), label, body(st::F_SM)) + 12.0;
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 20.0), Sense::click());
+    let p = ui.painter();
+    if on {
+        p.rect_filled(r, R_SM, t.cur_row());
+    } else if resp.hovered() {
+        p.rect_filled(r, R_SM, t.hover.color());
+    }
+    text(
+        p,
+        r.center(),
+        Align2::CENTER_CENTER,
+        label,
+        body(st::F_SM),
+        if on { t.accent.color() } else { t.mute.color() },
+    );
+    resp
 }

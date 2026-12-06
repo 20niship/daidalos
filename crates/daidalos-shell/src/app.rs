@@ -10,6 +10,9 @@ use daidalos_viewer::{App, IMPLEMENTED, Layout as ViewLayout};
 use eframe::egui_wgpu::RenderState;
 use egui::{Frame, Margin, Panel};
 
+use crate::chrome::work_margin;
+use crate::style::GAP;
+
 use crate::theme::{Rgb, Theme, Themes};
 use crate::workspace::{self, SideTab, Ws};
 use crate::{layout, theme};
@@ -83,6 +86,9 @@ pub(crate) struct Shell {
     pub py_code: String,
     pub settings_open: bool,
     pub shots: Option<crate::shots::Shots>,
+    pub rb: crate::ribbon::Ribbon,
+    pub ws_x: (f32, f32),
+    pub gallery: bool,
 }
 
 pub(crate) fn implemented(id: &str) -> bool {
@@ -109,7 +115,7 @@ impl Shell {
         let themes = Themes::load(&layout::config_dir());
         let theme = themes.get(&settings.theme).clone();
         theme::install_fonts(&cc.egui_ctx);
-        cc.egui_ctx.set_visuals(theme.visuals());
+        cc.egui_ctx.set_global_style(theme.style());
         let events = app.host_mut().jobs().subscribe();
         let wss = workspace::list(app.host());
         let first = wss.first().cloned().expect("ワークスペースが 1 つはある");
@@ -155,6 +161,9 @@ impl Shell {
             py_code: "import dd\n\ndoc = dd.active()\nprint(len(doc.query('Beam')))\n".into(),
             settings_open: false,
             shots: crate::shots::Shots::from_env(),
+            rb: Default::default(),
+            ws_x: (0.0, 0.0),
+            gallery: false,
         };
         sh.oplog_seen = sh.app.doc.oplog().len();
         sh
@@ -180,7 +189,7 @@ impl Shell {
     pub fn set_theme(&mut self, ctx: &egui::Context, name: &str) {
         self.theme = self.themes.get(name).clone();
         self.settings.theme = self.theme.name.clone();
-        ctx.set_visuals(self.theme.visuals());
+        ctx.set_global_style(self.theme.style());
         self.save_if_changed();
     }
 
@@ -321,46 +330,58 @@ impl eframe::App for Shell {
         }
         let t = self.theme.clone();
 
+        let cx = self.app.context();
+        self.rb = crate::ribbon::build(self.app.host(), &cx, &implemented);
+
         self.title_bar(ui, &t);
         self.ws_tabs(ui, &t);
         self.ribbon(ui, &t);
+        self.option_bar(ui, &t);
         Panel::bottom("status")
             .exact_size(STATUS_H)
-            .frame(fill(t.chrome).inner_margin(Margin::symmetric(8, 0)))
+            .frame(fill(t.rib))
             .show(ui, |ui| self.status_bar(ui, &t));
         self.activity_bar(ui, &t);
+        let gap = GAP as f32;
+        let bgf = |l, r| Frame::new().fill(t.bg.color()).inner_margin(work_margin(l, r));
         let mut side_w = self.settings.layout.side;
         if let Some(tab) = self.side {
             let side = Panel::left("side")
-                .default_size(self.settings.layout.side)
-                .size_range(layout::SIDE_RANGE.0..=layout::SIDE_RANGE.1)
+                .default_size(self.settings.layout.side + gap)
+                .size_range(layout::SIDE_RANGE.0 + gap..=layout::SIDE_RANGE.1 + gap)
                 .resizable(true)
-                .frame(fill(t.panel).inner_margin(Margin::same(8)))
+                .frame(bgf(0, GAP))
                 .show(ui, |ui| self.side_panel(ui, &t, tab));
-            side_w = side.response.rect.width();
+            side_w = side.response.rect.width() - gap;
         }
         let right = Panel::right("props")
-            .default_size(self.settings.layout.right)
-            .size_range(layout::RIGHT_RANGE.0..=layout::RIGHT_RANGE.1)
+            .default_size(self.settings.layout.right + 2.0 * gap)
+            .size_range(layout::RIGHT_RANGE.0 + 2.0 * gap..=layout::RIGHT_RANGE.1 + 2.0 * gap)
             .resizable(true)
-            .frame(fill(t.panel).inner_margin(Margin::same(8)))
+            .frame(bgf(GAP, GAP))
             .show(ui, |ui| self.inspector(ui, &t));
         let bottom = Panel::bottom("bottom")
-            .default_size(self.settings.layout.bottom)
-            .size_range(layout::BOTTOM_RANGE.0..=layout::BOTTOM_RANGE.1)
+            .default_size(self.settings.layout.bottom + 2.0 * gap)
+            .size_range(layout::BOTTOM_RANGE.0 + 2.0 * gap..=layout::BOTTOM_RANGE.1 + 2.0 * gap)
             .resizable(true)
-            .frame(fill(t.panel).inner_margin(Margin::same(8)))
+            .frame(bgf(0, 0))
             .show(ui, |ui| self.bottom_pane(ui, &t));
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(t.bg.color()))
+            .frame(Frame::new().fill(t.bg.color()).inner_margin(Margin {
+                left: 0,
+                right: 0,
+                top: GAP,
+                bottom: 0,
+            }))
             .show(ui, |ui| self.center(ui, &t));
         self.palette_window(&ctx, &t);
+        self.icon_gallery(&ctx, &t);
 
         // 境界をつかんでいる間は保存せず、離したときに 1 回だけ書く
         self.settings.layout = layout::Layout {
             side: side_w,
-            right: right.response.rect.width(),
-            bottom: bottom.response.rect.height(),
+            right: right.response.rect.width() - 2.0 * gap,
+            bottom: bottom.response.rect.height() - 2.0 * gap,
         };
         if !ctx.input(|i| i.pointer.any_down()) {
             self.save_if_changed();

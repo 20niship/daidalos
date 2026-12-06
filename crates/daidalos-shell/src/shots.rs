@@ -90,6 +90,7 @@ impl Shell {
                     crate::app::Bottom::Log
                 }
             }
+            "icons" => self.gallery = v != "close",
             "cmd" => self.run(v),
             _ => eprintln!("不明な手順: {step}"),
         }

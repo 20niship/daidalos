@@ -29,13 +29,12 @@ impl SideTab {
         }
     }
 
-    /// アクティビティバーの仮アイコン(SVG アイコンは未移植)
-    pub fn glyph(self) -> &'static str {
+    pub(crate) fn icon(self) -> &'static str {
         match self {
-            SideTab::Browser => "構",
-            SideTab::Categories => "表",
-            SideTab::Commands => "検",
-            SideTab::Addins => "拡",
+            SideTab::Browser => "folder",
+            SideTab::Categories => "layers",
+            SideTab::Commands => "search",
+            SideTab::Addins => "puzzle",
         }
     }
 }

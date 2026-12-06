@@ -127,63 +127,166 @@ pub fn chart_points(kind: ChartKind, series: &[f64]) -> Vec<[f32; 2]> {
         .collect()
 }
 
-pub fn show(ui: &mut Ui, n: &Node, st: &mut State, accent: Color32, out: &mut Vec<Action>) {
+/// 描画に使う色(ホストのテーマから渡す)。角丸・余白はシェルの Style と同じ値
+#[derive(Clone, Copy, Debug)]
+pub struct Skin {
+    pub accent: Color32,
+    pub ink: Color32,
+    pub mute: Color32,
+    pub line: Color32,
+    pub line2: Color32,
+    pub panel2: Color32,
+    pub radius: f32,
+}
+
+const ROW: f32 = 22.0;
+
+fn mono_if_ascii(s: &str, size: f32) -> egui::FontId {
+    if s.is_ascii() {
+        egui::FontId::monospace(size)
+    } else {
+        egui::FontId::proportional(size)
+    }
+}
+
+pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Action>) {
+    let accent = skin.accent;
     match n {
         Node::Section { title, children } => {
-            ui.label(egui::RichText::new(title).strong());
-            ui.separator();
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::hover());
+            let p = ui.painter();
+            p.rect_filled(r, 0.0, skin.panel2);
+            p.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, skin.line2));
+            p.text(
+                r.left_center() + vec2(8.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                title,
+                egui::FontId::new(12.0, egui::FontFamily::Name("bold".into())),
+                skin.ink,
+            );
             for c in children {
-                show(ui, c, st, accent, out);
+                show(ui, c, st, skin, out);
             }
         }
         Node::Kv { rows } => {
-            egui::Grid::new(rows.as_ptr() as usize).num_columns(2).show(ui, |ui| {
-                for (k, v) in rows {
-                    ui.label(egui::RichText::new(k).weak());
-                    ui.label(v);
-                    ui.end_row();
-                }
-            });
+            for (k, v) in rows {
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), egui::Sense::hover());
+                let x = r.left() + r.width() * 0.44;
+                let p = ui.painter();
+                p.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, skin.line2));
+                p.line_segment(
+                    [egui::pos2(x, r.top()), egui::pos2(x, r.bottom())],
+                    Stroke::new(1.0, skin.line2),
+                );
+                p.text(
+                    r.left_center() + vec2(8.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    k,
+                    egui::FontId::proportional(12.0),
+                    skin.ink,
+                );
+                p.text(
+                    egui::pos2(x + 8.0, r.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    v,
+                    mono_if_ascii(v, 11.5),
+                    skin.ink,
+                );
+            }
         }
         Node::Table { columns, rows } => {
-            egui::Grid::new(rows.as_ptr() as usize).striped(true).show(ui, |ui| {
-                for c in columns {
-                    ui.label(egui::RichText::new(c).strong().small());
+            let w = ui.available_width() - 16.0;
+            let nc = columns.len().max(1);
+            let first = (w * 0.34).max(60.0).min(w);
+            let other = (w - first) / (nc.max(2) - 1) as f32;
+            let width = |i: usize| if i == 0 { first } else { other };
+            let draw_row = |ui: &mut Ui, cells: &[String], head: bool| {
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
+                let mut x = r.left() + 8.0;
+                let p = ui.painter();
+                if head {
+                    p.rect_filled(
+                        egui::Rect::from_min_size(egui::pos2(x, r.top()), vec2(w, 20.0)),
+                        0.0,
+                        skin.panel2,
+                    );
                 }
-                ui.end_row();
-                for r in rows {
-                    for c in r {
-                        ui.label(egui::RichText::new(c).small());
+                p.line_segment(
+                    [
+                        egui::pos2(r.left() + 8.0, r.bottom()),
+                        egui::pos2(r.left() + 8.0 + w, r.bottom()),
+                    ],
+                    Stroke::new(1.0, skin.line2),
+                );
+                for (i, c) in cells.iter().enumerate() {
+                    let cw = width(i);
+                    let f = if head {
+                        egui::FontId::new(11.0, egui::FontFamily::Name("bold".into()))
+                    } else {
+                        mono_if_ascii(c, 11.0)
+                    };
+                    if i == 0 {
+                        let f = if head { f } else { egui::FontId::proportional(11.0) };
+                        p.text(
+                            egui::pos2(x + 5.0, r.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            c,
+                            f,
+                            skin.ink,
+                        );
+                    } else {
+                        p.text(
+                            egui::pos2(x + cw - 5.0, r.center().y),
+                            egui::Align2::RIGHT_CENTER,
+                            c,
+                            f,
+                            skin.ink,
+                        );
                     }
-                    ui.end_row();
+                    x += cw;
                 }
-            });
+            };
+            ui.add_space(6.0);
+            draw_row(ui, columns, true);
+            for r in rows {
+                draw_row(ui, r, false);
+            }
+            ui.add_space(6.0);
         }
         Node::Chart { kind, series, title } => {
             if !title.is_empty() {
-                ui.label(egui::RichText::new(title).small());
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
+                ui.painter().text(
+                    r.left_center() + vec2(8.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    title,
+                    egui::FontId::proportional(11.0),
+                    skin.mute,
+                );
             }
             let size = if *kind == ChartKind::Spark {
-                vec2(120.0, 24.0)
+                vec2(ui.available_width() - 16.0, 40.0)
             } else {
-                vec2(ui.available_width().min(260.0), 70.0)
+                vec2(ui.available_width() - 16.0, 60.0)
             };
-            let (r, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let (outer, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y + 8.0), egui::Sense::hover());
+            let r = egui::Rect::from_min_size(outer.min + vec2(8.0, 2.0), size);
             let pts: Vec<Pos2> = chart_points(*kind, series)
                 .iter()
                 .map(|p| Pos2::new(r.left() + p[0] * r.width(), r.top() + 2.0 + p[1] * (r.height() - 4.0)))
                 .collect();
             let p = ui.painter();
+            p.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, skin.line));
             match kind {
                 ChartKind::Bar => {
-                    let w = r.width() / pts.len().max(1) as f32 * 0.7;
+                    let w = r.width() / pts.len().max(1) as f32 * 0.6;
                     for q in &pts {
                         p.rect_filled(
                             egui::Rect::from_min_max(
                                 Pos2::new(q.x - w / 2.0, q.y),
                                 Pos2::new(q.x + w / 2.0, r.bottom()),
                             ),
-                            1.0,
+                            0.0,
                             accent,
                         );
                     }
@@ -194,37 +297,60 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, accent: Color32, out: &mut Ve
             }
         }
         Node::Button { label, command } => {
-            if ui.button(label).clicked() {
-                out.push(Action::Command(command.clone()));
-            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.add_space(8.0);
+                if ui.add(egui::Button::new(label).min_size(vec2(0.0, 22.0))).clicked() {
+                    out.push(Action::Command(command.clone()));
+                }
+            });
+            ui.add_space(6.0);
         }
         Node::Radio { id, options, value } => {
             let cur: usize = st.get(id).and_then(|s| s.parse().ok()).unwrap_or(*value);
             for (i, o) in options.iter().enumerate() {
-                if ui.radio(cur == i, o).clicked() {
-                    st.insert(id.clone(), i.to_string());
-                    out.push(Action::Set {
-                        id: id.clone(),
-                        value: i.to_string(),
-                    });
-                }
+                ui.horizontal(|ui| {
+                    ui.add_space(8.0);
+                    if ui.radio(cur == i, o).clicked() {
+                        st.insert(id.clone(), i.to_string());
+                        out.push(Action::Set {
+                            id: id.clone(),
+                            value: i.to_string(),
+                        });
+                    }
+                });
             }
         }
         Node::Check { id, label, value } => {
             let mut on = st.get(id).map_or(*value, |s| s == "true");
-            if ui.checkbox(&mut on, label).changed() {
-                st.insert(id.clone(), on.to_string());
-                out.push(Action::Set {
-                    id: id.clone(),
-                    value: on.to_string(),
-                });
-            }
+            ui.horizontal(|ui| {
+                ui.add_space(8.0);
+                if ui.checkbox(&mut on, label).changed() {
+                    st.insert(id.clone(), on.to_string());
+                    out.push(Action::Set {
+                        id: id.clone(),
+                        value: on.to_string(),
+                    });
+                }
+            });
         }
         Node::Input { id, label, value } => {
             ui.horizontal(|ui| {
-                ui.label(label);
+                ui.add_space(8.0);
+                let (r, _) = ui.allocate_exact_size(vec2(96.0, 22.0), egui::Sense::hover());
+                ui.painter().text(
+                    r.left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    label,
+                    egui::FontId::proportional(12.0),
+                    skin.mute,
+                );
                 let s = st.entry(id.clone()).or_insert_with(|| value.clone());
-                if ui.text_edit_singleline(s).changed() {
+                let e = egui::TextEdit::singleline(s)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .margin(egui::Margin::symmetric(6, 0))
+                    .desired_width(ui.available_width() - 8.0);
+                if ui.add_sized([ui.available_width() - 8.0, 22.0], e).changed() {
                     out.push(Action::Set {
                         id: id.clone(),
                         value: s.clone(),
@@ -234,17 +360,33 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, accent: Color32, out: &mut Ve
         }
         Node::Tree { label, children } => {
             if children.is_empty() {
-                ui.label(label);
-            } else {
-                egui::CollapsingHeader::new(label).id_salt(label).show(ui, |ui| {
-                    for c in children {
-                        show(ui, c, st, accent, out);
-                    }
+                ui.horizontal(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(label);
                 });
+            } else {
+                egui::CollapsingHeader::new(label)
+                    .id_salt(label)
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        for c in children {
+                            show(ui, c, st, skin, out);
+                        }
+                    });
             }
         }
         Node::Code { text } => {
-            ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(11.0)));
+            let f = egui::FontId::monospace(11.0);
+            let g = ui
+                .painter()
+                .layout(text.clone(), f, skin.ink, ui.available_width() - 28.0);
+            let (r, _) = ui.allocate_exact_size(
+                vec2(ui.available_width() - 16.0, g.size().y + 12.0),
+                egui::Sense::hover(),
+            );
+            let r = r.translate(vec2(8.0, 0.0));
+            ui.painter().rect_filled(r, skin.radius, skin.panel2);
+            ui.painter().galley(r.min + vec2(8.0, 6.0), g, skin.ink);
         }
     }
 }

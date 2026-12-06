@@ -1,11 +1,13 @@
 //! サイドパネル(プロジェクトブラウザ・表示とカテゴリ・コマンド検索・アドイン)、下部ペイン、インスペクタ。
 
-use egui::{Align, Color32, Layout, RichText, ScrollArea, Sense, Ui, vec2};
+use egui::{Align2, Color32, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 use serde_json::json;
 
 use crate::app::{Bottom, Shell, implemented};
+use crate::icons;
 use crate::inspector::{self, Chip, Val};
 use crate::palette;
+use crate::style::{self as st, R_SM, body, bold, mono, text, text_w};
 use crate::theme::Theme;
 use crate::tree::{self, Node};
 use crate::workspace::SideTab;
@@ -18,65 +20,219 @@ fn chip_color(t: &Theme, c: Chip) -> Color32 {
     }
 }
 
-fn chip(ui: &mut Ui, t: &Theme, c: Chip) {
-    let col = chip_color(t, c);
-    ui.label(
-        RichText::new(c.label())
-            .small()
-            .color(Color32::WHITE)
-            .background_color(col),
-    );
+fn tier_color(t: &Theme, tier: &str) -> Color32 {
+    match tier {
+        "Native" => t.native,
+        "Wasm" => t.wasm,
+        "Python" => t.py,
+        _ => t.script,
+    }
+    .color()
 }
 
-fn tree_ui(ui: &mut Ui, nodes: &[Node], depth: usize) {
+/// ツリーの行のアイコン(ラベルの語から選ぶ)
+fn tree_icon(label: &str, leaf: bool) -> &'static str {
+    let has = |s: &str| label.contains(s);
+    match () {
+        _ if has("集計") || has("建具表") || has("リスト") || has("数量") => "table",
+        _ if has("シート") => "docout",
+        _ if has("断面") => "secmark",
+        _ if has("3D") || has("パース") => "cube",
+        _ if has("平面") || has("FL") || has("GL") || has("RFL") || has("立面") || has("伏図") => "plan",
+        _ if has("レベル") => "layers",
+        _ if has("ファミリ") || has("タイプ") => "cube",
+        _ if has("リンク") => "link",
+        _ if leaf => "box",
+        _ => "folder",
+    }
+}
+
+/// プロジェクトブラウザの 1 行ずつ(20px)。開閉は egui の記憶領域に持つ
+fn tree_ui(ui: &mut Ui, t: &Theme, nodes: &[Node], depth: usize, cur: &str) {
     for n in nodes {
-        if n.children.is_empty() {
-            ui.label(&n.label);
+        let (r, resp) = st::row(ui, 20.0, Sense::click());
+        let id = ui.scope_id().with(("tree", depth, &n.label));
+        let leaf = n.children.is_empty();
+        let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(id, depth == 0));
+        if resp.clicked() && !leaf {
+            open = !open;
+            ui.data_mut(|d| d.insert_persisted(id, open));
+        }
+        let is_cur = leaf && n.label == cur;
+        let p = ui.painter();
+        let x0 = r.left() + 2.0 + depth as f32 * 12.0;
+        let row = Rect::from_min_max(pos2(x0, r.top()), pos2(r.right() - 2.0, r.bottom()));
+        if is_cur {
+            p.rect_filled(row, R_SM, t.cur_row());
+        } else if resp.hovered() {
+            p.rect_filled(row, R_SM, t.hover.color());
+        }
+        let cy = r.center().y;
+        let mut x = x0 + 4.0;
+        if leaf {
+            x += 10.0;
         } else {
-            egui::CollapsingHeader::new(format!("{}({})", n.label, n.children.len()))
-                .id_salt((depth, &n.label))
-                .default_open(depth == 0)
-                .show(ui, |ui| tree_ui(ui, &n.children, depth + 1));
+            icons::caret(p, open, pos2(x + 4.0, cy), 12.0, t.mute.color());
+            x += 14.0;
+        }
+        icons::draw(p, tree_icon(&n.label, leaf), pos2(x + 7.0, cy), 14.0, t.ic.color());
+        x += 19.0;
+        let label = if leaf {
+            n.label.clone()
+        } else {
+            format!("{}({})", n.label, n.children.len())
+        };
+        let f = if is_cur { bold(st::F_BODY) } else { body(st::F_BODY) };
+        let s = st::fit(p, &label, &f, r.right() - x - 6.0);
+        text(p, pos2(x, cy), Align2::LEFT_CENTER, s, f, t.ink.color());
+        if open && !leaf {
+            tree_ui(ui, t, &n.children, depth + 1, cur);
         }
     }
 }
 
-fn heading(ui: &mut Ui, t: &Theme, s: &str) {
-    ui.label(RichText::new(s).strong().color(t.ink.color()));
-    ui.separator();
+/// 小見出し(`.subh`)
+fn subhead(ui: &mut Ui, t: &Theme, s: &str) {
+    let (r, _) = st::row(ui, 22.0, Sense::hover());
+    text(
+        ui.painter(),
+        pos2(r.left() + 8.0, r.center().y + 2.0),
+        Align2::LEFT_CENTER,
+        s,
+        bold(st::F_XS),
+        t.mute.color(),
+    );
+}
+
+/// `.prow`: 左 44%・右 56% の 2 列。値のセル(左端 8px 余白込み)の矩形を返す
+fn prow(ui: &mut Ui, t: &Theme, key: &str, hl: bool) -> Rect {
+    let (r, _) = st::row(ui, st::H_ROW, Sense::hover());
+    let x = r.left() + (r.width() * 0.44).round();
+    let p = ui.painter();
+    st::hline(p, r, r.bottom() - 0.5, t.line2.color());
+    st::vline(p, x, r, t.line2.color());
+    let f = body(st::F_BODY);
+    let s = st::fit(p, key, &f, x - r.left() - 16.0);
+    text(
+        p,
+        pos2(r.left() + 8.0, r.center().y),
+        Align2::LEFT_CENTER,
+        s,
+        f,
+        t.ink.color(),
+    );
+    let _ = hl;
+    Rect::from_min_max(pos2(x + 1.0, r.top()), pos2(r.right(), r.bottom() - 1.0))
+}
+
+fn prow_text(ui: &mut Ui, t: &Theme, key: &str, val: &str, chip: Option<(&str, Color32)>) {
+    let cell = prow(ui, t, key, false);
+    let p = ui.painter();
+    let f = st::auto_font(val, st::F_SM);
+    text(
+        p,
+        pos2(cell.left() + 8.0, cell.center().y),
+        Align2::LEFT_CENTER,
+        val,
+        f,
+        t.ink.color(),
+    );
+    if let Some((l, c)) = chip {
+        st::chip_right(p, pos2(cell.right() - 8.0, cell.center().y), l, c);
+    }
+}
+
+/// `.pcat`: 24px のグループ見出し。右端に提供元
+fn pcat(ui: &mut Ui, t: &Theme, title: &str, from: &str) {
+    let (r, _) = st::row(ui, st::H_HEAD, Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(r, 0.0, t.panel2.color());
+    st::hline(p, r, r.bottom() - 0.5, t.line2.color());
+    text(
+        p,
+        pos2(r.left() + 8.0, r.center().y),
+        Align2::LEFT_CENTER,
+        title,
+        bold(st::F_BODY),
+        t.ink.color(),
+    );
+    if !from.is_empty() {
+        text(
+            p,
+            pos2(r.right() - 8.0, r.center().y),
+            Align2::RIGHT_CENTER,
+            from,
+            mono(10.0),
+            t.mute.color(),
+        );
+    }
 }
 
 impl Shell {
     pub fn side_panel(&mut self, ui: &mut Ui, t: &Theme, tab: SideTab) {
-        heading(ui, t, tab.title());
-        match tab {
-            SideTab::Browser => {
-                let nodes = tree::browser(&self.app.doc);
-                ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| tree_ui(ui, &nodes, 0));
+        let mut collapse = false;
+        st::dock(ui, t, |ui| {
+            let h = st::dock_head(ui, t, tab.title(), "", Some(tab.icon()));
+            let b = Rect::from_center_size(pos2(h.rect.right() - 13.0, h.rect.center().y), vec2(22.0, 22.0));
+            let resp = ui
+                .interact(b, ui.scope_id().with("collapse"), Sense::click())
+                .on_hover_text("畳む");
+            if resp.hovered() {
+                ui.painter().rect_filled(b, R_SM, t.line2.color());
             }
-            SideTab::Categories => self.categories(ui, t),
-            SideTab::Commands => self.command_search(ui, t),
-            SideTab::Addins => self.addins(ui, t),
+            icons::draw(ui.painter(), "chev-left2", b.center(), 14.0, t.mute.color());
+            collapse = resp.clicked();
+            match tab {
+                SideTab::Browser => {
+                    let nodes = tree::browser(&self.app.doc);
+                    let cur = self.tabs[self.tab].name.clone();
+                    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        ui.add_space(3.0);
+                        tree_ui(ui, t, &nodes, 0, &cur);
+                    });
+                }
+                SideTab::Categories => self.categories(ui, t),
+                SideTab::Commands => self.command_search(ui, t),
+                SideTab::Addins => self.addins(ui, t),
+            }
+        });
+        if collapse {
+            self.side = None;
         }
     }
 
     fn categories(&mut self, ui: &mut Ui, t: &Theme) {
-        ui.label(RichText::new("Shift+1〜6 と同じ切り替え").small().color(t.mute.color()));
         let mut toggle = None;
+        subhead(ui, t, "Shift+1〜6 と同じ切り替え");
         for c in daidalos_viewer::CATEGORIES {
-            ui.horizontal(|ui| {
-                let mut on = !self.app.view.hidden_categories.contains(c);
-                if ui.checkbox(&mut on, c).changed() {
-                    toggle = Some(c);
-                }
-                let col = daidalos_view::category_color(c);
-                let to8 = |v: f32| (v * 255.0) as u8;
-                let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-                ui.painter()
-                    .rect_filled(r, 2.0, Color32::from_rgb(to8(col[0]), to8(col[1]), to8(col[2])));
-            });
+            let (r, resp) = st::row(ui, st::H_ROW, Sense::click());
+            let on = !self.app.view.hidden_categories.contains(c);
+            let p = ui.painter();
+            if resp.hovered() {
+                p.rect_filled(r, 0.0, t.hover.color());
+            }
+            st::checkbox(p, t, pos2(r.left() + 14.5, r.center().y), on);
+            text(
+                p,
+                pos2(r.left() + 28.0, r.center().y),
+                Align2::LEFT_CENTER,
+                c,
+                body(st::F_BODY),
+                t.ink.color(),
+            );
+            let col = daidalos_view::category_color(c);
+            let to8 = |v: f32| (v * 255.0) as u8;
+            let sw = Rect::from_center_size(pos2(r.right() - 14.5, r.center().y), vec2(11.0, 11.0));
+            st::frame(
+                p,
+                sw,
+                R_SM,
+                Color32::from_rgb(to8(col[0]), to8(col[1]), to8(col[2])),
+                Some(t.line.color()),
+            );
+            if resp.clicked() {
+                toggle = Some(c);
+            }
         }
         if let Some(c) = toggle {
             self.app.view.toggle_category(c);
@@ -85,36 +241,50 @@ impl Shell {
     }
 
     fn command_search(&mut self, ui: &mut Ui, t: &Theme) {
-        ui.add(
-            egui::TextEdit::singleline(&mut self.cmd_query)
-                .hint_text("コマンドを検索")
-                .desired_width(f32::INFINITY),
-        );
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            let w = ui.available_width() - 8.0;
+            ui.add_sized(
+                [w, 26.0],
+                egui::TextEdit::singleline(&mut self.cmd_query)
+                    .hint_text("コマンドを検索")
+                    .margin(egui::Margin::symmetric(8, 0))
+                    .align(egui::Align2::LEFT_CENTER),
+            );
+        });
+        ui.add_space(6.0);
         let cx = self.app.context();
         let rows = palette::rows(self.app.host(), &self.cmd_query, &cx, &implemented);
-        ui.label(
-            RichText::new(format!("{} 件", rows.len()))
-                .small()
-                .color(t.mute.color()),
-        );
+        subhead(ui, t, &format!("{} 件", rows.len()));
         let mut run = None;
         ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show_rows(ui, 20.0, rows.len(), |ui, range| {
+            .show_rows(ui, st::H_ROW, rows.len(), |ui, range| {
                 for r in &rows[range] {
-                    let st = palette::status(r);
-                    let mut text = RichText::new(&r.title);
-                    if r.disabled.is_some() {
-                        text = text.color(t.mute.color());
+                    let (rect, resp) = st::row(ui, st::H_ROW, Sense::click());
+                    let p = ui.painter();
+                    if resp.hovered() {
+                        p.rect_filled(rect, 0.0, t.hover.color());
                     }
-                    let resp = ui.add_sized(
-                        [ui.available_width(), 18.0],
-                        egui::Button::new(text).frame(false).truncate(),
+                    let dis = r.disabled.is_some();
+                    let ink = if dis { t.mute.color() } else { t.ink.color() };
+                    let mut right = rect.right() - 8.0;
+                    if let Some(s) = palette::status(r) {
+                        let c = if dis { t.bad } else { t.warn };
+                        right -= st::chip_right(p, pos2(right, rect.center().y), &s, c.color()) + 6.0;
+                    }
+                    let f = body(st::F_BODY);
+                    let s = st::fit(p, &r.title, &f, right - rect.left() - 16.0);
+                    text(
+                        p,
+                        pos2(rect.left() + 8.0, rect.center().y),
+                        Align2::LEFT_CENTER,
+                        s,
+                        f,
+                        ink,
                     );
-                    let resp = match st {
-                        Some(s) => resp.on_hover_text(format!("{}\n{s}", r.id)),
-                        None => resp.on_hover_text(&r.id),
-                    };
+                    let resp = resp.on_hover_text(&r.id);
                     if resp.clicked() {
                         run = Some(r.id.clone());
                     }
@@ -135,41 +305,65 @@ impl Shell {
                     (None, true) => "有効・読み込み済み".to_string(),
                     (None, false) => "有効".to_string(),
                 };
-                ui.horizontal(|ui| {
-                    let mut on = p.is_enabled();
-                    if ui.checkbox(&mut on, "").on_hover_text("有効 / 無効").changed() {
-                        toggle = Some((p.id().to_string(), on));
-                    }
-                    ui.vertical(|ui| {
-                        let name = if m.name.is_empty() { p.id() } else { &m.name };
-                        ui.label(RichText::new(name).strong());
-                        ui.label(
-                            RichText::new(format!("{} · {:?} · v{}", p.id(), m.tier, m.version))
-                                .small()
-                                .color(t.mute.color()),
-                        );
-                        let perm = format!(
-                            "権限 読 {} / 書 {}{}{}",
-                            m.permissions.read.len(),
-                            m.permissions.write.len(),
-                            if m.permissions.net { " / ネット" } else { "" },
-                            if m.permissions.fs.is_empty() {
-                                ""
-                            } else {
-                                " / ファイル"
-                            },
-                        );
-                        ui.label(RichText::new(format!("{state}  {perm}")).small().color(t.mute.color()));
-                        if p.stat.calls > 0 {
-                            ui.label(
-                                RichText::new(format!("{} 回 / {:?}", p.stat.calls, p.stat.total))
-                                    .small()
-                                    .color(t.mute.color()),
-                            );
-                        }
-                    });
-                });
-                ui.separator();
+                let on = p.is_enabled();
+                let (r, resp) = st::row(ui, st::H_ROW, Sense::click());
+                let pt = ui.painter();
+                if resp.hovered() {
+                    pt.rect_filled(r, 0.0, t.hover.color());
+                }
+                st::checkbox(pt, t, pos2(r.left() + 14.5, r.center().y), on);
+                let tier = format!("{:?}", m.tier).to_lowercase();
+                let tw = st::chip_right(
+                    pt,
+                    pos2(r.right() - 8.0, r.center().y),
+                    &tier,
+                    tier_color(t, &format!("{:?}", m.tier)),
+                );
+                let name = if m.name.is_empty() { p.id() } else { &m.name };
+                let f = bold(st::F_BODY);
+                let s = st::fit(pt, name, &f, r.width() - 28.0 - tw - 24.0);
+                text(
+                    pt,
+                    pos2(r.left() + 28.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    s,
+                    f,
+                    t.ink.color(),
+                );
+                if resp.on_hover_text("有効 / 無効").clicked() {
+                    toggle = Some((p.id().to_string(), !on));
+                }
+                let perm = format!(
+                    "読 {} / 書 {}{}{}",
+                    m.permissions.read.len(),
+                    m.permissions.write.len(),
+                    if m.permissions.net { " / ネット" } else { "" },
+                    if m.permissions.fs.is_empty() {
+                        ""
+                    } else {
+                        " / ファイル"
+                    },
+                );
+                let mut lines = vec![format!("{} · v{} · {state}", p.id(), m.version), format!("権限 {perm}")];
+                if p.stat.calls > 0 {
+                    lines.push(format!("{} 回 / {:?}", p.stat.calls, p.stat.total));
+                }
+                for l in lines {
+                    let (r, _) = st::row(ui, 16.0, Sense::hover());
+                    let f = body(st::F_TINY);
+                    let s = st::fit(ui.painter(), &l, &f, r.width() - 37.0);
+                    text(
+                        ui.painter(),
+                        pos2(r.left() + 29.0, r.center().y),
+                        Align2::LEFT_CENTER,
+                        s,
+                        f,
+                        t.mute.color(),
+                    );
+                }
+                ui.add_space(3.0);
+                let (r, _) = st::row(ui, 1.0, Sense::hover());
+                st::hline(ui.painter(), r, r.top(), t.line2.color());
             }
         });
         if let Some((id, on)) = toggle {
@@ -181,188 +375,377 @@ impl Shell {
     }
 
     pub fn bottom_pane(&mut self, ui: &mut Ui, t: &Theme) {
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.bottom, Bottom::Log, "ジョブ・ログ");
-            ui.selectable_value(&mut self.bottom, Bottom::Python, "Python コンソール");
-        });
-        ui.separator();
-        match self.bottom {
-            Bottom::Log => {
-                ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        for e in &self.log {
-                            let s = (e.time_ms / 1000) % 86400;
-                            let time = format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60);
-                            ui.label(
-                                RichText::new(format!("{time}  [{}]  {}", e.plugin, e.msg))
-                                    .monospace()
-                                    .size(11.0)
-                                    .color(t.ink.color()),
-                            );
-                        }
-                    });
+        st::dock(ui, t, |ui| {
+            let (r, _) = st::row(ui, st::H_HEAD, Sense::hover());
+            let p = ui.painter().clone();
+            p.rect_filled(r, 0.0, t.panel2.color());
+            st::hline(&p, r, r.bottom() - 0.5, t.line.color());
+            let mut x = r.left();
+            for (b, label) in [(Bottom::Log, "ジョブ・ログ"), (Bottom::Python, "Python コンソール")] {
+                let on = self.bottom == b;
+                let f = if on { bold(st::F_BODY) } else { body(st::F_BODY) };
+                let w = text_w(&p, label, f.clone()) + 24.0;
+                let tr = Rect::from_min_size(pos2(x, r.top()), vec2(w, r.height() - 1.0));
+                if ui.interact(tr, ui.scope_id().with(label), Sense::click()).clicked() {
+                    self.bottom = b;
+                }
+                if on {
+                    p.rect_filled(tr, 0.0, t.panel.color());
+                    p.rect_filled(
+                        Rect::from_min_size(pos2(x, r.bottom() - 1.0), vec2(w, 1.0)),
+                        0.0,
+                        t.panel.color(),
+                    );
+                    st::top_bar(&p, tr, t.accent.color());
+                }
+                text(
+                    &p,
+                    tr.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    f,
+                    if on { t.ink.color() } else { t.mute.color() },
+                );
+                x += w;
+                st::vline(&p, x - 0.5, tr, t.line.color());
             }
-            Bottom::Python => {
-                // ponytail: 枠だけ。実行は M6(daidalos-py)で配線する
-                ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("py-sample")
-                        .selected_text("サンプル")
-                        .show_ui(ui, |ui| {
-                            for (name, code) in [
-                                ("梁の本数", "import dd\nprint(len(dd.active().query('Beam')))\n"),
-                                (
-                                    "断面を変更",
-                                    "with doc.transaction('断面') as tx:\n    tx.set(e, section='H-300×150')\n",
-                                ),
-                            ] {
-                                if ui.selectable_label(false, name).clicked() {
-                                    self.py_code = code.into();
-                                }
+            match self.bottom {
+                Bottom::Log => {
+                    ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .stick_to_bottom(true)
+                        .show_rows(ui, 19.0, self.log.len(), |ui, range| {
+                            for e in &self.log[range] {
+                                let (r, _) = st::row(ui, 19.0, Sense::hover());
+                                let s = (e.time_ms / 1000) % 86400;
+                                let time = format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60);
+                                let p = ui.painter();
+                                let f = mono(st::F_BODY - 1.0);
+                                let cy = r.center().y;
+                                let mut x = r.left() + 10.0;
+                                text(p, pos2(x, cy), Align2::LEFT_CENTER, &time, f.clone(), t.mute.color());
+                                x += 70.0;
+                                let pl = format!("[{}]", e.plugin);
+                                text(p, pos2(x, cy), Align2::LEFT_CENTER, &pl, f.clone(), t.accent.color());
+                                x += text_w(p, &pl, f.clone()) + 10.0;
+                                let msg =
+                                    st::fit(p, &e.msg, &st::auto_font(&e.msg, st::F_BODY - 1.0), r.right() - x - 8.0);
+                                text(
+                                    p,
+                                    pos2(x, cy),
+                                    Align2::LEFT_CENTER,
+                                    &msg,
+                                    st::auto_font(&msg, st::F_BODY - 1.0),
+                                    t.ink.color(),
+                                );
                             }
                         });
-                    ui.add_enabled(false, egui::Button::new("実行(Ctrl Enter)"))
-                        .on_disabled_hover_text("Python の実行は M6 で入る");
-                    ui.label(RichText::new("起動状態: 未起動(M6)").small().color(t.mute.color()));
-                });
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.py_code)
-                        .code_editor()
-                        .desired_rows(5)
-                        .desired_width(f32::INFINITY),
-                );
-                ui.label(
-                    RichText::new("出力: (まだ何も実行していません)")
-                        .small()
-                        .color(t.mute.color()),
-                );
+                }
+                Bottom::Python => self.python_pane(ui, t),
             }
-        }
+        });
+    }
+
+    /// ponytail: 枠だけ。実行は M6(daidalos-py)で配線する
+    fn python_pane(&mut self, ui: &mut Ui, t: &Theme) {
+        let full = ui.available_rect_before_wrap();
+        let split = full.left() + (full.width() * 1.2 / 2.2).round();
+        let left = Rect::from_min_max(full.min, pos2(split, full.bottom()));
+        let right = Rect::from_min_max(pos2(split, full.top()), full.max);
+        let p = ui.painter().clone();
+        p.rect_filled(left, 0.0, t.code_bg());
+        p.rect_filled(right, 0.0, t.code_bg());
+        st::vline(&p, split - 0.5, full, t.line.color());
+        let bar = Rect::from_min_size(left.min, vec2(left.width() - 1.0, 28.0));
+        p.rect_filled(bar, 0.0, t.rib.color());
+        st::hline(&p, bar, bar.bottom() - 0.5, t.line2.color());
+        let mut bui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(bar.shrink2(vec2(6.0, 3.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        bui.spacing_mut().item_spacing = vec2(4.0, 0.0);
+        let (pr, _) = bui.allocate_exact_size(vec2(150.0, 22.0), Sense::hover());
+        st::dropdown(&mut bui, t, "py-sample", pr, "サンプルを選ぶ", |ui| {
+            for (name, code) in [
+                ("梁の本数", "import dd\nprint(len(dd.active().query('Beam')))\n"),
+                (
+                    "断面を変更",
+                    "with doc.transaction('断面') as tx:\n    tx.set(e, section='H-300×150')\n",
+                ),
+            ] {
+                if st::menu_item(ui, t, name, false) {
+                    self.py_code = code.into();
+                    egui::Popup::close_all(ui.ctx());
+                }
+            }
+        });
+        st::button(&mut bui, t, "実行(Ctrl Enter)", false, true).on_hover_text("Python の実行は M6 で入る");
+        let rr = bui.max_rect();
+        text(
+            &p,
+            pos2(rr.right() - 4.0, rr.center().y),
+            Align2::RIGHT_CENTER,
+            "未起動(M6)",
+            body(st::F_SM),
+            t.mute.color(),
+        );
+        let code = Rect::from_min_max(pos2(left.left(), bar.bottom()), pos2(left.right() - 1.0, left.bottom()));
+        let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(code));
+        cui.visuals_mut().extreme_bg_color = t.code_bg();
+        egui::TextEdit::multiline(&mut self.py_code)
+            .font(mono(st::F_BODY))
+            .frame(egui::Frame::NONE)
+            .margin(egui::Margin::symmetric(10, 6))
+            .desired_width(code.width())
+            .desired_rows(8)
+            .show(&mut cui);
+        let msg =
+            "Python コンソール。サンプルを選んで実行(Ctrl+Enter)。実行は M6 で入る。\n出力: (まだ何も実行していません)";
+        let g = p.layout(msg.to_string(), mono(st::F_BODY), t.mute.color(), right.width() - 20.0);
+        p.galley(right.min + vec2(10.0, 6.0), g, t.mute.color());
     }
 
     pub fn inspector(&mut self, ui: &mut Ui, t: &Theme) {
-        heading(ui, t, "プロパティ");
         let sel = self.app.view.selection.clone();
-        // 選択が変わったら編集中の値は捨てる
         if sel != self.edits_for {
             self.edits_for = sel.clone();
             self.edits.clear();
         }
-        let Some(m) = inspector::build(&self.app.doc, &sel, self.kind_filter.as_deref()) else {
-            let ws = self.ws().title.clone();
-            let (title, rows) = inspector::idle(&self.ws_id);
-            ui.label(RichText::new(format!("{ws}: {title}")).strong());
-            ui.label(RichText::new("何も選択していません").small().color(t.mute.color()));
-            ui.add_space(6.0);
-            for (k, v, c) in rows {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(k).color(t.mute.color()));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if let Some(c) = c {
-                            chip(ui, t, c);
-                        }
-                        ui.label(v);
-                    });
-                });
-            }
-            if let Some(n) = daidalos_declui::sample(&self.ws_id).and_then(|j| daidalos_declui::parse(j).ok()) {
-                ui.add_space(8.0);
-                let mut acts = Vec::new();
-                ScrollArea::vertical().show(ui, |ui| {
-                    daidalos_declui::show(ui, &n, &mut self.declui, t.accent.color(), &mut acts)
-                });
-                for a in acts {
-                    if let daidalos_declui::Action::Command(c) = a {
-                        self.run(&c);
-                    }
-                }
-            }
-            return;
-        };
-        egui::Frame::new()
-            .fill(t.panel2.color())
-            .inner_margin(6)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&m.summary).strong());
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.add_enabled(false, egui::Button::new("タイプを編集"))
-                            .on_disabled_hover_text("M8 以降");
-                    });
-                });
-                if m.kinds.len() > 1 {
-                    let cur = self.kind_filter.clone();
-                    egui::ComboBox::from_id_salt("kind-filter")
-                        .selected_text(
-                            cur.as_deref()
-                                .map_or("すべて".to_string(), |k| daidalos_command::kind_label(k).to_string()),
-                        )
-                        .show_ui(ui, |ui| {
-                            if ui.selectable_label(cur.is_none(), "すべて").clicked() {
-                                self.kind_filter = None;
-                            }
-                            for (k, n) in &m.kinds {
-                                let l = format!("{} ({n})", daidalos_command::kind_label(k));
-                                if ui.selectable_label(cur.as_deref() == Some(k), l).clicked() {
-                                    self.kind_filter = Some(k.clone());
-                                }
-                            }
-                        });
-                }
-            });
+        let model = inspector::build(&self.app.doc, &sel, self.kind_filter.as_deref());
         let mut apply: Option<(&'static str, &'static str, String)> = None;
-        for g in &m.groups {
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(g.title).strong());
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new(g.plugin).small().color(t.mute.color()));
-                });
-            });
-            ui.separator();
-            for f in &g.fields {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(f.label).color(t.mute.color()));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        match (&f.apply, f.choices.is_empty()) {
-                            (Some((cmd, arg)), false) => {
-                                let cur = match &f.value {
-                                    Val::One(s) => s.clone(),
-                                    Val::Mixed => String::new(),
-                                };
-                                let edit = self.edits.entry(f.label).or_insert_with(|| cur.clone()).clone();
-                                let changed = edit != cur && !edit.is_empty();
-                                if ui.add_enabled(changed, egui::Button::new("適用")).clicked() {
-                                    apply = Some((cmd, arg, edit.clone()));
-                                }
-                                let shown = if edit.is_empty() {
-                                    f.value.text().to_string()
-                                } else {
-                                    edit
-                                };
-                                egui::ComboBox::from_id_salt(f.label)
-                                    .selected_text(shown)
-                                    .show_ui(ui, |ui| {
-                                        for c in &f.choices {
-                                            if ui.selectable_label(false, c).clicked() {
-                                                self.edits.insert(f.label, c.clone());
-                                            }
-                                        }
-                                    });
-                            }
-                            _ => {
-                                ui.label(f.value.text());
-                            }
+        let mut can_apply = false;
+        let mut do_apply = false;
+        st::dock(ui, t, |ui| {
+            let h = st::dock_head(ui, t, "プロパティ", "", None);
+            let x = Rect::from_center_size(pos2(h.rect.right() - 13.0, h.rect.center().y), vec2(22.0, 22.0));
+            icons::draw(ui.painter(), "close", x.center(), 12.0, t.mute.color());
+            // 下の 33px は常に「仕組み / 適用」の足
+            let full = ui.available_rect_before_wrap();
+            let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - 33.0), full.max);
+            let mut body_ui = ui.new_child(
+                egui::UiBuilder::new().max_rect(Rect::from_min_max(full.min, pos2(full.right(), foot.top()))),
+            );
+            body_ui.set_clip_rect(body_ui.max_rect());
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(&mut body_ui, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    match &model {
+                        None => self.inspector_idle(ui, t),
+                        Some(m) => {
+                            apply = self.inspector_model(ui, t, m);
+                            can_apply = apply.is_some();
                         }
-                    });
+                    }
                 });
-            }
-        }
-        if let Some((cmd, arg, v)) = apply {
+            let p = ui.painter();
+            st::hline(p, foot, foot.top() + 0.5, t.line.color());
+            text(
+                p,
+                pos2(foot.left() + 8.0, foot.center().y + 0.5),
+                Align2::LEFT_CENTER,
+                "プロパティの仕組み",
+                body(st::F_SM),
+                t.accent.color(),
+            );
+            let w = text_w(p, "適用", body(st::F_BODY)) + 20.0;
+            let br = Rect::from_min_size(pos2(foot.right() - 8.0 - w, foot.center().y - 11.0), vec2(w, 22.0));
+            let mut fui = ui.new_child(egui::UiBuilder::new().max_rect(br));
+            do_apply = st::button(&mut fui, t, "適用", can_apply, false).clicked();
+        });
+        if let (true, Some((cmd, arg, v))) = (do_apply, apply) {
             // 1 つの Tx として commit される(コマンドの単一経路)
             self.run_args(cmd, json!({ arg: v }));
             self.edits.clear();
         }
     }
+
+    fn inspector_idle(&mut self, ui: &mut Ui, t: &Theme) {
+        let ws = self.ws().title.clone();
+        let (title, rows) = inspector::idle(&self.ws_id);
+        type_head(
+            ui,
+            t,
+            icons::for_workspace(&self.ws_id),
+            title,
+            &format!("{ws}・何も選択していません"),
+            "—",
+        );
+        pcat(ui, t, "ワークスペース", "core");
+        for (k, v, c) in rows {
+            prow_text(ui, t, k, v, c.map(|c| (c.label(), chip_color(t, c))));
+        }
+        if let Some(n) = daidalos_declui::sample(&self.ws_id).and_then(|j| daidalos_declui::parse(j).ok()) {
+            let mut acts = Vec::new();
+            let skin = daidalos_declui::Skin {
+                accent: t.accent.color(),
+                ink: t.ink.color(),
+                mute: t.mute.color(),
+                line: t.line.color(),
+                line2: t.line2.color(),
+                panel2: t.panel2.color(),
+                radius: t.radius_md(),
+            };
+            daidalos_declui::show(ui, &n, &mut self.declui, &skin, &mut acts);
+            for a in acts {
+                if let daidalos_declui::Action::Command(c) = a {
+                    self.run(&c);
+                }
+            }
+        }
+        let (r, _) = st::row(ui, 8.0, Sense::hover());
+        let _ = r;
+        note(
+            ui,
+            t,
+            "要素を選ぶと、その要素に関係するアドインがそれぞれプロパティのグループを追加する。グループ右端の ID が提供元。",
+        );
+    }
+
+    /// 選択中の要素のグループ。適用できる編集があれば返す(足の「適用」で確定する)
+    fn inspector_model(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        m: &inspector::Model,
+    ) -> Option<(&'static str, &'static str, String)> {
+        let kind = m.kinds.first().map_or("", |(k, _)| daidalos_command::kind_label(k));
+        type_head(
+            ui,
+            t,
+            icons::for_kind(kind),
+            &m.summary,
+            &m.kinds
+                .iter()
+                .map(|(k, n)| format!("{} {n}", daidalos_command::kind_label(k)))
+                .collect::<Vec<_>>()
+                .join(" / "),
+            "▼",
+        );
+        // フィルタ行
+        let (fr, _) = st::row(ui, 34.0, Sense::hover());
+        st::hline(ui.painter(), fr, fr.bottom() - 0.5, t.line.color());
+        let btn_w = text_w(ui.painter(), "タイプを編集", body(st::F_BODY)) + 20.0;
+        let boxr = Rect::from_min_max(
+            pos2(fr.left() + 8.0, fr.center().y - 11.0),
+            pos2(fr.right() - 8.0 - btn_w - 4.0, fr.center().y + 11.0),
+        );
+        let cur = self.kind_filter.clone();
+        let mut fui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(boxr)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        if m.kinds.len() > 1 {
+            let label = cur
+                .as_deref()
+                .map_or("すべて".to_string(), |k| daidalos_command::kind_label(k).to_string());
+            st::dropdown(&mut fui, t, "kind-filter", boxr, &label, |ui| {
+                if st::menu_item(ui, t, "すべて", cur.is_none()) {
+                    self.kind_filter = None;
+                    egui::Popup::close_all(ui.ctx());
+                }
+                for (k, n) in &m.kinds {
+                    let l = format!("{} ({n})", daidalos_command::kind_label(k));
+                    if st::menu_item(ui, t, &l, cur.as_deref() == Some(k)) {
+                        self.kind_filter = Some(k.clone());
+                        egui::Popup::close_all(ui.ctx());
+                    }
+                }
+            });
+        } else {
+            st::field_box(ui.painter(), t, boxr, &m.summary, t.ink.color());
+        }
+        let br = Rect::from_min_size(pos2(fr.right() - 8.0 - btn_w, fr.center().y - 11.0), vec2(btn_w, 22.0));
+        let mut bui = ui.new_child(egui::UiBuilder::new().max_rect(br));
+        st::button(&mut bui, t, "タイプを編集", false, false).on_hover_text("M8 以降");
+        let mut out = None;
+        for g in &m.groups {
+            pcat(ui, t, g.title, g.plugin);
+            for f in &g.fields {
+                match (&f.apply, f.choices.is_empty()) {
+                    (Some((cmd, arg)), false) => {
+                        let cur_v = match &f.value {
+                            Val::One(s) => s.clone(),
+                            Val::Mixed => String::new(),
+                        };
+                        let edit = self.edits.entry(f.label).or_insert_with(|| cur_v.clone()).clone();
+                        let cell = prow(ui, t, f.label, edit != cur_v);
+                        let shown = if edit.is_empty() {
+                            f.value.text().to_string()
+                        } else {
+                            edit.clone()
+                        };
+                        let dr = cell.shrink2(vec2(4.0, 1.0));
+                        st::dropdown(ui, t, f.label, dr, &shown, |ui| {
+                            for c in &f.choices {
+                                if st::menu_item(ui, t, c, *c == edit) {
+                                    self.edits.insert(f.label, c.clone());
+                                    egui::Popup::close_all(ui.ctx());
+                                }
+                            }
+                        });
+                        if edit != cur_v && !edit.is_empty() {
+                            out = Some((*cmd, *arg, edit));
+                        }
+                    }
+                    _ => prow_text(ui, t, f.label, f.value.text(), None),
+                }
+            }
+        }
+        note(
+            ui,
+            t,
+            "値を選んで下の「適用」を押すと、1 つの操作(Tx)として反映される。",
+        );
+        out
+    }
+}
+
+/// `.tsel`: サムネイル 46px・名前・種類・右端の ▼
+fn type_head(ui: &mut Ui, t: &Theme, icon: &str, name: &str, sub: &str, caret: &str) {
+    let (r, _) = st::row(ui, 62.0, Sense::hover());
+    let p = ui.painter();
+    st::hline(p, r, r.bottom() - 0.5, t.line2.color());
+    let th = Rect::from_min_size(r.min + vec2(8.0, 8.0), vec2(46.0, 46.0));
+    st::frame(p, th, 0.0, t.panel2.color(), Some(t.line.color()));
+    icons::draw_w(p, icon, th.center(), 30.0, t.ic.color(), 1.25);
+    let x = th.right() + 9.0;
+    let cw = r.right() - x - 26.0;
+    let f = bold(12.5);
+    text(
+        p,
+        pos2(x, r.center().y - 8.0),
+        Align2::LEFT_CENTER,
+        st::fit(p, name, &f, cw),
+        f,
+        t.ink.color(),
+    );
+    let f = body(st::F_BODY);
+    text(
+        p,
+        pos2(x, r.center().y + 9.0),
+        Align2::LEFT_CENTER,
+        st::fit(p, sub, &f, cw),
+        f,
+        t.mute.color(),
+    );
+    if caret != "—" {
+        icons::draw(
+            p,
+            "chev-down",
+            pos2(r.right() - 14.0, r.center().y),
+            12.0,
+            t.mute.color(),
+        );
+    }
+}
+
+/// `.note`: 11.5px・mute・折り返し
+fn note(ui: &mut Ui, t: &Theme, s: &str) {
+    let w = ui.available_width() - 16.0;
+    let g = ui.painter().layout(s.to_string(), body(st::F_SM), t.mute.color(), w);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 16.0), Sense::hover());
+    ui.painter().galley(r.min + vec2(8.0, 8.0), g, t.mute.color());
 }

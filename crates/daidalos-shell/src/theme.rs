@@ -90,15 +90,15 @@ impl Default for Theme {
 }
 
 impl Theme {
-    /// モックの `:root` そのまま
+    /// モックの `:root` と同じ。ただしモックは暗い枠(タイトルバー・アクティビティバー)を light でも暗くしており、こちらは枠も明るくする
     pub fn light() -> Theme {
         Theme {
             name: "light".into(),
-            chrome: c(0x272b31),
-            chrome2: c(0x363b43),
-            chrome_line: c(0x4a5059),
-            chrome_ink: c(0xe6e8eb),
-            chrome_mute: c(0xa0a7b0),
+            chrome: c(0xeceff3),
+            chrome2: c(0xdfe3e8),
+            chrome_line: c(0xc5cad0),
+            chrome_ink: c(0x1d2126),
+            chrome_mute: c(0x5f6873),
             bg: c(0xdfe2e6),
             rib: c(0xf5f6f7),
             panel: c(0xffffff),
@@ -206,6 +206,67 @@ impl Theme {
         ]
     }
 
+    /// 2 色の混ぜ合わせ(a が 1 - k、b が k)。モックの `#e6f1e3` のような淡い塗りを、テーマの色から作る
+    pub fn mix(a: Rgb, b: Rgb, k: f32) -> Color32 {
+        let m = |x: u8, y: u8| (x as f32 * (1.0 - k) + y as f32 * k).round() as u8;
+        Color32::from_rgb(m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
+    }
+
+    /// コンテキストタブ(緑)の淡い塗り
+    pub fn ctx_fill(&self) -> Color32 {
+        Theme::mix(self.rib, self.ctxtab, 0.15)
+    }
+
+    /// リボンのコンテキストパネルの地
+    pub fn ctx_panel(&self) -> Color32 {
+        Theme::mix(self.panel, self.ctxtab, 0.05)
+    }
+
+    /// 現在行(ツリー・リスト・ドック見出しの選択)の塗り
+    pub fn cur_row(&self) -> Color32 {
+        Theme::mix(self.panel, self.accent, if self.is_dark() { 0.3 } else { 0.16 })
+    }
+
+    /// 押している間のボタンの塗り
+    pub fn pressed(&self) -> Color32 {
+        Theme::mix(self.hover, self.accent, 0.2)
+    }
+
+    /// 暗い枠の中の入力欄(タイトルバーのコマンド検索)の地
+    pub fn chrome_input(&self) -> Color32 {
+        if self.is_dark() {
+            Theme::mix(self.chrome, Rgb(0, 0, 0), 0.2)
+        } else {
+            self.panel.color()
+        }
+    }
+
+    /// コードや出力の欄の地
+    pub fn code_bg(&self) -> Color32 {
+        Theme::mix(self.panel, self.panel2, 0.4)
+    }
+
+    /// パレットの背面を暗くする幕
+    pub fn scrim(&self) -> Color32 {
+        Color32::from_black_alpha(if self.is_dark() { 140 } else { 90 })
+    }
+
+    pub fn shadow(&self) -> Color32 {
+        Color32::from_black_alpha(if self.is_dark() { 60 } else { 18 })
+    }
+
+    pub fn radius_sm(&self) -> f32 {
+        crate::style::R_SM
+    }
+
+    pub fn radius_md(&self) -> f32 {
+        crate::style::R
+    }
+
+    pub fn radius_lg(&self) -> f32 {
+        crate::style::R_LG
+    }
+
     pub fn is_dark(&self) -> bool {
         let p = self.panel;
         (p.0 as u32 + p.1 as u32 + p.2 as u32) < 384
@@ -213,6 +274,35 @@ impl Theme {
 
     pub fn from_toml(s: &str) -> Result<Theme, toml::de::Error> {
         toml::from_str(s)
+    }
+
+    /// 文字サイズと間隔(モックの 12px 本文・22px の行)。色は `visuals`
+    pub fn style(&self) -> egui::Style {
+        use crate::style::{F_BODY, F_MONO, F_XS, body, mono};
+        use egui::{FontFamily::Proportional, TextStyle};
+        let mut s = egui::Style {
+            visuals: self.visuals(),
+            ..Default::default()
+        };
+        s.text_styles = [
+            (TextStyle::Small, body(F_XS)),
+            (TextStyle::Body, body(F_BODY)),
+            (TextStyle::Button, body(F_BODY)),
+            (TextStyle::Heading, egui::FontId::new(13.0, Proportional)),
+            (TextStyle::Monospace, mono(F_MONO)),
+        ]
+        .into();
+        let sp = &mut s.spacing;
+        sp.item_spacing = egui::vec2(6.0, 0.0);
+        sp.button_padding = egui::vec2(10.0, 0.0);
+        sp.interact_size = egui::vec2(22.0, 22.0);
+        sp.window_margin = egui::Margin::same(0);
+        sp.menu_margin = egui::Margin::same(3);
+        sp.indent = 12.0;
+        sp.icon_width = 14.0;
+        sp.icon_spacing = 6.0;
+        sp.combo_height = 300.0;
+        s
     }
 
     /// egui のスタイルに当てる。パネルと文字は panel/ink、タイトルバー等の暗い枠は各パネルが chrome を直接使う
@@ -226,7 +316,6 @@ impl Theme {
         v.window_fill = self.panel.color();
         v.extreme_bg_color = self.bg.color();
         v.faint_bg_color = self.panel2.color();
-        v.override_text_color = Some(self.ink.color());
         v.hyperlink_color = self.accent.color();
         v.selection.bg_fill = self.sel.color().gamma_multiply(0.3);
         v.selection.stroke = Stroke::new(1.0, self.sel.color());
@@ -245,6 +334,32 @@ impl Theme {
         w.active.bg_fill = self.accent.color();
         w.active.weak_bg_fill = self.accent.color();
         w.active.bg_stroke = Stroke::new(1.0, self.accent.color());
+        // 文字色は override ではなく各状態の fg_stroke で決める(RichText の色指定を潰さない)
+        w.noninteractive.fg_stroke = Stroke::new(1.0, self.ink.color());
+        w.inactive.fg_stroke = Stroke::new(1.0, self.ink.color());
+        w.hovered.fg_stroke = Stroke::new(1.0, self.ink.color());
+        w.active.fg_stroke = Stroke::new(1.0, self.accent_ink.color());
+        // 角はモックと同じほぼ四角(ボタン・入力欄 3px、ウィンドウ 6px)
+        for x in [
+            &mut w.noninteractive,
+            &mut w.inactive,
+            &mut w.hovered,
+            &mut w.active,
+            &mut w.open,
+        ] {
+            x.corner_radius = egui::CornerRadius::same(self.radius_md() as u8);
+            x.expansion = 0.0;
+        }
+        v.window_corner_radius = egui::CornerRadius::same(self.radius_lg() as u8);
+        v.menu_corner_radius = egui::CornerRadius::same(self.radius_md() as u8);
+        v.popup_shadow = egui::Shadow::NONE;
+        v.window_shadow = egui::Shadow {
+            offset: [0, 8],
+            blur: 24,
+            spread: 0,
+            color: Color32::from_black_alpha(70),
+        };
+        v.text_edit_bg_color = Some(self.panel.color());
         v
     }
 }
@@ -301,26 +416,57 @@ impl Themes {
     }
 }
 
-/// システムの日本語フォントを egui の既定に足す(見つからなければ英数字だけ)
+/// 日本語フォントを本文の先頭に置く(ラテン文字も同じフォントから出し、ベースラインを揃える)。太字は W6、数字・ID は等幅
 pub fn install_fonts(ctx: &egui::Context) {
     let env = std::env::var(daidalos_render::FONT_ENV).ok();
     let found = env
         .iter()
         .map(String::as_str)
         .chain(daidalos_render::FONTS)
-        .find_map(|p| std::fs::read(p).ok());
-    let Some(bytes) = found else {
+        .find(|p| std::fs::metadata(p).is_ok());
+    let Some(path) = found else {
         eprintln!("日本語フォントが見つかりません(DAIDALOS_FONT で指定できます)");
         return;
     };
+    let load = |p: &str| {
+        std::fs::read(p)
+            .ok()
+            .map(|b| std::sync::Arc::new(egui::FontData::from_owned(b)))
+    };
     let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "japanese".into(),
-        std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-    );
-    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts.families.entry(family).or_default().push("japanese".into());
+    let Some(regular) = load(path) else { return };
+    fonts.font_data.insert("japanese".into(), regular);
+    let bold = path.replace("W3", "W6").replace("Regular", "Bold");
+    let bold_name = if load(&bold).is_some() && bold != path {
+        "japanese-bold"
+    } else {
+        "japanese"
+    };
+    if bold_name == "japanese-bold" {
+        fonts.font_data.insert(bold_name.into(), load(&bold).expect("読めた"));
     }
+    let mono_path = [
+        "/System/Library/Fonts/Menlo.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    ]
+    .into_iter()
+    .find(|p| std::fs::metadata(p).is_ok());
+    let mut mono_first = vec![];
+    if let Some(d) = mono_path.and_then(load) {
+        fonts.font_data.insert("mono".into(), d);
+        mono_first.push("mono".to_string());
+    }
+    let prop = fonts.families.entry(egui::FontFamily::Proportional).or_default();
+    prop.insert(0, "japanese".into());
+    let m = fonts.families.entry(egui::FontFamily::Monospace).or_default();
+    for (i, n) in mono_first.into_iter().enumerate() {
+        m.insert(i, n);
+    }
+    m.push("japanese".into());
+    fonts.families.insert(
+        egui::FontFamily::Name("bold".into()),
+        vec![bold_name.into(), "japanese".into()],
+    );
     ctx.set_fonts(fonts);
 }
 
@@ -333,7 +479,7 @@ mod tests {
         let t = Theme::light();
         assert_eq!(t.accent.color(), Color32::from_rgb(0x0a, 0x6c, 0xcf));
         assert_eq!(t.bg.color(), Color32::from_rgb(0xdf, 0xe2, 0xe6));
-        assert_eq!(t.chrome.color(), Color32::from_rgb(0x27, 0x2b, 0x31));
+        assert!(!t.is_dark() && Theme::dark().chrome != t.chrome);
     }
 
     #[test]
