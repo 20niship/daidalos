@@ -1,4 +1,4 @@
-# 機械設計。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 機械設計。実装は domains/mech(daidalos-mech)。応力解析(mech.fea)は未実装
 id = "dd.mech"
 name = "機械設計"
 version = "0.1.0"
@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:mech", "onCommand:mech.*", "onOpen:*.dpt"]
 
 [permissions]
-read = ["Kind"]
-write = ["Feature", "Sketch", "Constraint", "Material"]
+read = ["Kind", "Name", "Part"]
+write = ["Part"]
 net = false
 fs = []
 
@@ -21,11 +21,126 @@ order = 6
 view = "BRK-1024 ブラケット"
 
 [[contributes.commands]]
+id = "mech.new"
+title = "部品を作る"
+yomi = "ぶひんをつくる"
+group = "作成"
+workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "template"
+type = "string"
+title = "ひな形"
+description = "bracket は BRK-1024 ブラケット"
+default = "bracket"
+enum = ["bracket", "blank"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "部品名"
+description = ""
+
+[[contributes.commands]]
+id = "mech.param"
+title = "パラメータ"
+yomi = "ぱらめーた"
+group = "パラメータ"
+workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "W・D・T など(英数字と _)"
+
+[[contributes.commands.args]]
+name = "value"
+type = "number"
+title = "値 mm"
+description = ""
+
+[[contributes.commands]]
 id = "mech.sketch"
 title = "2D スケッチ"
 yomi = "すけっち"
 group = "スケッチ"
 workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "plane"
+type = "string"
+title = "平面"
+description = ""
+default = "XY"
+enum = ["XY", "XZ", "YZ"]
+
+[[contributes.commands.args]]
+name = "offset"
+type = "string"
+title = "平面のずれ mm"
+description = "式(パラメータ可)"
+default = "0"
+
+[[contributes.commands.args]]
+name = "shape"
+type = "string"
+title = "図形"
+description = ""
+default = "rect"
+enum = ["rect", "rrect", "circle", "poly"]
+
+[[contributes.commands.args]]
+name = "data"
+type = "string"
+title = "数値"
+description = "rect: x,y,幅,高さ / rrect: +R / circle: 中心x,中心y,直径 / poly: x,y x,y …。; で複数。式を使える"
+
+[[contributes.commands]]
+id = "mech.constraint"
+title = "拘束"
+yomi = "こうそく"
+group = "スケッチ"
+workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "sketch"
+type = "string"
+title = "スケッチ"
+description = "省略すると最後"
+
+[[contributes.commands.args]]
+name = "type"
+type = "string"
+title = "種類"
+description = ""
+enum = ["coincident", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "distance", "radius", "fix"]
+
+[[contributes.commands.args]]
+name = "a"
+type = "integer"
+title = "対象 a"
+description = "点または図形の番号"
+default = 0
+
+[[contributes.commands.args]]
+name = "b"
+type = "integer"
+title = "対象 b"
+description = ""
+default = 0
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値"
+description = "distance・radius は式、fix は x,y"
 
 [[contributes.commands]]
 id = "mech.extrude"
@@ -34,12 +149,112 @@ yomi = "おしだし"
 group = "作成"
 workspaces = ["mech"]
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "sketch"
+type = "string"
+title = "スケッチ"
+description = "省略すると最後"
+
+[[contributes.commands.args]]
+name = "depth"
+type = "string"
+title = "深さ mm"
+description = "式(パラメータ可)"
+default = "10"
+
+[[contributes.commands.args]]
+name = "cut"
+type = "boolean"
+title = "カット"
+description = "差し引く"
+default = false
+
+[[contributes.commands.args]]
+name = "reverse"
+type = "boolean"
+title = "逆向き"
+description = ""
+default = false
+
+[[contributes.commands.args]]
+name = "symmetric"
+type = "boolean"
+title = "対称"
+description = ""
+default = false
+
 [[contributes.commands]]
 id = "mech.revolve"
 title = "回転"
 yomi = "かいてん"
 group = "作成"
 workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "sketch"
+type = "string"
+title = "スケッチ"
+description = ""
+
+[[contributes.commands.args]]
+name = "angle"
+type = "string"
+title = "角度 °"
+description = ""
+default = "360"
+
+[[contributes.commands.args]]
+name = "axis"
+type = "string"
+title = "軸"
+description = "x: y=at の線 / y: x=at の線"
+default = "y"
+enum = ["x", "y"]
+
+[[contributes.commands.args]]
+name = "at"
+type = "string"
+title = "軸の位置 mm"
+description = ""
+default = "0"
+
+[[contributes.commands]]
+id = "mech.rib"
+title = "リブ"
+yomi = "りぶ"
+group = "作成"
+workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "sketch"
+type = "string"
+title = "スケッチ"
+description = ""
+
+[[contributes.commands.args]]
+name = "thickness"
+type = "string"
+title = "板厚 mm"
+description = ""
+default = "3"
 
 [[contributes.commands]]
 id = "mech.hole"
@@ -48,12 +263,71 @@ yomi = "あな"
 group = "修正"
 workspaces = ["mech"]
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "x"
+type = "string"
+title = "x mm"
+description = ""
+
+[[contributes.commands.args]]
+name = "y"
+type = "string"
+title = "y mm"
+description = ""
+
+[[contributes.commands.args]]
+name = "dia"
+type = "string"
+title = "直径 mm"
+description = ""
+default = "6"
+
+[[contributes.commands.args]]
+name = "depth"
+type = "string"
+title = "深さ mm"
+description = "0 は貫通"
+default = "0"
+
+[[contributes.commands.args]]
+name = "z"
+type = "string"
+title = "面の高さ mm"
+description = "省略すると最上面"
+
 [[contributes.commands]]
 id = "mech.fillet"
 title = "フィレット"
 yomi = "ふぃれっと"
 group = "修正"
 workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "edges"
+type = "string"
+title = "辺"
+description = ""
+default = "z"
+enum = ["z", "x", "y", "top", "bottom", "top_circles", "all"]
+
+[[contributes.commands.args]]
+name = "radius"
+type = "string"
+title = "半径 mm"
+description = ""
+default = "2"
 
 [[contributes.commands]]
 id = "mech.chamfer"
@@ -62,12 +336,54 @@ yomi = "めんとり"
 group = "修正"
 workspaces = ["mech"]
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "edges"
+type = "string"
+title = "辺"
+description = ""
+default = "top"
+enum = ["top", "bottom", "z", "x", "y", "top_circles", "all"]
+
+[[contributes.commands.args]]
+name = "distance"
+type = "string"
+title = "距離 mm"
+description = ""
+default = "1"
+
 [[contributes.commands]]
 id = "mech.shell"
 title = "シェル"
 yomi = "しぇる"
 group = "修正"
 workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "thickness"
+type = "string"
+title = "厚さ mm"
+description = ""
+default = "2"
+
+[[contributes.commands.args]]
+name = "open"
+type = "string"
+title = "開口する面"
+description = ""
+default = "top"
+enum = ["top", "bottom", "none"]
 
 [[contributes.commands]]
 id = "mech.pattern"
@@ -76,6 +392,46 @@ yomi = "くけいぱたーん"
 group = "パターン"
 workspaces = ["mech"]
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "source"
+type = "string"
+title = "元のフィーチャ"
+description = "穴・押し出し。省略すると最後"
+
+[[contributes.commands.args]]
+name = "nx"
+type = "integer"
+title = "x の個数"
+description = ""
+default = 2
+
+[[contributes.commands.args]]
+name = "ny"
+type = "integer"
+title = "y の個数"
+description = ""
+default = 1
+
+[[contributes.commands.args]]
+name = "dx"
+type = "string"
+title = "x の間隔 mm"
+description = ""
+default = "10"
+
+[[contributes.commands.args]]
+name = "dy"
+type = "string"
+title = "y の間隔 mm"
+description = ""
+default = "10"
+
 [[contributes.commands]]
 id = "mech.mirror"
 title = "ミラー"
@@ -83,12 +439,128 @@ yomi = "みらー"
 group = "パターン"
 workspaces = ["mech"]
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "source"
+type = "string"
+title = "元のフィーチャ"
+description = "穴・押し出し。省略すると最後"
+
+[[contributes.commands.args]]
+name = "about"
+type = "string"
+title = "ミラー面"
+description = "YZ: x=at / XZ: y=at"
+default = "YZ"
+enum = ["YZ", "XZ"]
+
+[[contributes.commands.args]]
+name = "at"
+type = "string"
+title = "位置 mm"
+description = ""
+default = "0"
+
 [[contributes.commands]]
-id = "mech.constraint"
-title = "拘束"
-yomi = "こうそく"
-group = "アセンブリ"
+id = "mech.suppress"
+title = "抑制"
+yomi = "よくせい"
+group = "ツリー"
 workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "feature"
+type = "string"
+title = "フィーチャ"
+description = ""
+
+[[contributes.commands.args]]
+name = "off"
+type = "boolean"
+title = "抑制を解く"
+description = ""
+default = false
+
+[[contributes.commands]]
+id = "mech.reorder"
+title = "順序変更"
+yomi = "じゅんじょへんこう"
+group = "ツリー"
+workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "feature"
+type = "string"
+title = "フィーチャ"
+description = ""
+
+[[contributes.commands.args]]
+name = "to"
+type = "integer"
+title = "移動先(0 から)"
+description = ""
+default = 0
+
+[[contributes.commands]]
+id = "mech.rollback"
+title = "パーツの終わり"
+yomi = "ぱーつのおわり"
+group = "ツリー"
+workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "after"
+type = "string"
+title = "このフィーチャの後ろまで"
+description = "省略すると最後"
+
+[[contributes.commands]]
+id = "mech.delete"
+title = "フィーチャ削除"
+yomi = "ふぃーちゃさくじょ"
+group = "ツリー"
+workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "feature"
+type = "string"
+title = "フィーチャ"
+description = ""
+
+[[contributes.commands]]
+id = "mech.dpt"
+title = "部品ファイル(.dpt)"
+yomi = "ぶひんふぁいる"
+group = "ファイル"
+workspaces = ["mech"]
+
+[[contributes.commands.args]]
+name = "op"
+type = "string"
+title = "操作"
+description = ""
+default = "save"
+enum = ["save", "open"]
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = ".dpt のパス"
+description = ""
+format = "path-save"
+
+[[contributes.commands]]
+id = "mech.info"
+title = "部品の情報"
+yomi = "ぶひんのじょうほう"
+group = "解析"
+workspaces = ["mech"]
+undo = false
 
 [[contributes.commands]]
 id = "mech.drawing"
@@ -96,6 +568,7 @@ title = "図面を作成"
 yomi = "ずめんをさくせい"
 group = "図面"
 workspaces = ["mech"]
+undo = false
 
 [[contributes.commands]]
 id = "mech.fea"
@@ -103,6 +576,7 @@ title = "応力解析(FEA)"
 yomi = "おうりょくかいせき"
 group = "解析"
 workspaces = ["mech"]
+undo = false
 
 [[contributes.commands]]
 id = "mech.step"
@@ -110,9 +584,29 @@ title = "STEP で書き出し"
 yomi = "すてっぷでかきだし"
 group = "交換"
 workspaces = ["mech"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "STEP のパス"
+description = ""
+format = "path-save"
+
+[[contributes.menus]]
+command = "mech.new"
+at = "ribbon/mech/ファイル"
+
+[[contributes.menus]]
+command = "mech.param"
+at = "ribbon/mech/ツリー"
 
 [[contributes.menus]]
 command = "mech.sketch"
+at = "ribbon/mech/スケッチ"
+
+[[contributes.menus]]
+command = "mech.constraint"
 at = "ribbon/mech/スケッチ"
 
 [[contributes.menus]]
@@ -121,6 +615,10 @@ at = "ribbon/mech/作成"
 
 [[contributes.menus]]
 command = "mech.revolve"
+at = "ribbon/mech/作成"
+
+[[contributes.menus]]
+command = "mech.rib"
 at = "ribbon/mech/作成"
 
 [[contributes.menus]]
@@ -148,8 +646,28 @@ command = "mech.mirror"
 at = "ribbon/mech/パターン"
 
 [[contributes.menus]]
-command = "mech.constraint"
-at = "ribbon/mech/アセンブリ"
+command = "mech.suppress"
+at = "ribbon/mech/ツリー"
+
+[[contributes.menus]]
+command = "mech.reorder"
+at = "ribbon/mech/ツリー"
+
+[[contributes.menus]]
+command = "mech.rollback"
+at = "ribbon/mech/ツリー"
+
+[[contributes.menus]]
+command = "mech.delete"
+at = "ribbon/mech/ツリー"
+
+[[contributes.menus]]
+command = "mech.dpt"
+at = "ribbon/mech/ファイル"
+
+[[contributes.menus]]
+command = "mech.info"
+at = "ribbon/mech/解析"
 
 [[contributes.menus]]
 command = "mech.drawing"

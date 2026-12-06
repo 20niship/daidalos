@@ -1,0 +1,25 @@
+[package]
+name = "daidalos-mech"
+description = "機械設計 dd.mech: 部品(.dpt)・フィーチャツリー・スケッチ拘束・SolidCore の B-rep 操作・パラメータ・三面図・STEP"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-view = { workspace = true }
+solidcraft-kernel = { workspace = true }
+solidcraft-kernel-api = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+daidalos-dag = { workspace = true }
+daidalos-testkit = { workspace = true }

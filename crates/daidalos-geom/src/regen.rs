@@ -37,6 +37,8 @@ pub enum Spec {
     Opening { host: ElementId, opening: Opening },
     /// 段 C: B-rep の作り方。`daidalos-kernel` が非同期に作る
     Solid(Recipe),
+    /// ドメインが自分で作った B-rep のメッシュ(機械設計のフィーチャツリーなど)。`key` が同じなら同じ形状
+    Mesh { key: MeshKey, mesh: Arc<Mesh> },
 }
 
 /// 段 C の B-rep の作り方(m)
@@ -259,6 +261,16 @@ impl Geom {
                 Some(g)
             }
             Spec::Solid(r) => Some(self.solid(id, &r)),
+            Spec::Mesh { key, mesh } => {
+                let m = self.library.get_or_insert_with(key, || (*mesh).clone());
+                Some(Geometry {
+                    tier: Tier::C,
+                    mesh: key,
+                    transform: Affine::IDENTITY,
+                    bounds: m.bounds(),
+                    pending: None,
+                })
+            }
             Spec::Wall(_) | Spec::Opening { .. } => unreachable!("上で処理済み"),
         }
     }

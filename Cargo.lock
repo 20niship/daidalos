@@ -1163,6 +1163,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-cam"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-mech",
+ "daidalos-testkit",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-civil"
 version = "0.1.0"
 dependencies = [
@@ -1355,6 +1370,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-mech"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-dag",
+ "daidalos-geom",
+ "daidalos-testkit",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+ "solidcraft-kernel",
+ "solidcraft-kernel-api",
+]
+
+[[package]]
 name = "daidalos-mep"
 version = "0.1.0"
 dependencies = [
@@ -1436,6 +1468,7 @@ name = "daidalos-shell"
 version = "0.1.0"
 dependencies = [
  "daidalos-arch",
+ "daidalos-cam",
  "daidalos-civil",
  "daidalos-command",
  "daidalos-construct",
@@ -1446,6 +1479,7 @@ dependencies = [
  "daidalos-factory",
  "daidalos-io",
  "daidalos-job",
+ "daidalos-mech",
  "daidalos-mep",
  "daidalos-pointcloud",
  "daidalos-py",
@@ -1532,6 +1566,7 @@ name = "daidalos-viewer"
 version = "0.1.0"
 dependencies = [
  "daidalos-arch",
+ "daidalos-cam",
  "daidalos-civil",
  "daidalos-command",
  "daidalos-construct",
@@ -1543,6 +1578,7 @@ dependencies = [
  "daidalos-geom",
  "daidalos-io",
  "daidalos-job",
+ "daidalos-mech",
  "daidalos-mep",
  "daidalos-pointcloud",
  "daidalos-py",

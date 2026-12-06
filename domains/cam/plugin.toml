@@ -1,4 +1,4 @@
-# CAM。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# CAM。実装は domains/cam(daidalos-cam)。段取り指示書の PDF 出力は未実装(HTML)
 id = "dd.cam"
 name = "CAM"
 version = "0.1.0"
@@ -9,15 +9,16 @@ requires = []
 activation = ["onWorkspace:cam", "onCommand:cam.*"]
 
 [permissions]
-read = ["Feature", "Material"]
-write = ["Setup", "Operation"]
+read = ["Kind", "Name", "Part"]
+write = ["CamJob"]
 net = false
-fs = ["$project/nc"]
+fs = []
 
 [[contributes.workspaces]]
 id = "cam"
 title = "CAM"
 order = 7
+view = "工具経路"
 
 [[contributes.commands]]
 id = "cam.setup"
@@ -26,12 +27,129 @@ yomi = "だんどり げんてん"
 group = "段取り"
 workspaces = ["cam"]
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
+[[contributes.commands.args]]
+name = "margin"
+type = "number"
+title = "素材の余り(XY)mm"
+description = ""
+default = 4.0
+
+[[contributes.commands.args]]
+name = "top"
+type = "number"
+title = "素材の余り(上)mm"
+description = ""
+default = 2.0
+
+[[contributes.commands.args]]
+name = "machine"
+type = "string"
+title = "機械"
+description = ""
+
+[[contributes.commands.args]]
+name = "fixture"
+type = "string"
+title = "治具"
+description = ""
+
+[[contributes.commands]]
+id = "cam.tool"
+title = "工具"
+yomi = "こうぐ"
+group = "段取り"
+workspaces = ["cam"]
+
+[[contributes.commands.args]]
+name = "no"
+type = "integer"
+title = "工具番号"
+description = ""
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+description = ""
+enum = ["face_mill", "end_mill", "center_drill", "drill"]
+
+[[contributes.commands.args]]
+name = "dia"
+type = "number"
+title = "径 mm"
+description = ""
+
+[[contributes.commands.args]]
+name = "flutes"
+type = "integer"
+title = "刃数"
+description = ""
+
+[[contributes.commands.args]]
+name = "rpm"
+type = "number"
+title = "回転数"
+description = ""
+
+[[contributes.commands.args]]
+name = "feed"
+type = "number"
+title = "送り mm/min"
+description = ""
+
 [[contributes.commands]]
 id = "cam.face"
 title = "面削り"
 yomi = "めんけずり"
 group = "2.5 軸"
 workspaces = ["cam"]
+
+[[contributes.commands.args]]
+name = "tool"
+type = "integer"
+title = "工具番号"
+description = ""
+default = 1
+
+[[contributes.commands.args]]
+name = "strategy"
+type = "string"
+title = "方式"
+description = ""
+default = "zigzag"
+enum = ["zigzag", "oneway"]
+
+[[contributes.commands.args]]
+name = "stepover"
+type = "number"
+title = "ステップオーバー(径比)"
+description = ""
+default = 0.7
+
+[[contributes.commands.args]]
+name = "step_down"
+type = "number"
+title = "切込み mm"
+description = ""
+default = 2.0
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "仕上げ高さ mm"
+description = "省略すると部品の上面"
 
 [[contributes.commands]]
 id = "cam.contour"
@@ -40,12 +158,100 @@ yomi = "りんかく"
 group = "2.5 軸"
 workspaces = ["cam"]
 
+[[contributes.commands.args]]
+name = "tool"
+type = "integer"
+title = "工具番号"
+description = ""
+default = 2
+
+[[contributes.commands.args]]
+name = "source"
+type = "string"
+title = "輪郭"
+description = "省略すると部品の外周(B-rep)、またはスケッチ名"
+
+[[contributes.commands.args]]
+name = "side"
+type = "string"
+title = "工具の側"
+description = ""
+default = "outside"
+enum = ["outside", "inside", "on"]
+
+[[contributes.commands.args]]
+name = "bottom"
+type = "number"
+title = "底の高さ mm"
+description = "省略すると部品の底"
+
+[[contributes.commands.args]]
+name = "comp"
+type = "boolean"
+title = "工具径補正(G41)"
+description = ""
+default = true
+
+[[contributes.commands.args]]
+name = "step_down"
+type = "number"
+title = "切込み mm"
+description = ""
+default = 6.0
+
 [[contributes.commands]]
 id = "cam.pocket"
 title = "ポケット"
 yomi = "ぽけっと"
 group = "2.5 軸"
 workspaces = ["cam"]
+
+[[contributes.commands.args]]
+name = "tool"
+type = "integer"
+title = "工具番号"
+description = ""
+default = 2
+
+[[contributes.commands.args]]
+name = "source"
+type = "string"
+title = "スケッチ"
+description = "省略すると最初のカットのスケッチ"
+
+[[contributes.commands.args]]
+name = "islands"
+type = "string"
+title = "島のスケッチ"
+description = "カンマ区切り。省略すると自動"
+
+[[contributes.commands.args]]
+name = "floor"
+type = "number"
+title = "床の高さ mm"
+description = "省略すると自動"
+
+[[contributes.commands.args]]
+name = "strategy"
+type = "string"
+title = "方式"
+description = "島があるときは zigzag"
+default = "zigzag"
+enum = ["zigzag", "spiral"]
+
+[[contributes.commands.args]]
+name = "stepover"
+type = "number"
+title = "ステップオーバー(径比)"
+description = ""
+default = 0.6
+
+[[contributes.commands.args]]
+name = "step_down"
+type = "number"
+title = "切込み mm"
+description = ""
+default = 3.0
 
 [[contributes.commands]]
 id = "cam.drill"
@@ -54,12 +260,54 @@ yomi = "あなあけ"
 group = "穴"
 workspaces = ["cam"]
 
+[[contributes.commands.args]]
+name = "tool"
+type = "integer"
+title = "工具番号"
+description = ""
+default = 4
+
+[[contributes.commands.args]]
+name = "cycle"
+type = "string"
+title = "サイクル"
+description = "省略するとドリルは G83、センタードリルは G81"
+enum = ["G81", "G83"]
+
+[[contributes.commands.args]]
+name = "peck"
+type = "number"
+title = "ペック量 mm"
+description = ""
+default = 3.0
+
+[[contributes.commands.args]]
+name = "depth"
+type = "number"
+title = "センタードリルの深さ mm"
+description = ""
+default = 1.5
+
+[[contributes.commands]]
+id = "cam.delete"
+title = "工程を削除"
+yomi = "こうていをさくじょ"
+group = "段取り"
+workspaces = ["cam"]
+
+[[contributes.commands.args]]
+name = "op"
+type = "string"
+title = "工程"
+description = ""
+
 [[contributes.commands]]
 id = "cam.sim"
 title = "加工シミュレーション"
 yomi = "かこうしみゅれーしょん"
 group = "検証"
 workspaces = ["cam"]
+undo = false
 
 [[contributes.commands]]
 id = "cam.post"
@@ -67,6 +315,21 @@ title = "ポスト処理(NC 出力)"
 yomi = "ぽすとしょり"
 group = "出力"
 workspaces = ["cam"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "NC の書き出し先"
+description = ""
+format = "path-save"
+
+[[contributes.commands.args]]
+name = "post"
+type = "string"
+title = "ポスト(.dpost)"
+description = "省略すると FANUC 0i-MF"
+format = "path-open"
 
 [[contributes.commands]]
 id = "cam.sheet"
@@ -74,9 +337,21 @@ title = "段取り指示書"
 yomi = "だんどりしじしょ"
 group = "出力"
 workspaces = ["cam"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "書き出し先(.html)"
+description = "PDF は未実装"
+format = "path-save"
 
 [[contributes.menus]]
 command = "cam.setup"
+at = "ribbon/cam/段取り"
+
+[[contributes.menus]]
+command = "cam.tool"
 at = "ribbon/cam/段取り"
 
 [[contributes.menus]]
@@ -94,6 +369,10 @@ at = "ribbon/cam/2.5 軸"
 [[contributes.menus]]
 command = "cam.drill"
 at = "ribbon/cam/穴"
+
+[[contributes.menus]]
+command = "cam.delete"
+at = "ribbon/cam/段取り"
 
 [[contributes.menus]]
 command = "cam.sim"

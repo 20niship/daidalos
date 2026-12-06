@@ -1,0 +1,23 @@
+[package]
+name = "daidalos-cam"
+description = "CAM dd.cam: 段取り・工具・面削り/輪郭/ポケット/穴あけの工具経路・加工シミュレーション・FANUC ポスト"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-mech = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }
