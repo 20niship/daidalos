@@ -1,0 +1,33 @@
+# 設備カタログ: 検査ステーション
+id = "inspection"
+name = "検査ステーション"
+# process: 工程(加工する) / transport: 搬送 / storage: 保管。DES は process だけを工程にする
+role = "process"
+# 寸法 幅 × 奥行 × 高さ(m)
+size = [2.2, 1.8, 1.8]
+# 質量(kg)・消費電力(kW)
+mass = 900
+power = 3.5
+
+# 保守エリア(m)。前面は機械の局所 -Y 側
+[clearance]
+front = 1.2
+back = 0.6
+side = 0.5
+
+# 加工時間(s)の平均とばらつき(標準偏差)。工程でないものは 0
+[cycle]
+mean = 75
+sd = 10
+
+# 接続点: 機械の中心からの局所位置(m)と口径(mm、電気は 0)
+[[connections]]
+kind = "electric"
+pos = [1.0, 0.0]
+dia = 0
+
+# 接続点: 機械の中心からの局所位置(m)と口径(mm、電気は 0)
+[[connections]]
+kind = "air"
+pos = [-1.0, 0.4]
+dia = 8

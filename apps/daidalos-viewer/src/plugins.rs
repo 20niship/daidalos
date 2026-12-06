@@ -34,6 +34,8 @@ impl Loader for Builtin {
             "dd.struct" => Ok(Arc::new(Struct {
                 selection: self.selection.clone(),
             })),
+            "dd.arch" => Ok(Arc::new(daidalos_arch::Arch::new(self.selection.clone()))),
+            "dd.factory" => Ok(Arc::new(daidalos_factory::Factory::new(self.selection.clone()))),
             id => Err(format!("{id} の実装はビューアにありません")),
         }
     }

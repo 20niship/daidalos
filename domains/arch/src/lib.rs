@@ -1,0 +1,14 @@
+//! 意匠 `dd.arch`: 壁・床・屋根・開口・仕上げ・室・平面図・断面図・建具表。
+//! すべての変更は `daidalos_command::execute`(= `Host::execute`)を通る。
+
+mod cmd;
+mod model;
+mod room;
+mod snap;
+mod view;
+
+pub use cmd::{Arch, COMMANDS, by_name, grid_lines, levels, offset, parse_points, walls};
+pub use model::*;
+pub use room::detect as detect_rooms;
+pub use snap::{Snap, SnapKind, intersect, snap};
+pub use view::{panel, plan_items, rooms, schedule_table, section_drawing};

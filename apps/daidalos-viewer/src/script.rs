@@ -12,6 +12,8 @@ pub enum Step {
     Input(Vec<Input>),
     /// 要素をクリック(名前、Shift、平面図で)
     ClickElement(String, bool, bool),
+    /// `App::run_line` の 1 行
+    Do(String),
     Shot(String),
     Rec(Option<String>),
     Wait(usize),
@@ -75,6 +77,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
                 let &[x, y, s] = &nums[..] else { return Err(err()) };
                 Step::Input(vec![Input::Wheel(x, y, s)])
             }
+            "do" => Step::Do(rest.into()),
             "shot" => Step::Shot(rest.into()),
             "rec" => Step::Rec((rest != "off").then(|| rest.to_string())),
             "wait" => Step::Wait(nums.first().copied().unwrap_or(1.0) as usize),
@@ -135,6 +138,7 @@ impl Runner {
                     app.event(e);
                 }
             }
+            Step::Do(l) => app.run_line(&l)?,
             Step::Shot(f) => shot = Some(f),
             Step::Rec(name) => {
                 self.rec = name.map(|n| (self.out.join(n), 0));

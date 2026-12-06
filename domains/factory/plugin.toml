@@ -1,4 +1,4 @@
-# 工場レイアウト。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 工場レイアウト。docs/mock/ui.html の定義から作成。実装は domains/factory(daidalos-factory)
 id = "dd.factory"
 name = "工場レイアウト"
 version = "0.1.0"
@@ -10,7 +10,7 @@ activation = ["onWorkspace:factory", "onCommand:fac.*"]
 
 [permissions]
 read = ["Kind"]
-write = ["Transform", "Clearance", "Flow"]
+write = ["Transform", "Equipment", "Flow", "DesResult"]
 net = false
 fs = []
 
@@ -27,6 +27,80 @@ yomi = "せつびをはいち"
 group = "レイアウト"
 workspaces = ["factory"]
 
+[[contributes.commands.args]]
+name = "catalog"
+type = "string"
+title = "カタログ"
+description = "catalog/equipment の ID"
+required = true
+enum = ["nc-lathe", "machining-center", "press-200t", "injection-molder", "washer", "inspection", "conveyor", "pallet-rack"]
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X"
+description = "m。省略すると今ある設備の右に並べる"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "rot"
+type = "number"
+title = "向き"
+description = "度(z 軸まわり、反時計回り)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "タグ"
+description = "省略すると「設備名 #番号」"
+
+[[contributes.commands.args]]
+name = "snap"
+type = "boolean"
+title = "スナップ"
+description = "通り芯・壁面・他の設備の辺・保守エリアの縁"
+default = true
+
+[[contributes.commands.args]]
+name = "tol"
+type = "number"
+title = "スナップの許容"
+description = "m"
+default = 0.3
+
+[[contributes.commands.args]]
+name = "w"
+type = "number"
+title = "幅"
+description = "m。カタログの値を上書き"
+minimum = 0.1
+
+[[contributes.commands.args]]
+name = "d"
+type = "number"
+title = "奥行"
+description = "m"
+minimum = 0.1
+
+[[contributes.commands.args]]
+name = "h"
+type = "number"
+title = "高さ"
+description = "m"
+minimum = 0.1
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "レベル"
+description = "省略すると最も低いレベル"
+
 [[contributes.commands]]
 id = "fac.align"
 title = "設備を整列"
@@ -36,6 +110,13 @@ workspaces = ["factory"]
 when = "selection.any(Equipment)"
 ctx = true
 
+[[contributes.commands.args]]
+name = "mode"
+type = "string"
+title = "整列"
+default = "left"
+enum = ["left", "right", "top", "bottom", "center_x", "center_y", "distribute_x", "distribute_y"]
+
 [[contributes.commands]]
 id = "fac.flow"
 title = "動線を描く"
@@ -43,12 +124,76 @@ yomi = "どうせんをえがく"
 group = "搬送"
 workspaces = ["factory"]
 
+[[contributes.commands.args]]
+name = "points"
+type = "string"
+title = "動線の点列"
+description = "\"x,y x,y ...\"(2 点以上)"
+required = true
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+default = "搬送"
+enum = ["搬送", "人"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
 [[contributes.commands]]
 id = "fac.des"
+job = true
 title = "離散事象シミュレーション"
 yomi = "りさんじしょうしみゅれーしょん"
 group = "解析"
 workspaces = ["factory"]
+
+[[contributes.commands.args]]
+name = "duration"
+type = "number"
+title = "時間"
+description = "s"
+default = 3600.0
+minimum = 60.0
+
+[[contributes.commands.args]]
+name = "seed"
+type = "integer"
+title = "乱数のシード"
+default = 1
+
+[[contributes.commands.args]]
+name = "interval"
+type = "number"
+title = "投入間隔"
+description = "s"
+default = 60.0
+minimum = 1.0
+
+[[contributes.commands.args]]
+name = "buffer"
+type = "integer"
+title = "バッファ容量"
+description = "設備の手前、個"
+default = 3
+minimum = 1
+
+[[contributes.commands.args]]
+name = "speed"
+type = "number"
+title = "搬送速度"
+description = "m/s"
+default = 1.0
+minimum = 0.1
+
+[[contributes.commands.args]]
+name = "order"
+type = "string"
+title = "工程の順"
+description = "タグをカンマ区切り。省略すると置いた順"
 
 [[contributes.commands]]
 id = "fac.clear"
@@ -56,7 +201,6 @@ title = "保守エリアの干渉"
 yomi = "ほしゅえりあのかんしょう"
 group = "解析"
 workspaces = ["factory"]
-when = "selection.any(Equipment)"
 ctx = true
 
 [[contributes.menus]]
@@ -78,3 +222,23 @@ at = "ribbon/factory/解析"
 [[contributes.menus]]
 command = "fac.clear"
 at = "ribbon/factory/解析"
+
+[[contributes.panels]]
+id = "fac.catalog"
+title = "設備カタログ"
+workspaces = ["factory"]
+
+[[contributes.panels]]
+id = "fac.des-result"
+title = "DES 結果"
+workspaces = ["factory"]
+
+[[contributes.inspectors]]
+component = "Equipment"
+title = "設備"
+fields = ["catalog_id", "size"]
+
+[[contributes.inspectors]]
+component = "DesResult"
+title = "DES"
+fields = ["util", "wait", "throughput"]

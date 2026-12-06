@@ -1138,6 +1138,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
+name = "daidalos-arch"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-dag",
+ "daidalos-geom",
+ "daidalos-testkit",
+ "daidalos-units",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-command"
 version = "0.1.0"
 dependencies = [
@@ -1204,6 +1220,24 @@ version = "0.1.0"
 dependencies = [
  "daidalos-shell",
  "eframe",
+]
+
+[[package]]
+name = "daidalos-factory"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-dag",
+ "daidalos-geom",
+ "daidalos-job",
+ "daidalos-testkit",
+ "daidalos-units",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -1303,10 +1337,12 @@ dependencies = [
 name = "daidalos-shell"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-declui",
+ "daidalos-factory",
  "daidalos-io",
  "daidalos-job",
  "daidalos-py",
@@ -1373,12 +1409,15 @@ dependencies = [
 name = "daidalos-viewer"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-dag",
+ "daidalos-factory",
  "daidalos-geom",
  "daidalos-io",
+ "daidalos-job",
  "daidalos-py",
  "daidalos-render",
  "daidalos-testkit",

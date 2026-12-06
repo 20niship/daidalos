@@ -28,6 +28,7 @@ use crate::style::{self as st, R_SM, body, bold, mono, text, text_w};
 use crate::theme::Theme;
 use crate::tree::{self, Node};
 use crate::workspace::SideTab;
+use daidalos_core::ElementId;
 
 fn chip_color(t: &Theme, c: Chip) -> Color32 {
     match c {
@@ -65,7 +66,15 @@ fn tree_icon(label: &str, leaf: bool) -> &'static str {
 }
 
 /// プロジェクトブラウザの 1 行ずつ(20px)。開閉は egui の記憶領域に持つ
-fn tree_ui(ui: &mut Ui, t: &Theme, nodes: &[Node], depth: usize, cur: &str) {
+fn tree_ui(
+    ui: &mut Ui,
+    t: &Theme,
+    nodes: &[Node],
+    depth: usize,
+    cur: &str,
+    sel: &[ElementId],
+    clicked: &mut Option<ElementId>,
+) {
     for n in nodes {
         let (r, resp) = st::row(ui, 20.0, Sense::click());
         let id = ui.scope_id().with(("tree", depth, &n.label));
@@ -75,7 +84,10 @@ fn tree_ui(ui: &mut Ui, t: &Theme, nodes: &[Node], depth: usize, cur: &str) {
             open = !open;
             ui.data_mut(|d| d.insert_persisted(id, open));
         }
-        let is_cur = leaf && n.label == cur;
+        let is_cur = leaf && (n.label == cur || n.id.is_some_and(|i| sel.contains(&i)));
+        if resp.clicked() && n.id.is_some() {
+            *clicked = n.id;
+        }
         let p = ui.painter();
         let x0 = r.left() + 2.0 + depth as f32 * 12.0;
         let row = Rect::from_min_max(pos2(x0, r.top()), pos2(r.right() - 2.0, r.bottom()));
@@ -103,7 +115,7 @@ fn tree_ui(ui: &mut Ui, t: &Theme, nodes: &[Node], depth: usize, cur: &str) {
         let s = st::fit(p, &label, &f, r.right() - x - 6.0);
         text(p, pos2(x, cy), Align2::LEFT_CENTER, s, f, t.ink.color());
         if open && !leaf {
-            tree_ui(ui, t, &n.children, depth + 1, cur);
+            tree_ui(ui, t, &n.children, depth + 1, cur, sel, clicked);
         }
     }
 }
@@ -201,12 +213,27 @@ impl Shell {
             collapse = resp.clicked();
             match tab {
                 SideTab::Browser => {
-                    let nodes = tree::browser(&self.app.doc);
+                    // 意匠はレベル → カテゴリ → 要素のツリー、工場は設備カタログ + 通常のツリー
+                    let nodes = if self.ws_id == "arch" {
+                        tree::arch_browser(&self.app.doc)
+                    } else {
+                        tree::browser(&self.app.doc)
+                    };
                     let cur = self.tabs[self.tab].name.clone();
+                    let sel = self.app.view.selection.clone();
+                    let mut clicked = None;
+                    let mut acts = Vec::new();
                     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        if self.ws_id == "factory" {
+                            self.declui(ui, t, &daidalos_factory::catalog_panel(), &mut acts);
+                        }
                         ui.add_space(3.0);
-                        tree_ui(ui, t, &nodes, 0, &cur);
+                        tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked);
                     });
+                    if let Some(id) = clicked {
+                        self.app.view.click(Some(id), false);
+                    }
+                    self.declui_actions(acts);
                 }
                 SideTab::Categories => self.categories(ui, t),
                 SideTab::Commands => self.command_search(ui, t),
@@ -398,7 +425,11 @@ impl Shell {
             p.rect_filled(r, 0.0, t.panel2.color());
             st::hline(&p, r, r.bottom() - 0.5, t.line.color());
             let mut x = r.left();
-            for (b, label) in [(Bottom::Log, "ジョブ・ログ"), (Bottom::Python, "Python コンソール")] {
+            for (b, label) in [
+                (Bottom::Log, "ジョブ・ログ"),
+                (Bottom::Table, "表・結果"),
+                (Bottom::Python, "Python コンソール"),
+            ] {
                 let on = self.bottom == b;
                 let f = if on { bold(st::F_BODY) } else { body(st::F_BODY) };
                 let w = text_w(&p, label, f.clone()) + 24.0;
@@ -457,6 +488,14 @@ impl Shell {
                                 );
                             }
                         });
+                }
+                Bottom::Table => {
+                    let j = self.domain_panel().unwrap_or(serde_json::json!({"type": "kv", "rows": [["表", "意匠・工場ワークスペースで建具表・DES の結果が出ます"]]}));
+                    let mut acts = Vec::new();
+                    ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.declui(ui, t, &j, &mut acts));
+                    self.declui_actions(acts);
                 }
                 Bottom::Python => self.python_pane(ui, t),
             }
@@ -641,24 +680,13 @@ impl Shell {
         for (k, v, c) in rows {
             prow_text(ui, t, k, v, c.map(|c| (c.label(), chip_color(t, c))));
         }
-        if let Some(n) = daidalos_declui::sample(&self.ws_id).and_then(|j| daidalos_declui::parse(j).ok()) {
-            let mut acts = Vec::new();
-            let skin = daidalos_declui::Skin {
-                accent: t.accent.color(),
-                ink: t.ink.color(),
-                mute: t.mute.color(),
-                line: t.line.color(),
-                line2: t.line2.color(),
-                panel2: t.panel2.color(),
-                radius: t.radius_md(),
-            };
-            daidalos_declui::show(ui, &n, &mut self.declui, &skin, &mut acts);
-            for a in acts {
-                if let daidalos_declui::Action::Command(c) = a {
-                    self.run(&c);
-                }
-            }
+        let mut acts = Vec::new();
+        if let Some(j) = self.domain_panel() {
+            self.declui(ui, t, &j, &mut acts);
+        } else if let Some(n) = daidalos_declui::sample(&self.ws_id).and_then(|j| serde_json::from_str(j).ok()) {
+            self.declui(ui, t, &n, &mut acts);
         }
+        self.declui_actions(acts);
         let (r, _) = st::row(ui, 8.0, Sense::hover());
         let _ = r;
         note(
@@ -666,6 +694,43 @@ impl Shell {
             t,
             "要素を選ぶと、その要素に関係するアドインがそれぞれプロパティのグループを追加する。グループ右端の ID が提供元。",
         );
+    }
+
+    /// ドメインの宣言的 UI(意匠: 室と建具表、工場: DES の結果)。ドキュメントから毎回作る
+    fn domain_panel(&self) -> Option<serde_json::Value> {
+        match self.ws_id.as_str() {
+            "arch" => Some(daidalos_arch::panel(&self.app.doc)),
+            "factory" => Some(daidalos_factory::result_panel(&self.app.doc)),
+            _ => None,
+        }
+    }
+
+    fn declui(&mut self, ui: &mut Ui, t: &Theme, j: &serde_json::Value, acts: &mut Vec<daidalos_declui::Action>) {
+        let Ok(n) = serde_json::from_value::<daidalos_declui::Node>(j.clone()) else {
+            return;
+        };
+        let skin = daidalos_declui::Skin {
+            accent: t.accent.color(),
+            ink: t.ink.color(),
+            mute: t.mute.color(),
+            line: t.line.color(),
+            line2: t.line2.color(),
+            panel2: t.panel2.color(),
+            radius: t.radius_md(),
+        };
+        daidalos_declui::show(ui, &n, &mut self.declui, &skin, acts);
+    }
+
+    /// ボタンのコマンドは `<id>` か `<id> <JSON の引数>`
+    fn declui_actions(&mut self, acts: Vec<daidalos_declui::Action>) {
+        for a in acts {
+            if let daidalos_declui::Action::Command(c) = a {
+                match c.split_once(' ').map(|(i, a)| (i, serde_json::from_str(a))) {
+                    Some((id, Ok(args))) => self.run_args(id, args),
+                    _ => self.run(&c),
+                }
+            }
+        }
     }
 
     /// 選択中の要素のグループ。適用できる編集があれば返す(足の「適用」で確定する)
