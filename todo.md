@@ -731,6 +731,107 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
   - [ ] `factory2` を IFC 4.3 で書き出し、外部のビューア(例: IfcOpenShell で読み込み)で開ける
   - [ ] 工場ワークスペースで設備を配置・整列し、DES の結果が出る
 
+#### M8 実装計画(詳細)
+
+M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレートが別なので 3 本で並列に進める。M7(WASM)は今回の対象外。
+
+**並列の担当と作業場所**(`CLAUDE.md` に従い、各担当は別の clone で作業して、solidcraft には触れない)
+
+| 担当 | 内容 | 作業場所 | ブランチ | 主に触る場所 |
+|---|---|---|---|---|
+| A | M6 Python | `daidalos1` | `feat/m6-python` | `crates/daidalos-py`、`python/` |
+| C | M8.1 意匠 + M8.2 工場 | `daidalos2` | `feat/m8-arch-factory` | `domains/arch`、`domains/factory`、`catalog/` |
+| D | M8.3 入出力 + M8.4 サンプル | `daidalos3` | `feat/m8-io` | `crates/daidalos-io`、`tools/` |
+
+- 共有ファイル(ルートの `Cargo.toml` / `Cargo.lock`、`todo.md`、デスクトップアプリの組み込みローダの登録箇所)は衝突しやすい。各担当は、自分のクレートの追加と 1 行の登録呼び出し、自分の節のチェックだけを変える。マージは A → D → C の順に、後からマージする側が main を取り込んで解消する。
+- 画像・IFC・DXF・LandXML・`.dai` などのデータは Git に上げない。生成物は `~/Desktop/programs/daidalos-shots/` に置き、テストでは一時フォルダに書く。
+- 完了は、`just lint` と `just test` が通り、実際に動かした確認(画面のスクリーンショット、書き出したファイルの検証)が済んだ時点とする。CI は待たない。
+
+##### M8.1 意匠 `dd.arch`(担当 C)
+
+追加するもの: クレート `daidalos-arch`(`domains/arch/`)。コマンドは `daidalos-command` の `execute` を通し、書き込める component は `plugin.toml` の `permissions.write` に宣言したものだけにする。
+
+- **component**(`daidalos-arch` が登録する)
+  - `WallDef { base, thickness, height, type_ref }`(基準線・厚さ・高さ・壁タイプ)。壁タイプは `TypeRef` のタイプ要素に、構成(仕上げ + 躯体 + 仕上げ)と厚さを持たせる。
+  - `SlabDef { outline, holes, top, thickness }`
+  - `RoofDef { kind: Shed | Gable | Flat | Folded, outline, slope, eave, ridge_dir }`
+  - `OpeningDef { host, offset, width, height, sill, kind: Door | Window | Shutter | Void }`
+  - `Finish { inner, outer }`、`RoomDef { boundary, ceiling_h }`(面積と周長は導出 component `RoomMetrics`)
+- **形状:** 壁は `Spec::Wall`、開口は `Spec::Opening`(段 B)、スラブは `Spec::Slab`、屋根は多角形の押し出しの組み合わせ。形状の導出ルールは `Geom::rule` に登録する。
+- **コマンド**(引数スキーマは `plugin.toml` の `args` に合わせる)
+  - `arch.wall`: 2 点(始点・終点)・厚さ・高さ・タイプ。連続入力モードでは前の終点が次の始点。スナップの候補は端点・通り芯・交点・直角で、純関数 `snap(points, grids, walls, cursor, tol) -> Snap` として作り、ビューポートのマウスからも呼べる。
+  - `arch.slab`: 境界の点列、または選択した壁の閉じた輪から自動で境界を作る(壁の中心線のオフセット)。
+  - `arch.roof`: 種類・勾配・軒の出。切妻は棟の方向を指定。
+  - `arch.opening` / `arch.door`: 壁と壁上の位置・幅・高さ・腰高。開口が壁の範囲外なら拒否。ドアは開口 + 建具(種類・寸法・開き勝手)。シャッターの既定は幅 4.0 m × 高さ 4.5 m。
+  - `arch.finish`: 選択した壁・床・天井に内外の仕上げを設定。
+  - `arch.room`: 壁の基準線で囲まれた閉領域の検出(平面グラフの最小閉路)、面積・周長・天井高、室名。
+  - `arch.plan` / `arch.sectionview`: ビュー定義(M3 の `ViewKind` に平面図・断面図を足す)を作ってドキュメントに保存。断面は切断線を指定。
+  - `arch.schedule`: 建具表(種類・寸法・数量・符号)を導出して表ビューに出す。壁を編集すると自動で更新される。
+- **UI:** プロジェクトブラウザ(レベル → カテゴリ → 要素のツリー、クリックで選択と同期)、インスペクタの意匠グループ(壁の厚さ・高さ・タイプ、開口の幅・高さ、室の面積)。パネルは `daidalos-declui` の宣言で書く。
+- **テスト**
+  - 壁 4 枚の `arch.wall` で、L 字・T 字の取り合いが段 B に反映され、頂点数が期待どおり。
+  - 開口を置くと壁のメッシュの体積が減る。範囲外は拒否される。
+  - 4 枚の壁で囲むと `arch.room` が 1 室・正しい面積(例: 10 m × 8 m = 80 m²)になる。
+  - スナップの単体テスト(端点・交点・通り芯)。
+  - 壁の Undo / Redo で形状・室・建具表が元に戻る。
+  - `factory2` の外壁(4 辺)と開口 2 つが、コマンドの列で再現できる。
+- **動作確認:** デスクトップアプリで、通り芯にスナップして壁 4 枚 → 開口 → 室 → 平面図 → 建具表を操作する流れをスクリーンショットに撮る。
+
+##### M8.2 工場 `dd.factory`(担当 C)
+
+追加するもの: クレート `daidalos-factory`(`domains/factory/`)、設備カタログ `catalog/equipment/*.toml`(テキスト)。
+
+- **カタログ**(1 設備 1 ファイル): `id`、名称、寸法(W × D × H)、質量、消費電力、保守エリア(前面・背面・側面の余白)、接続点(電気・冷却水・圧縮空気、位置と口径)、`cycle`(加工時間の分布: 平均・ばらつき)。最初の 8 種: NC 旋盤、マシニングセンタ、プレス 200t、射出成形機、洗浄機、検査ステーション、搬送コンベア、パレットラック。
+- **component:** `Equipment { catalog_id, pos, rot, tag }`、導出 `MaintenanceZone`、`FlowPath { points, kind }`、`DesResult { util, wait, throughput }`。
+- **コマンド**
+  - `fac.place`: カタログから配置。スナップは通り芯・壁面・他の設備の辺・保守エリアの縁。配置後に干渉があれば警告を出す。
+  - `fac.align`: 選択した設備を左・右・上・下・中心にそろえる、等間隔に配置する。
+  - `fac.flow`: 動線(折れ線)を描き、長さ、動線どうしの交差の数、設備の保守エリアとの交差を集計する。
+  - `fac.clear`: 保守エリアどうし、保守エリアと柱・壁の干渉(M2 の干渉判定を使う)。結果を問題の一覧に出す。
+  - `fac.des`: 離散事象シミュレーション。
+    - 構成: 工程(設備の並び)、バッファ容量、搬送時間(動線の長さ ÷ 搬送速度)、投入間隔。
+    - 実装: イベント優先度キュー + 固定シードの乱数(再現できる)。1 分の稼働を 1 秒以内に回せる。
+    - 出力: 設備ごとの稼働率・待ち時間、全体のスループット・仕掛り数。結果は設備に色で表示(稼働率が高いほど赤)。
+    - 実行は `daidalos-job`(進捗とキャンセルあり)。結果は `Output::Series` / ChangeSet で返す。
+- **UI:** 工場ワークスペースの既定パネル「設備カタログ」(クリックで配置)、インスペクタに設備のプロパティ、DES 結果パネル。3D は `factory-3d.html` と同じ見た目(設備の箱 + 保守エリアの半透明の床)。
+- **テスト:** 配置の Undo、整列の座標、動線の長さと交差数、保守エリアの干渉の検出、DES の再現性(同じシードで同じ結果)、稼働率 ≤ 1、スループットがボトルネックの能力以下、`factory2` の設備 14 台がコマンドで再現できる。
+- **動作確認:** 設備の配置 → 整列 → 保守エリアの警告 → DES の結果の色表示の流れをスクリーンショットに撮る。
+
+##### M8.3 入出力 `core.io` + M8.4 サンプル(担当 D)
+
+追加するもの: クレート `daidalos-io`、`tools/gen-factory2`(testkit から `.dai` を作る小さなバイナリ。`.dai` は Git に上げない)。
+
+- **IFC 4.3 の書き出し**(STEP 物理ファイルを自作のライターで書く)
+  - 構造: `IfcProject` → `IfcSite` → `IfcBuilding` → `IfcBuildingStorey`(レベル)。単位は SI。`GlobalId` は `ElementId` から決まる値(22 文字の IFC base64)で、書き出すたびに同じになる。
+  - 要素: 柱 `IfcColumn`、梁 `IfcBeam`、壁 `IfcWall`、床 `IfcSlab`、ドア・窓 `IfcDoor` / `IfcWindow`(+ `IfcOpeningElement`)、ダクト `IfcDuctSegment`、配管 `IfcPipeSegment`、設備 `IfcFlowTerminal` / `IfcBuildingElementProxy`、線形 `IfcAlignment`。
+  - 形状: 段 A は `IfcExtrudedAreaSolid` + 断面(`IfcIShapeProfileDef`、`IfcRectangleHollowProfileDef`、`IfcCircleProfileDef`)。段 B と段 C は `IfcPolygonalFaceSet`(三角形メッシュ)。
+  - 属性: 名前、`Pset`(種類・レベル・タイプ)。
+- **IFC 4.3 の読み込み**: STEP の字句解析と構文解析(参照 `#id` の解決を含む)。対応する要素は daidalos の `Kind` に変換し、それ以外は汎用要素としてメッシュ(三角形)で保持する。対応しないエンティティは一覧にして報告する(黙って捨てない)。
+- **LandXML 読み込み**: 地形(TIN の点と三角形)、線形(直線・円弧・クロソイド)、縦断(PVI)。XML は `roxmltree` などの許容ライセンスのクレート。
+- **DXF 書き出し**: M3 の `Drawing`(線・多角形・文字・ハッチ・寸法)を AutoCAD 2000 形式の ASCII DXF に。レイヤはカテゴリごと。`SECTION` / `ENDSEC` の対応とハンドルの重複なしをテストで確かめる。
+- **glTF 書き出し**: メッシュと変換行列を glTF 2.0(`.glb`)に。要素名をノード名に。
+- **`io.dwg`**: 方式が決まるまでは理由付きで無効のまま。
+- **コマンド:** `io.ifc`(書き出し / 読み込み)、`io.landxml`、DXF と glTF の書き出しを `core.io` のコマンドにして、`daidalos_command::execute` を通す。長い処理は `daidalos-job`。
+- **テスト**
+  - `factory2` の IFC 書き出し → 読み込みで、Kind ごとの要素数・位置・断面が許容誤差内で一致する(往復)。
+  - 書き出した STEP を構文検査する(すべての `#id` 参照が解決し、エンティティの文法が正しい)。
+  - LandXML の小さなサンプルを文字列で与え、点・三角形・線形の数を確かめる。
+  - DXF の構造検査。
+  - IfcOpenShell(`uv` の一時環境、開発時のみの外部ツール)で書き出した IFC を開けるか確認する。入れられなければ飛ばして、その旨を PR に書く。
+- **動作確認:** 書き出したファイルは Git に上げず、`~/Desktop/programs/daidalos-shots/m8io/` に置く。往復の結果(要素数の表)を PR に書く。
+
+##### M6 Python(担当 A)
+
+詳細は上の「M6 Python」の節に書いてある(M6.0 のスパイク → M6.1 以降)。今回の完了条件: `import daidalos as dd` で `factory2` を開き、列指向のクエリ、コマンドの実行(`Source::Python`)、Undo、保存ができ、Python で書いたコマンドが `Tier::Python` のプラグインとして登録されて UI のボタンから呼べること。型スタブはコマンドと component のレジストリから生成する。
+
+##### 3 本が全部終わったときの完了条件(動作確認)
+
+- [ ] デスクトップアプリで、壁 → 開口 → 室 → 平面図 → 建具表 の流れが操作できる(スクリーンショット)
+- [ ] 工場ワークスペースで、設備の配置 → 整列 → 保守エリアの警告 → DES の結果の色表示が操作できる(スクリーンショット)
+- [ ] `factory2` を IFC に書き出して往復でき、IfcOpenShell で開ける(または、開けなかった理由が書いてある)
+- [ ] Python から `factory2` を開き、編集して Undo / 保存できる
+- [ ] 3 本をマージしたあと、`just lint` と `just test` が main で通る
+
 ### M9 構造・最適化・積算(`domains/struct` / `plugins/acme-beam-opt` / `domains/qto`)
 
 #### M9.1 構造 `dd.struct`
