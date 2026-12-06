@@ -939,6 +939,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-declui"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-desktop"
 version = "0.1.0"
 dependencies = [
@@ -1007,6 +1016,7 @@ dependencies = [
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
+ "daidalos-declui",
  "daidalos-job",
  "daidalos-render",
  "daidalos-testkit",

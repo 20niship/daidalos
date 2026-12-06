@@ -231,6 +231,16 @@ impl Shell {
                     });
                 });
             }
+            if let Some(n) = daidalos_declui::sample(&self.ws_id).and_then(|j| daidalos_declui::parse(j).ok()) {
+                ui.add_space(8.0);
+                let mut acts = Vec::new();
+                ScrollArea::vertical().show(ui, |ui| daidalos_declui::show(ui, &n, &mut self.declui, t.accent.color(), &mut acts));
+                for a in acts {
+                    if let daidalos_declui::Action::Command(c) = a {
+                        self.run(&c);
+                    }
+                }
+            }
             return;
         };
         egui::Frame::new().fill(t.panel2.color()).inner_margin(6).show(ui, |ui| {

@@ -21,6 +21,7 @@ daidalos-contrib = { path = "crates/daidalos-contrib" }
 daidalos-view = { path = "crates/daidalos-view" }
 daidalos-render = { path = "crates/daidalos-render" }
 daidalos-shell = { path = "crates/daidalos-shell" }
+daidalos-declui = { path = "crates/daidalos-declui" }
 
 # CAD カーネル(SolidCore)。タグ固定。理由は docs/design/architecture.md
 solidcraft-kernel = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.55.0" }
