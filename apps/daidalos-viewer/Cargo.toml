@@ -15,6 +15,9 @@ daidalos-dag = { workspace = true }
 daidalos-geom = { workspace = true }
 daidalos-command = { workspace = true }
 daidalos-contrib = { workspace = true }
+daidalos-arch = { workspace = true }
+daidalos-factory = { workspace = true }
+daidalos-job = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }
 daidalos-render = { workspace = true }

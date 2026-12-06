@@ -10,10 +10,12 @@ publish = false
 workspace = true
 
 [dependencies]
+daidalos-arch = { workspace = true }
 daidalos-command = { workspace = true }
 daidalos-contrib = { workspace = true }
 daidalos-core = { workspace = true }
 daidalos-declui = { workspace = true }
+daidalos-factory = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-render = { workspace = true }
 daidalos-testkit = { workspace = true }

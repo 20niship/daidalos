@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*"]
+members = ["crates/*", "apps/*", "domains/arch", "domains/factory"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,6 +22,8 @@ daidalos-view = { path = "crates/daidalos-view" }
 daidalos-render = { path = "crates/daidalos-render" }
 daidalos-shell = { path = "crates/daidalos-shell" }
 daidalos-declui = { path = "crates/daidalos-declui" }
+daidalos-arch = { path = "domains/arch" }
+daidalos-factory = { path = "domains/factory" }
 
 # CAD カーネル(SolidCore)。タグ固定。理由は docs/design/architecture.md
 solidcraft-kernel = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.55.0" }

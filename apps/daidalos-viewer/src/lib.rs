@@ -1,5 +1,6 @@
 //! ビューアの状態機械。窓(winit)からもスクリプトからも同じ [`Input`] を [`App::event`] に入れて動かす。
 
+pub mod domains;
 mod plugins;
 pub mod script;
 
@@ -92,6 +93,30 @@ pub struct App {
     view_index: usize,
     /// 開いた時点の Undo の数。モデルを作った Tx までは戻さない
     base_undo: usize,
+    /// 平面図で動かしている作図ツール(壁・設備の配置)
+    pub tool: Option<Tool>,
+    /// 断面図を出しているときの切断線
+    pub section_cut: Option<([f64; 2], [f64; 2])>,
+    /// 実行中のジョブ(DES など)
+    jobs: Vec<daidalos_job::JobId>,
+}
+
+/// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tool {
+    pub kind: ToolKind,
+    /// 壁: 始点を取ったか
+    pub from: Option<[f64; 2]>,
+    /// カーソル下のスナップ(平面の座標)
+    pub hover: Option<daidalos_arch::Snap>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToolKind {
+    /// `arch.wall`: 2 点クリック、連続入力、スナップ
+    Wall,
+    /// `fac.place`: カタログ ID
+    Place(String),
 }
 
 impl App {
@@ -131,12 +156,53 @@ impl App {
             overlay: true,
             view_index: 0,
             base_undo: doc_undo,
+            tool: None,
+            section_cut: None,
+            jobs: Vec::new(),
         }
+        .with_jobs()
+    }
+
+    /// DES などのジョブの結果は確認なしでそのまま適用する(適用は 1 つの Undo)
+    fn with_jobs(mut self) -> App {
+        self.host.jobs().set_auto_apply(true);
+        self
     }
 
     pub fn factory2(size: (u32, u32)) -> App {
-        let (doc, dag, geom) = daidalos_testkit::factory2_with_geometry(None);
+        let (doc, dag, geom) = domains::factory2();
         App::new("factory2(第2工場)", doc, dag, geom, size)
+    }
+
+    /// 開いているモデルを差し替える(新規プロジェクト)
+    pub fn replace(&mut self, title: &str, m: (Document, Dag, Geom)) {
+        (self.doc, self.dag, self.geom) = m;
+        self.title = title.into();
+        self.base_undo = self.doc.undo_len();
+        self.scene = Scene::build(&self.doc);
+        self.scene_dirty = false;
+        let a = self.aspect3d();
+        if !self.scene.is_empty() {
+            self.view.camera.fit(&self.scene.bounds, a);
+        }
+        self.view.selection.clear();
+        self.view.hidden.clear();
+        self.view.isolated = None;
+        self.tool = None;
+        self.section_cut = None;
+        self.plan = None;
+        self.sheet = None;
+        self.note_selection();
+    }
+
+    /// 新規プロジェクト: `arch`(通り芯だけ)、`factory`(設備を除いた factory2)
+    pub fn new_project(&mut self, kind: &str) {
+        let (title, m) = match kind {
+            "arch" => ("新規(意匠)", domains::arch_blank()),
+            _ => ("新規(工場)", domains::factory_blank()),
+        };
+        self.replace(title, m);
+        self.status = format!("{title} を開いた");
     }
 
     pub fn dummy(n: usize, size: (u32, u32)) -> App {
@@ -217,6 +283,7 @@ impl App {
             Input::Move(x, y) => {
                 let (dx, dy) = (x - self.mouse.last[0], y - self.mouse.last[1]);
                 self.mouse.last = [x, y];
+                self.tool_hover([x, y]);
                 let Some((b, p0)) = self.mouse.down else { return };
                 if !self.mouse.dragged && (x - p0[0]).hypot(y - p0[1]) < 3.0 {
                     return;
@@ -259,6 +326,14 @@ impl App {
     }
 
     fn click(&mut self, p: [f64; 2]) {
+        if self.tool.is_some() {
+            if let Some(w) = self.world_at(p) {
+                self.tool_click(w);
+            } else {
+                self.status = "作図は平面図の上でクリックしてください(Esc で終了)".into();
+            }
+            return;
+        }
         let (_, r2) = self.rects();
         if let (Some(r), Some(d), Some(x)) = (r2, &self.plan, self.sheet)
             && r.contains(p)
@@ -272,12 +347,178 @@ impl App {
         self.pending_pick = Some((p, self.mouse.shift));
     }
 
+    /// 1 行の操作(スクリプト・画面確認用)。`cmd <id> [JSON]`・`select <名前,...>`・`wclick <x> <y>`(平面の座標でクリック)・
+    /// `whover <x> <y>`・`new <arch|factory>`・`key <キー>`
+    pub fn run_line(&mut self, line: &str) -> Result<(), String> {
+        let line = line.trim();
+        let (c, rest) = line.split_once(' ').unwrap_or((line, ""));
+        let rest = rest.trim();
+        let xy = || -> Result<[f64; 2], String> {
+            let v: Vec<f64> = rest.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+            v.try_into().map_err(|_| format!("座標が読めません: {line}"))
+        };
+        match c {
+            "cmd" => {
+                let (id, a) = rest.split_once(' ').unwrap_or((rest, ""));
+                let args = if a.trim().is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::from_str(a).map_err(|e| format!("{line}: {e}"))?
+                };
+                self.command_args(id, args);
+            }
+            "select" => {
+                let ids: Option<Vec<_>> = rest.split(',').map(|n| self.element(n.trim())).collect();
+                self.view.selection = ids.ok_or(format!("要素が見つかりません: {rest}"))?;
+                self.note_selection();
+            }
+            "wclick" | "whover" => {
+                let w = xy()?;
+                self.ensure_plan();
+                let p = self.plan_px(w).ok_or("平面図が出ていません")?;
+                self.event(Input::Move(p[0], p[1]));
+                if c == "wclick" {
+                    self.event(Input::Down(Button::Left, p[0], p[1]));
+                    self.event(Input::Up(Button::Left, p[0], p[1]));
+                }
+            }
+            "new" => self.new_project(rest),
+            "key" => self.key(rest),
+            _ => return Err(format!("不明な操作: {line}")),
+        }
+        Ok(())
+    }
+
+    /// 平面図の画面位置 → 平面の座標(平面図の上でなければ `None`)
+    pub fn world_at(&self, p: [f64; 2]) -> Option<[f64; 2]> {
+        let (_, r2) = self.rects();
+        let (r, x) = (r2?, self.sheet?);
+        (self.plan.is_some() && r.contains(p)).then(|| x.inverse(p))
+    }
+
+    /// 平面の座標 → 平面図の画面位置
+    pub fn plan_px(&self, w: [f64; 2]) -> Option<[f64; 2]> {
+        self.sheet.map(|x| x.px(w).map(|v| v as f64))
+    }
+
+    /// 壁ツールのスナップ(端点・交点・通り芯・直角)。純関数 `daidalos_arch::snap` をドキュメントの線で呼ぶ
+    fn snap_at(&self, w: [f64; 2], prev: Option<[f64; 2]>) -> daidalos_arch::Snap {
+        let walls: Vec<_> = daidalos_arch::walls(&self.doc).iter().map(|x| (x.1.start, x.1.end)).collect();
+        daidalos_arch::snap(prev, &[], &daidalos_arch::grid_lines(&self.doc), &walls, w, 0.3)
+    }
+
+    fn tool_hover(&mut self, p: [f64; 2]) {
+        let Some(t) = &self.tool else { return };
+        let (w, from, wall) = (self.world_at(p), t.from, t.kind == ToolKind::Wall);
+        let hover = w.map(|w| {
+            if wall {
+                self.snap_at(w, from)
+            } else {
+                daidalos_arch::Snap {
+                    point: w,
+                    kind: daidalos_arch::SnapKind::None,
+                }
+            }
+        });
+        if let Some(t) = &mut self.tool {
+            t.hover = hover;
+        }
+    }
+
+    fn tool_click(&mut self, w: [f64; 2]) {
+        let Some(t) = self.tool.clone() else { return };
+        match t.kind {
+            ToolKind::Wall => {
+                let s = self.snap_at(w, t.from);
+                match t.from {
+                    None => {
+                        self.tool.as_mut().expect("ある").from = Some(s.point);
+                        self.status = format!("壁: 終点をクリック({} にスナップ)", s.kind.label());
+                    }
+                    Some(a) => {
+                        // 連続入力: 終点が次の始点
+                        self.command_args(
+                            "arch.wall",
+                            serde_json::json!({"x0": a[0], "y0": a[1], "x1": s.point[0], "y1": s.point[1], "snap": false}),
+                        );
+                        self.tool.as_mut().expect("ある").from = Some(s.point);
+                    }
+                }
+            }
+            ToolKind::Place(c) => {
+                self.command_args("fac.place", serde_json::json!({"catalog": c, "x": w[0], "y": w[1]}));
+            }
+        }
+    }
+
+    /// 作図ツールのプレビュー(ゴム紐の線とスナップ記号)。平面図の座標
+    fn tool_preview(&self) -> Option<Vec<daidalos_view::Item>> {
+        let t = self.tool.as_ref()?;
+        let mm = SCALE / 1000.0;
+        let mut d = Drawing::default();
+        let col = [0.85, 0.28, 0.06, 1.0];
+        if let Some(h) = t.hover {
+            let r = 2.2 * mm;
+            d.circle(None, col, h.point, r, 0.4 * mm);
+            if h.kind != daidalos_arch::SnapKind::None {
+                d.text(col, [h.point[0] + r * 1.4, h.point[1] + r * 1.4], 2.8 * mm, h.kind.label(), Anchor::Left);
+            }
+            if let (ToolKind::Wall, Some(a)) = (&t.kind, t.from) {
+                d.line(None, col, a, h.point, 0.5 * mm);
+                d.text(col, [h.point[0] + r * 1.4, h.point[1] - r * 2.4], 2.8 * mm, &format!("{:.2} m", (h.point[0] - a[0]).hypot(h.point[1] - a[1])), Anchor::Left);
+            }
+        }
+        if let Some(a) = t.from {
+            d.circle(None, col, a, 1.6 * mm, 0.4 * mm);
+        }
+        Some(d.items)
+    }
+
+    /// 実行中のジョブがあるか(画面を定期的に描き直す目印)
+    pub fn busy(&self) -> bool {
+        !self.jobs.is_empty()
+    }
+
+    /// 終わったジョブの結果を受け取る。ChangeSet は自動で適用される(1 つの Undo)。描画のたびに呼ばれる
+    pub fn pump_jobs(&mut self) {
+        if self.jobs.is_empty() {
+            return;
+        }
+        let before = self.doc.oplog().len();
+        match self.host.jobs().poll(&mut self.doc) {
+            Ok(_) => {}
+            Err(e) => self.status = format!("ジョブの結果を適用できません: {e}"),
+        }
+        let jobs = self.host.jobs();
+        let mut failed = None;
+        self.jobs.retain(|j| match jobs.info(*j).map(|i| i.status) {
+            Some(daidalos_job::Status::Running) => true,
+            Some(daidalos_job::Status::Failed(m)) => {
+                failed = Some(m);
+                false
+            }
+            _ => false,
+        });
+        if self.doc.oplog().len() != before {
+            self.model_changed();
+            if let Some(r) = self.doc.oplog().last() {
+                self.status = r.label.clone();
+            }
+        } else if let Some(m) = failed {
+            self.status = format!("ジョブが失敗: {m}");
+        }
+    }
+
     fn note_selection(&mut self) {
         *self.selection.lock().expect("lock") = self.view.selection.clone();
     }
 
     fn key(&mut self, k: &str) {
         let shifted = |n: usize| format!("Shift {n}");
+        if k == "Esc" && self.tool.take().is_some() {
+            self.status = "作図を終了".into();
+            return;
+        }
         match k {
             "F" => {
                 self.view.camera.fit(&self.scene.bounds, self.aspect3d());
@@ -394,11 +635,47 @@ impl App {
 
     /// 引数付きで実行する(インスペクタの「適用」など)。経路は [`App::command`] と同じ
     pub fn command_args(&mut self, id: &str, args: serde_json::Value) {
+        // 座標のない arch.wall / fac.place は、平面図でクリックして作図するツールを始める
+        let has = |k: &str| args.get(k).is_some();
+        let tool = match id {
+            "arch.wall" if !has("x1") => Some(ToolKind::Wall),
+            "fac.place" if !has("x") => args.get("catalog").and_then(|c| c.as_str()).map(|c| ToolKind::Place(c.into())),
+            _ => None,
+        };
+        if let Some(kind) = tool {
+            self.tool = Some(Tool {
+                kind: kind.clone(),
+                from: None,
+                hover: None,
+            });
+            self.status = match kind {
+                ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc で終了)".into(),
+                ToolKind::Place(c) => format!("設備 {c}: 平面図をクリックして配置(Esc で終了)"),
+            };
+            if self.layout == Layout::ThreeD {
+                self.set_layout(Layout::Plan);
+            }
+            return;
+        }
         self.note_selection();
         let cx = self.context();
+        let args_n = args.clone();
         let r = self.host.execute(&mut self.doc, &cx, id, args, Source::Ui);
         match r {
             Ok(Dispatch::Done(v)) => {
+                match id {
+                    "arch.plan" => {
+                        self.section_cut = None;
+                        self.sheet = None;
+                    }
+                    "arch.sectionview" => {
+                        self.sheet = None;
+                        let n = |k: &str| args_n.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                        self.section_cut = Some(([n("x0"), n("y0")], [n("x1"), n("y1")]));
+                        self.set_layout(Layout::Plan);
+                    }
+                    _ => {}
+                }
                 match id {
                     "core.select.none" => self.view.click(None, false),
                     "core.isolate" => self.view.toggle_isolate(),
@@ -406,7 +683,8 @@ impl App {
                     _ => self.model_changed(),
                 }
                 self.note_selection();
-                self.status = match (id, v.as_str()) {
+                let msg = v.as_str().or_else(|| v.get("message").and_then(|m| m.as_str()));
+                self.status = match (id, msg) {
                     (_, Some(s)) => s.to_string(),
                     ("core.isolate", _) if self.view.isolated.is_some() => "選択要素だけを表示".into(),
                     ("core.section", _) if self.view.section.is_some() => "断面ボックス: オン".into(),
@@ -417,7 +695,10 @@ impl App {
                     self.plan = None;
                 }
             }
-            Ok(Dispatch::Job(j)) => self.status = format!("{id} はジョブ {j:?} で実行中"),
+            Ok(Dispatch::Job(j)) => {
+                self.jobs.push(j);
+                self.status = format!("{id} はジョブ {j} で実行中");
+            }
             Err(e) => self.status = e.to_string(),
         }
     }
@@ -450,7 +731,18 @@ impl App {
         let (_, r2) = self.rects();
         let Some(r) = r2 else { return };
         if self.plan.is_none() {
-            self.plan = Some(daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, 0.0, SCALE));
+            self.plan = Some(match self.section_cut {
+                Some((a, b)) => daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE),
+                None => {
+                    let mut d = daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, 0.0, SCALE);
+                    // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
+                    let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE);
+                    let (f_under, f_over) = daidalos_factory::plan_items(&self.doc, SCALE);
+                    d.items.splice(0..0, a_under.into_iter().chain(f_under));
+                    d.items.extend(a_over.into_iter().chain(f_over));
+                    d
+                }
+            });
         }
         if self.sheet.is_none() {
             let (lo, hi) = self.plan.as_ref().expect("作った").bounds();
@@ -487,12 +779,22 @@ impl App {
     /// 1 フレーム描く。保留中のピッキングもここで ID バッファから解決する
     pub fn frame(&mut self, r: &mut Renderer, target: &wgpu::TextureView) {
         let t = Instant::now();
+        self.pump_jobs();
         if self.scene_dirty {
+            let was_empty = self.scene.is_empty();
             self.scene = Scene::build(&self.doc);
             r.retain(&self.scene);
             self.scene_dirty = false;
+            if was_empty && !self.scene.is_empty() {
+                self.view.camera.fit(&self.scene.bounds, self.aspect3d());
+            }
         }
         self.ensure_plan();
+        // 作図ツールのプレビューは平面図の複製に足して描く(保存する図面は汚さない)
+        let preview = self.tool_preview().filter(|p| !p.is_empty()).zip(self.plan.clone()).map(|(p, mut d)| {
+            d.items.extend(p);
+            d
+        });
         let (r3, r2) = self.rects();
         if let Some((p, add)) = self.pending_pick.take() {
             let f = Frame {
@@ -517,7 +819,7 @@ impl App {
             view: &self.view,
             view3d: r3,
             sheet: r2
-                .zip(self.plan.as_ref())
+                .zip(preview.as_ref().or(self.plan.as_ref()))
                 .zip(self.sheet)
                 .map(|((rect, drawing), xform)| Sheet {
                     drawing,

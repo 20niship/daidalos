@@ -74,6 +74,9 @@ pub struct CommandDef {
     pub icon: Option<String>,
     #[serde(default)]
     pub ctx: bool,
+    /// 常にジョブで実行する
+    #[serde(default)]
+    pub job: bool,
 }
 
 fn all_workspaces() -> Vec<String> {

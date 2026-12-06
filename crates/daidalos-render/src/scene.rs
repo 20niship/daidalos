@@ -15,6 +15,8 @@ pub struct SceneItem {
     pub bounds: Aabb,
     /// `Scene::categories` の添字
     pub category: u16,
+    /// 色の上書き(解析結果の色分け)
+    pub tint: Option<[f32; 4]>,
 }
 
 /// ドキュメントが変わったときだけ作り直す
@@ -24,6 +26,8 @@ pub struct Scene {
     pub categories: Vec<String>,
     pub bounds: Aabb,
     pub grids: Vec<(ElementId, GridLine)>,
+    /// 床に重ねる領域(保守エリアなど)。凸多角形
+    pub zones: Vec<Vec<[f64; 2]>>,
 }
 
 impl Scene {
@@ -34,6 +38,7 @@ impl Scene {
             categories: Vec::new(),
             bounds: Aabb::EMPTY,
             grids: Vec::new(),
+            zones: Vec::new(),
         };
         let mut slots: HashMap<MeshKey, u32> = HashMap::new();
         let mut cats: HashMap<String, u16> = HashMap::new();
@@ -63,6 +68,7 @@ impl Scene {
                 transform: g.transform.0.map(|r| r.map(|v| v as f32)),
                 bounds: g.bounds,
                 category,
+                tint: doc.get::<daidalos_core::components::Tint>(id).map(|t| t.0),
             });
         }
         s.grids = doc
@@ -71,6 +77,9 @@ impl Scene {
             .map(|(i, g)| (*i, *g))
             .collect();
         s.grids.sort_by_key(|g| g.0);
+        let mut z: Vec<_> = doc.query::<(&ElementId, &daidalos_core::components::Zone)>().iter().map(|(i, z)| (*i, z.0.clone())).collect();
+        z.sort_by_key(|z| z.0);
+        s.zones = z.into_iter().map(|z| z.1).collect();
         s
     }
 

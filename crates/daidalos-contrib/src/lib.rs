@@ -337,6 +337,7 @@ impl Host {
                     ctx: c.ctx,
                     tier: m.tier,
                     plugin: m.id.clone(),
+                    job: c.job,
                 };
                 self.registry.add(cmd).expect("ID の重複は上で除いた");
             }
@@ -523,7 +524,7 @@ impl Host {
         let inst = self.activate(&cmd.plugin)?;
         let i = self.index[&cmd.plugin];
         self.registry.note_used(id);
-        if self.plugins[i].over_budget && cmd.undo {
+        if (self.plugins[i].over_budget || cmd.job) && cmd.undo {
             let args = cmd
                 .args_schema
                 .validate(&args)

@@ -1,0 +1,24 @@
+[package]
+name = "daidalos-arch"
+description = "意匠 dd.arch: 壁・床・屋根・開口・仕上げ・室・平面図・断面図・建具表、スナップ"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-dag = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-units = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }

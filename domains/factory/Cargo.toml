@@ -1,0 +1,26 @@
+[package]
+name = "daidalos-factory"
+description = "工場レイアウト dd.factory: 設備カタログ・配置・整列・動線・保守エリア・離散事象シミュレーション"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-dag = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-job = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-units = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }

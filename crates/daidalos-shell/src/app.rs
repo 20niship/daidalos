@@ -39,6 +39,8 @@ pub(crate) struct DocTab {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Bottom {
     Log,
+    /// 建具表・DES の結果など、ドメインの表
+    Table,
     Python,
 }
 
@@ -92,7 +94,7 @@ pub(crate) struct Shell {
 }
 
 pub(crate) fn implemented(id: &str) -> bool {
-    IMPLEMENTED.contains(&id)
+    IMPLEMENTED.contains(&id) || daidalos_arch::COMMANDS.contains(&id) || daidalos_factory::COMMANDS.contains(&id)
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {
@@ -228,6 +230,10 @@ impl Shell {
         } else {
             self.app.command_args(id, args);
         }
+        // 建具表・DES・干渉の結果は下の「表・結果」に出す
+        if matches!(id, "arch.schedule" | "arch.room" | "fac.des" | "fac.clear") {
+            self.bottom = Bottom::Table;
+        }
         let msg = format!("{id}: {}", self.app.status);
         self.push_log(&plugin, msg);
     }
@@ -319,6 +325,10 @@ impl eframe::App for Shell {
         }
         self.pump_logs();
         self.drive(&ctx);
+        // 実行中のジョブ(DES)の結果を拾うために、画面を描き直し続ける
+        if self.app.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
             self.palette = match self.palette {
                 Some(_) => None,

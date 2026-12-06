@@ -666,7 +666,11 @@ impl Renderer {
             let it = &scene.items[i];
             let inst = Inst {
                 m: it.transform,
-                color: if sel { sel_color } else { colors[it.category as usize] },
+                color: if sel {
+                    sel_color
+                } else {
+                    it.tint.map_or(colors[it.category as usize], linear)
+                },
                 id: i as u32 + 1,
                 flags: sel as u32,
                 _pad: [0; 2],
@@ -750,6 +754,39 @@ impl Renderer {
                     });
                 }
                 t += 1.8;
+            }
+        }
+        // 保守エリア: 外周と斜めのハッチで、床に半透明の領域を置いたように見せる
+        let zc = linear([0.96, 0.62, 0.20, 0.8]);
+        for ring in &f.scene.zones {
+            let n = ring.len();
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for i in 0..n {
+                let (a, b) = (ring[i], ring[(i + 1) % n]);
+                for p in [a, b] {
+                    out.push(LineVertex { pos: [p[0] as f32, p[1] as f32, z], color: zc });
+                }
+                lo = lo.min(a[0] - a[1]);
+                hi = hi.max(a[0] - a[1]);
+            }
+            // x - y = c の線で切る(凸多角形なので交点は 2 つ)
+            let mut c = lo + 0.4;
+            while c < hi {
+                let mut pts = Vec::new();
+                for i in 0..n {
+                    let (a, b) = (ring[i], ring[(i + 1) % n]);
+                    let (fa, fb) = (a[0] - a[1] - c, b[0] - b[1] - c);
+                    if (fa > 0.0) != (fb > 0.0) {
+                        let t = fa / (fa - fb);
+                        pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+                    }
+                }
+                if let [p, q] = pts[..] {
+                    for p in [p, q] {
+                        out.push(LineVertex { pos: [p[0] as f32, p[1] as f32, z], color: zc });
+                    }
+                }
+                c += 0.5;
             }
         }
         if let Some(s) = f.view.section {

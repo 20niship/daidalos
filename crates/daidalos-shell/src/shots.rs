@@ -84,15 +84,41 @@ impl Shell {
             }
             "tab" => self.shot_new_tab(),
             "bottom" => {
-                self.bottom = if v == "python" {
-                    crate::app::Bottom::Python
-                } else {
-                    crate::app::Bottom::Log
+                self.bottom = match v {
+                    "python" => crate::app::Bottom::Python,
+                    "table" => crate::app::Bottom::Table,
+                    _ => crate::app::Bottom::Log,
                 }
             }
             "icons" => self.gallery = v != "close",
             "cmd" => self.run(v),
+            // 新規プロジェクト(arch / factory)
+            "new" => self.app.new_project(v),
+            // 操作の台本(1 行ずつ。`cmd <id> [JSON]`・`select`・`wclick`・`whover`・`key` など)
+            "run" => self.run_script(v),
             _ => eprintln!("不明な手順: {step}"),
+        }
+    }
+
+    fn run_script(&mut self, path: &str) {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            eprintln!("台本 {path} を読めません");
+            return;
+        };
+        for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+            match line.strip_prefix("cmd ") {
+                // コマンドはシェルの経路(ログ・下ペインの切替)を通す
+                Some(rest) => {
+                    let (id, a) = rest.split_once(' ').unwrap_or((rest, ""));
+                    let args = if a.trim().is_empty() { serde_json::Value::Null } else { serde_json::from_str(a).unwrap_or_default() };
+                    self.run_args(id, args);
+                }
+                None => {
+                    if let Err(e) = self.app.run_line(line) {
+                        eprintln!("{line}: {e}");
+                    }
+                }
+            }
         }
     }
 
@@ -104,7 +130,7 @@ impl Shell {
         if let Some(img) = got {
             let name =
                 s.i.checked_sub(1)
-                    .map_or("start".to_string(), |j| s.steps[j].replace([':', '/'], "-"));
+                    .map_or("start".to_string(), |j| s.steps[j].rsplit('/').next().unwrap_or("").replace([':', '/'], "-"));
             save(&s.dir.join(format!("{:02}-{name}.png", s.i)), &img);
             s.i += 1;
             s.asked = false;
