@@ -66,7 +66,10 @@ fn add_op(cx: &mut Exec, op: impl FnOnce(&CamJob, &Plan0) -> Result<Op, String>)
         .ok_or_else(|| CommandError::Failed("部品がありません".into()))?
         .clone();
     let built = daidalos_mech::build(&part);
-    let p0 = Plan0 { part: &part, built: &built };
+    let p0 = Plan0 {
+        part: &part,
+        built: &built,
+    };
     let o = op(&job, &p0).map_err(CommandError::Failed)?;
     job.ops.push(o);
     let pl = plan_of(cx.doc(), job.clone()).map_err(CommandError::Failed)?;
@@ -104,7 +107,12 @@ impl Plan0<'_> {
             .iter()
             .enumerate()
             .find(|(_, f)| matches!(f.f, Feature::Extrude { cut: true, .. }))?;
-        let Feature::Extrude { sketch, depth, reverse, .. } = &f.f else { return None };
+        let Feature::Extrude {
+            sketch, depth, reverse, ..
+        } = &f.f
+        else {
+            return None;
+        };
         let top = self.built.sketches.get(sketch)?.offset;
         let d = daidalos_mech::eval(depth, &p).ok()?;
         let floor = if *reverse { top - d } else { top };
@@ -130,13 +138,23 @@ impl Handler for Cam {
                     return fail("no(工具番号 1 以上)が必要です");
                 }
                 let old = job.tool(no).cloned();
-                let kind = text(cx, "kind").or_else(|| old.as_ref().map(|t| t.kind.clone())).unwrap_or_else(|| "end_mill".into());
+                let kind = text(cx, "kind")
+                    .or_else(|| old.as_ref().map(|t| t.kind.clone()))
+                    .unwrap_or_else(|| "end_mill".into());
                 let t = Tool {
                     no,
-                    name: text(cx, "name").or_else(|| old.as_ref().map(|t| t.name.clone())).unwrap_or_else(|| format!("工具 T{no}")),
+                    name: text(cx, "name")
+                        .or_else(|| old.as_ref().map(|t| t.name.clone()))
+                        .unwrap_or_else(|| format!("工具 T{no}")),
                     kind,
                     dia: num(cx, "dia").or(old.as_ref().map(|t| t.dia)).unwrap_or(10.0),
-                    flutes: cx.args().get("flutes").and_then(Value::as_u64).map(|v| v as u32).or(old.as_ref().map(|t| t.flutes)).unwrap_or(4),
+                    flutes: cx
+                        .args()
+                        .get("flutes")
+                        .and_then(Value::as_u64)
+                        .map(|v| v as u32)
+                        .or(old.as_ref().map(|t| t.flutes))
+                        .unwrap_or(4),
                     rpm: num(cx, "rpm").or(old.as_ref().map(|t| t.rpm)).unwrap_or(3000.0),
                     feed: num(cx, "feed").or(old.as_ref().map(|t| t.feed)).unwrap_or(500.0),
                 };
@@ -206,9 +224,15 @@ impl Handler for Cam {
                 add_op(cx, |j, p| {
                     j.tool(a.0).ok_or(format!("工具 T{} がありません", a.0))?;
                     let auto = p.pocket();
-                    let source = a.1.or(auto.as_ref().map(|x| x.0.clone())).ok_or("ポケットにするスケッチがありません(source)")?;
+                    let source =
+                        a.1.or(auto.as_ref().map(|x| x.0.clone()))
+                            .ok_or("ポケットにするスケッチがありません(source)")?;
                     let islands = match a.2 {
-                        Some(s) => s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+                        Some(s) => s
+                            .split(',')
+                            .map(|x| x.trim().to_string())
+                            .filter(|x| !x.is_empty())
+                            .collect(),
                         None => auto.as_ref().map(|x| x.2.clone()).unwrap_or_default(),
                     };
                     Ok(Op {
@@ -234,18 +258,27 @@ impl Handler for Cam {
                 );
                 add_op(cx, |j, _| {
                     let t = j.tool(a.0).ok_or(format!("工具 T{} がありません", a.0))?;
-                    let cycle = a.1.unwrap_or_else(|| if t.kind == "drill" { "G83" } else { "G81" }.into());
+                    let cycle =
+                        a.1.unwrap_or_else(|| if t.kind == "drill" { "G83" } else { "G81" }.into());
                     Ok(Op {
                         name: j.next_op_name(),
                         tool: a.0,
-                        kind: OpKind::Drill { cycle, peck: a.2, depth: a.3 },
+                        kind: OpKind::Drill {
+                            cycle,
+                            peck: a.2,
+                            depth: a.3,
+                        },
                     })
                 })
             }
             "cam.delete" => {
                 let (id, mut job) = need_job(cx)?;
                 let n = text(cx, "op").ok_or_else(|| CommandError::Failed("op が必要です".into()))?;
-                let i = job.ops.iter().position(|o| o.name == n).ok_or_else(|| CommandError::Failed(format!("工程 {n} がありません")))?;
+                let i = job
+                    .ops
+                    .iter()
+                    .position(|o| o.name == n)
+                    .ok_or_else(|| CommandError::Failed(format!("工程 {n} がありません")))?;
                 job.ops.remove(i);
                 cx.set(id, job)?;
                 Ok(json!(format!("工程 {n} を削除")))
@@ -264,7 +297,10 @@ impl Handler for Cam {
             "cam.post" => {
                 let (_, job) = need_job(cx)?;
                 let post = match text(cx, "post") {
-                    Some(p) => Post::from_dpost(&std::fs::read_to_string(&p).map_err(|e| CommandError::Failed(format!("{p}: {e}")))?).map_err(CommandError::Failed)?,
+                    Some(p) => Post::from_dpost(
+                        &std::fs::read_to_string(&p).map_err(|e| CommandError::Failed(format!("{p}: {e}")))?,
+                    )
+                    .map_err(CommandError::Failed)?,
                     None => Post::fanuc_0i_mf(),
                 };
                 let pl = plan_of(cx.doc(), job).map_err(CommandError::Failed)?;
@@ -273,12 +309,16 @@ impl Handler for Cam {
                 if let Some(p) = text(cx, "path") {
                     std::fs::write(&p, &nc).map_err(|e| CommandError::Failed(format!("{p}: {e}")))?;
                 }
-                Ok(json!({"message": format!("NC({})を出力: {} 行、工具 {} 本、送り {} 行、穴あけサイクル {} 回", post.name, st.lines, st.tools, st.cuts, st.cycles), "lines": st.lines}))
+                Ok(
+                    json!({"message": format!("NC({})を出力: {} 行、工具 {} 本、送り {} 行、穴あけサイクル {} 回", post.name, st.lines, st.tools, st.cuts, st.cycles), "lines": st.lines}),
+                )
             }
             "cam.sheet" => {
                 let (_, job) = need_job(cx)?;
                 let pl = plan_of(cx.doc(), job).map_err(CommandError::Failed)?;
-                let Some(p) = text(cx, "path") else { return fail("path(書き出し先)が必要です") };
+                let Some(p) = text(cx, "path") else {
+                    return fail("path(書き出し先)が必要です");
+                };
                 if p.ends_with(".pdf") {
                     return fail("PDF の書き出しは未実装です(.html に書き出して、ブラウザから PDF に印刷できます)");
                 }

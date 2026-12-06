@@ -13,7 +13,10 @@ fn make() -> (Document, CamJob) {
     tx.set(id, part).unwrap();
     tx.commit(daidalos_core::Op::new("部品", daidalos_core::Source::Api));
     let (lo, hi) = b.bbox;
-    let (smin, smax) = ([lo[0] - 4.0, lo[1] - 4.0, lo[2]], [hi[0] + 4.0, hi[1] + 4.0, hi[2] + 2.0]);
+    let (smin, smax) = (
+        [lo[0] - 4.0, lo[1] - 4.0, lo[2]],
+        [hi[0] + 4.0, hi[1] + 4.0, hi[2] + 2.0],
+    );
     let op = |name: &str, tool, kind| Op {
         name: name.into(),
         tool,
@@ -51,8 +54,24 @@ fn make() -> (Document, CamJob) {
                     step_down: 3.0,
                 },
             ),
-            op("Op30", 3, OpKind::Drill { cycle: "G81".into(), peck: 3.0, depth: 1.5 }),
-            op("Op40", 4, OpKind::Drill { cycle: "G83".into(), peck: 3.0, depth: 0.0 }),
+            op(
+                "Op30",
+                3,
+                OpKind::Drill {
+                    cycle: "G81".into(),
+                    peck: 3.0,
+                    depth: 1.5,
+                },
+            ),
+            op(
+                "Op40",
+                4,
+                OpKind::Drill {
+                    cycle: "G83".into(),
+                    peck: 3.0,
+                    depth: 0.0,
+                },
+            ),
             op(
                 "Op50",
                 2,
@@ -104,7 +123,6 @@ fn 渦巻きのポケットと輪郭の内側() {
         },
     }];
     assert!(plan_of(&doc, job.clone()).is_err(), "島があると渦巻きは断る");
-    let mut job = job;
     if let OpKind::Pocket { islands, .. } = &mut job.ops[0].kind {
         islands.clear();
     }

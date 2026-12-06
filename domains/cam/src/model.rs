@@ -23,7 +23,12 @@ pub struct Tool {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum OpKind {
     /// 面削り。`z` まで(部品の上面)、strategy は zigzag・oneway
-    Face { strategy: String, z: f64, stepover: f64, step_down: f64 },
+    Face {
+        strategy: String,
+        z: f64,
+        stepover: f64,
+        step_down: f64,
+    },
     /// 輪郭。`source` のスケッチの外形。side は outside・inside・on
     Contour {
         source: String,

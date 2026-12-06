@@ -4,7 +4,7 @@ use daidalos_core::Document;
 use daidalos_view::{Anchor, Drawing, Item, rgb};
 use serde_json::{Value, json};
 
-use crate::{OpPath, Plan, Post, Sim, kind_label, plan, path::Kind};
+use crate::{OpPath, Plan, Post, Sim, kind_label, path::Kind, plan};
 
 const MUTE: [f32; 4] = [0.45, 0.47, 0.52, 1.0];
 const COLORS: [[f32; 4]; 6] = [
@@ -43,7 +43,13 @@ pub fn sheet(doc: &Document, kind: &str) -> Option<Vec<Item>> {
     }
     for e in &pl.built.edges {
         for w in e.windows(2) {
-            d.line(None, if kind == "cam:sim" { ink() } else { MUTE }, [w[0][0], w[0][1]], [w[1][0], w[1][1]], 0.25);
+            d.line(
+                None,
+                if kind == "cam:sim" { ink() } else { MUTE },
+                [w[0][0], w[0][1]],
+                [w[1][0], w[1][1]],
+                0.25,
+            );
         }
     }
     if kind != "cam:sim" {
@@ -98,7 +104,10 @@ fn path_lines(d: &mut Drawing, p: &OpPath, c: [f32; 4]) {
 }
 
 fn sim_cells(d: &mut Drawing, s: &Sim) {
-    let (lo, hi) = s.design.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+    let (lo, hi) = s
+        .design
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
     for j in 0..s.h {
         let mut i = 0;
         while i < s.w {
@@ -144,8 +153,7 @@ fn rows(pl: &Plan) -> Vec<Vec<String>> {
             let t = pl.job.tool(o.tool);
             vec![
                 o.name.clone(),
-                kind_label(&o.kind).into(),
-                format!("T{} {}", o.tool, t.map_or("?", |t| t.name.as_str())),
+                format!("{} T{}", kind_label(&o.kind), o.tool),
                 format!("{:.0} / {:.0}", t.map_or(0.0, |t| t.rpm), t.map_or(0.0, |t| t.feed)),
                 mmss(pl.secs[i]),
             ]
@@ -153,7 +161,7 @@ fn rows(pl: &Plan) -> Vec<Vec<String>> {
         .collect()
 }
 
-const COLS: [&str; 5] = ["工程", "種類", "工具", "S / F", "時間"];
+const COLS: [&str; 4] = ["工程", "内容", "S / F", "時間"];
 
 /// 左のサイドパネル: 段取りと工具ライブラリ
 pub fn side_panel(doc: &Document) -> Value {
@@ -169,7 +177,14 @@ pub fn side_panel(doc: &Document) -> Value {
     let tools: Vec<Vec<String>> = j
         .tools
         .iter()
-        .map(|t| vec![format!("T{}", t.no), t.name.clone(), format!("{:.0}", t.rpm), format!("{:.0}", t.feed)])
+        .map(|t| {
+            vec![
+                format!("T{}", t.no),
+                t.name.clone(),
+                format!("{:.0}", t.rpm),
+                format!("{:.0}", t.feed),
+            ]
+        })
         .collect();
     json!({"type": "section", "title": "段取り", "children": [
         {"type": "kv", "rows": [
@@ -228,11 +243,20 @@ pub fn setup_html(pl: &Plan) -> String {
         gz = j.g54[2],
     );
     for t in &j.tools {
-        s += &format!("<tr><td>T{}</td><td>{}</td><td>φ{}</td><td>{}</td><td>{:.0}</td><td>{:.0}</td></tr>", t.no, t.name, t.dia, t.flutes, t.rpm, t.feed);
+        s += &format!(
+            "<tr><td>T{}</td><td>{}</td><td>φ{}</td><td>{}</td><td>{:.0}</td><td>{:.0}</td></tr>",
+            t.no, t.name, t.dia, t.flutes, t.rpm, t.feed
+        );
     }
     s += "</table><h2>工程</h2><table><tr><th>工程</th><th>種類</th><th>工具</th><th>時間</th></tr>";
     for (i, o) in j.ops.iter().enumerate() {
-        s += &format!("<tr><td>{}</td><td>{}</td><td>T{}</td><td>{}</td></tr>", o.name, kind_label(&o.kind), o.tool, mmss(pl.secs[i]));
+        s += &format!(
+            "<tr><td>{}</td><td>{}</td><td>T{}</td><td>{}</td></tr>",
+            o.name,
+            kind_label(&o.kind),
+            o.tool,
+            mmss(pl.secs[i])
+        );
     }
     s += &format!("</table><p>加工時間(見積もり): {}</p>", mmss(pl.secs.iter().sum()));
     s

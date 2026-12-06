@@ -38,7 +38,10 @@ pub enum Feature {
         at: String,
     },
     /// リブ: 閉じたスケッチを板厚 `thickness` で対称に押し出して足す
-    Rib { sketch: String, thickness: String },
+    Rib {
+        sketch: String,
+        thickness: String,
+    },
     /// 穴: 高さ `z`(空なら今の最上面)から下へ。`depth` が 0 なら貫通
     Hole {
         z: String,
@@ -48,10 +51,19 @@ pub enum Feature {
         depth: String,
     },
     /// `edges`: all・z・x・y・top・bottom・top_circles(最上面の円・円弧の辺)
-    Fillet { edges: String, radius: String },
-    Chamfer { edges: String, distance: String },
+    Fillet {
+        edges: String,
+        radius: String,
+    },
+    Chamfer {
+        edges: String,
+        distance: String,
+    },
     /// `open`: top・bottom・none(開口する面)
-    Shell { thickness: String, open: String },
+    Shell {
+        thickness: String,
+        open: String,
+    },
     /// 穴・押し出し(XY 平面のスケッチ)を `nx` × `ny` 個に並べる
     Pattern {
         source: String,
@@ -61,7 +73,11 @@ pub enum Feature {
         dy: String,
     },
     /// 穴・押し出しを面 `about`(YZ: x = at、XZ: y = at)で折り返す
-    Mirror { source: String, about: String, at: String },
+    Mirror {
+        source: String,
+        about: String,
+        at: String,
+    },
 }
 
 impl Feature {
@@ -166,7 +182,8 @@ impl Part {
 
     /// 有効なフィーチャの数(ロールバックを考える)
     pub fn active(&self) -> usize {
-        self.rollback.map_or(self.features.len(), |r| r.min(self.features.len()))
+        self.rollback
+            .map_or(self.features.len(), |r| r.min(self.features.len()))
     }
 
     pub fn to_dpt(&self) -> String {

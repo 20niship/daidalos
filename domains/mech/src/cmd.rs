@@ -276,7 +276,12 @@ impl Handler for Mech {
                     .ok_or_else(|| CommandError::Failed(format!("フィーチャ {name} がありません")))?;
                 let off = flag(cx, "off");
                 part.features[i].suppressed = !off;
-                commit(cx, id, part, format!("{name} を{}", if off { "有効に戻した" } else { "抑制した" }))
+                commit(
+                    cx,
+                    id,
+                    part,
+                    format!("{name} を{}", if off { "有効に戻した" } else { "抑制した" }),
+                )
             }
             "mech.reorder" => {
                 let (id, mut part) = need(cx)?;
@@ -320,7 +325,9 @@ impl Handler for Mech {
             "mech.info" => {
                 let (_, part) = need(cx)?;
                 let b = build(&part);
-                Ok(json!({"message": summary(&part, &b), "volume_mm3": b.volume_mm3, "bbox": [b.bbox.0, b.bbox.1], "holes": b.holes.len()}))
+                Ok(
+                    json!({"message": summary(&part, &b), "volume_mm3": b.volume_mm3, "bbox": [b.bbox.0, b.bbox.1], "holes": b.holes.len()}),
+                )
             }
             "mech.drawing" => {
                 let (_, part) = need(cx)?;
@@ -338,11 +345,13 @@ impl Handler for Mech {
                 };
                 let t = b.step_text().map_err(CommandError::Failed)?;
                 std::fs::write(&path, &t).map_err(|e| CommandError::Failed(format!("{path}: {e}")))?;
-                Ok(json!({"message": format!("STEP AP242 を {path} に書き出し({} KB)", t.len() / 1024 + 1), "bytes": t.len()}))
+                Ok(
+                    json!({"message": format!("STEP AP242 を {path} に書き出し({} KB)", t.len() / 1024 + 1), "bytes": t.len()}),
+                )
             }
-            "mech.fea" => fail(
-                "応力解析(FEA)は未実装です(四面体メッシャのライセンス選定・2 次四面体の線形弾性が残っています)",
-            ),
+            "mech.fea" => {
+                fail("応力解析(FEA)は未実装です(四面体メッシャのライセンス選定・2 次四面体の線形弾性が残っています)")
+            }
             _ => Err(CommandError::NotImplemented(command.into())),
         }
     }
@@ -365,7 +374,8 @@ pub fn summary(part: &Part, b: &Built) -> String {
 
 fn new(cx: &mut Exec) -> R {
     let kind = text(cx, "template").unwrap_or_else(|| "bracket".into());
-    let mut part = template(&kind).ok_or_else(|| CommandError::Failed(format!("ひな形 {kind} はありません(bracket・blank)")))?;
+    let mut part =
+        template(&kind).ok_or_else(|| CommandError::Failed(format!("ひな形 {kind} はありません(bracket・blank)")))?;
     if let Some(n) = text(cx, "name") {
         part.name = n;
     }
@@ -513,7 +523,9 @@ fn constraint(cx: &mut Exec) -> R {
         "radius" => Con::Radius(a, need_v(v)?),
         "fix" => {
             let v = need_v(v)?;
-            let (x, y) = v.split_once(',').ok_or_else(|| CommandError::Failed("fix の value は x,y".into()))?;
+            let (x, y) = v
+                .split_once(',')
+                .ok_or_else(|| CommandError::Failed("fix の value は x,y".into()))?;
             Con::Fix(a, [x.trim().into(), y.trim().into()])
         }
         t => return fail(format!("拘束 {t} はありません")),
@@ -526,7 +538,12 @@ fn constraint(cx: &mut Exec) -> R {
         unreachable!()
     };
     let s = sk.solve(&p).map_err(CommandError::Failed)?;
-    let mut r = commit(cx, id, part, format!("{msg}(残差 {:.1e}、自由度 {})", s.residual, s.dof))?;
+    let mut r = commit(
+        cx,
+        id,
+        part,
+        format!("{msg}(残差 {:.1e}、自由度 {})", s.residual, s.dof),
+    )?;
     r["dof"] = json!(s.dof);
     Ok(r)
 }

@@ -31,7 +31,7 @@ pub fn density(material: &str) -> f64 {
 }
 
 pub fn mass_g(material: &str, volume_mm3: f64) -> f64 {
-    volume_mm3 / 1000.0 * density(material) / 1000.0
+    volume_mm3 / 1000.0 * density(material)
 }
 
 /// 形状の作り方(部品 → B-rep のメッシュ)

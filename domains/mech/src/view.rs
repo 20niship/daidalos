@@ -43,7 +43,11 @@ pub fn side_panel(doc: &Document) -> Value {
             Some("ロールバック") | Some("未評価") => "·",
             _ => "▸",
         };
-        let what = if matches!(f.f, Feature::Sketch(_)) { "スケッチ" } else { f.f.label() };
+        let what = if matches!(f.f, Feature::Sketch(_)) {
+            "スケッチ"
+        } else {
+            f.f.label()
+        };
         tree.push(json!({"type": "tree", "label": format!("{mark} {}  ({what})", f.name)}));
     }
     if part.rollback.is_none() {
@@ -76,16 +80,20 @@ pub fn panel(doc: &Document) -> Value {
             let s = b.steps.get(i);
             vec![
                 format!("{}", i + 1),
-                f.name.clone(),
-                f.f.label().to_string(),
+                format!("{}({})", f.name, f.f.label()),
                 s.map_or("-", |s| s.state).to_string(),
-                if s.is_some_and(|s| s.cached) { "キャッシュ" } else { "再計算" }.to_string(),
+                if s.is_some_and(|s| s.cached) {
+                    "キャッシュ"
+                } else {
+                    "再計算"
+                }
+                .to_string(),
             ]
         })
         .collect();
     let sz = b.size();
     let mut ch = vec![
-        json!({"type": "table", "columns": ["#", "フィーチャ", "種類", "状態", "計算"], "rows": rows}),
+        json!({"type": "table", "columns": ["#", "フィーチャ", "状態", "計算"], "rows": rows}),
         json!({"type": "kv", "rows": [
             ["外接箱", format!("{:.1} × {:.1} × {:.1} mm", sz[0], sz[1], sz[2])],
             ["体積", format!("{:.0} mm³", b.volume_mm3)],
@@ -143,7 +151,13 @@ pub fn drawing(doc: &Document) -> Option<Vec<Item>> {
     dim(&mut dr, [0.0, 0.0], [w, 0.0], [0.0, -1.0], format!("{w:.1}"));
     dim(&mut dr, [w, 0.0], [w, h], [1.0, 0.0], format!("{h:.1}"));
     let o = at(1);
-    dim(&mut dr, [w + o[0].min(0.0), o[1] + d], [w + o[0].min(0.0), o[1]], [1.0, 0.0], format!("{d:.1}"));
+    dim(
+        &mut dr,
+        [w + o[0].min(0.0), o[1] + d],
+        [w + o[0].min(0.0), o[1]],
+        [1.0, 0.0],
+        format!("{d:.1}"),
+    );
     dr.text(RED, [0.0, -22.0], t, "正面図", Anchor::Left);
     dr.text(RED, [0.0, h + gap + d + 6.0], t, "平面図", Anchor::Left);
     dr.text(RED, [w + gap, -22.0], t, "右側面図", Anchor::Left);

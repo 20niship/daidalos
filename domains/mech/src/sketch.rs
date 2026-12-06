@@ -12,8 +12,15 @@ use crate::expr::{Params, eval};
 pub enum Ent {
     Line(usize, usize),
     /// 中心 `c`、始点 `a` から終点 `b` へ反時計回り
-    Arc { c: usize, a: usize, b: usize },
-    Circle { c: usize, p: usize },
+    Arc {
+        c: usize,
+        a: usize,
+        b: usize,
+    },
+    Circle {
+        c: usize,
+        p: usize,
+    },
 }
 
 /// 拘束。点・図形の添字と、式(パラメータを使える)
@@ -253,7 +260,9 @@ impl Sketch {
         let v = self.values(p)?;
         for c in &self.cons {
             let (a, b) = match c {
-                Con::Coincident(a, b) | Con::Horizontal(a, b) | Con::Vertical(a, b) | Con::Distance(a, b, _) => (*a, *b),
+                Con::Coincident(a, b) | Con::Horizontal(a, b) | Con::Vertical(a, b) | Con::Distance(a, b, _) => {
+                    (*a, *b)
+                }
                 Con::Fix(a, _) => (*a, *a),
                 _ => (0, 0),
             };
@@ -404,9 +413,15 @@ impl Sketch {
             .collect();
         let mut out: Vec<(usize, Region)> = Vec::new();
         for i in 0..loops.len() {
-            if depth[i] % 2 == 0 {
+            if depth[i].is_multiple_of(2) {
                 let l = orient(&loops[i], true);
-                out.push((i, Region { outer: l, holes: vec![] }));
+                out.push((
+                    i,
+                    Region {
+                        outer: l,
+                        holes: vec![],
+                    },
+                ));
             }
         }
         for i in 0..loops.len() {
@@ -510,7 +525,11 @@ mod tests {
         let mut s = rect("W", "W/2");
         let r = s.solve(&p).unwrap();
         assert_eq!(r.dof, 0, "{r:?}");
-        assert!((s.pts[2][0] - 80.0).abs() < 1e-6 && (s.pts[2][1] - 40.0).abs() < 1e-6, "{:?}", s.pts);
+        assert!(
+            (s.pts[2][0] - 80.0).abs() < 1e-6 && (s.pts[2][1] - 40.0).abs() < 1e-6,
+            "{:?}",
+            s.pts
+        );
         let reg = s.regions().unwrap();
         assert_eq!(reg.len(), 1);
         assert!((area(&poly(&reg[0].outer)) - 3200.0).abs() < 1e-3);

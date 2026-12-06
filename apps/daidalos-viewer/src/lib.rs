@@ -298,6 +298,7 @@ impl App {
         let (title, m) = match kind {
             "arch" => ("新規(意匠)", domains::arch_blank()),
             "road" => ("新規(土木)", domains::road_blank()),
+            "mech" => ("新規(機械)", domains::mech_blank()),
             _ => ("新規(工場)", domains::factory_blank()),
         };
         self.replace(title, m);
@@ -893,6 +894,14 @@ impl App {
                             (self.sheet_kind.as_deref() != Some(k) || k.starts_with("elec")).then(|| k.to_string());
                         self.plan = None;
                         self.sheet = None;
+                        // 機械設計の図面は 3D の代わりに全面で出す
+                        if k.starts_with("mech:") {
+                            self.set_layout(if self.sheet_kind.is_some() {
+                                Layout::Plan
+                            } else {
+                                Layout::ThreeD
+                            });
+                        }
                     }
                     "con.play" => {
                         self.play = v.get("day").and_then(|d| d.as_i64());
@@ -1023,6 +1032,8 @@ impl App {
         match self.workspace.as_str() {
             "elec" => daidalos_elec::sheet(&self.doc, k.and_then(|k| k.strip_prefix("elec:")).unwrap_or("sld")),
             "mep" if k == Some("mep:system") => daidalos_mep::system_sheet(&self.doc),
+            "mech" if k == Some("mech:drawing") => daidalos_mech::drawing(&self.doc),
+            "cam" => daidalos_cam::sheet(&self.doc, k.unwrap_or("cam:path")),
             _ => None,
         }
     }

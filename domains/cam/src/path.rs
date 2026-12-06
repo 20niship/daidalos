@@ -113,9 +113,9 @@ fn loops(r: &Region) -> (Vec<P>, Vec<Vec<P>>) {
 }
 
 fn sketch<'a>(b: &'a Built, name: &str) -> Result<&'a daidalos_mech::SolvedSketch, String> {
-    b.sketches
-        .get(name)
-        .ok_or(format!("スケッチ {name} がありません(部品のスケッチ名を指定してください)"))
+    b.sketches.get(name).ok_or(format!(
+        "スケッチ {name} がありません(部品のスケッチ名を指定してください)"
+    ))
 }
 
 /// 輪郭の `source` に `@outline` を指定すると、部品の底面の外周(B-rep の辺。フィレット後の形)を使う
@@ -136,7 +136,9 @@ fn outline(b: &Built) -> Result<Vec<P>, String> {
             if chain.len() > 2 && dist(s, e) < 1e-3 {
                 break;
             }
-            let i = es.iter().position(|g| dist(g[0], e) < 1e-3 || dist(g[g.len() - 1], e) < 1e-3);
+            let i = es
+                .iter()
+                .position(|g| dist(g[0], e) < 1e-3 || dist(g[g.len() - 1], e) < 1e-3);
             let Some(i) = i else { break };
             let mut g = es.remove(i);
             if dist(g[0], e) > 1e-3 {
@@ -176,7 +178,7 @@ fn scan(loops: &[Vec<P>], y: f64) -> Vec<(f64, f64)> {
         }
     }
     xs.sort_by(f64::total_cmp);
-    xs.chunks_exact(2).map(|c| (c[0], c[1])).collect()
+    xs.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).collect()
 }
 
 fn in_region(loops: &[Vec<P>], p: P) -> bool {
@@ -263,16 +265,10 @@ pub fn generate(job: &CamJob, b: &Built, op: &Op) -> Result<OpPath, String> {
             // 同じ頂点の対応を保つため、同時に向きをそろえる
             let (c, n) = (center, nominal);
             let flip = (area(&c) > 0.0) != dir_ccw;
-            let (c, n) = if flip {
-                (orient(c), orient(n))
-            } else {
-                (c, n)
-            };
+            let (c, n) = if flip { (orient(c), orient(n)) } else { (c, n) };
             let m = c.len().min(n.len());
             // 開始点: 最も x が小さい点
-            let s0 = (0..m)
-                .min_by(|a, b| c[*a][0].total_cmp(&c[*b][0]))
-                .expect("あり");
+            let s0 = (0..m).min_by(|a, b| c[*a][0].total_cmp(&c[*b][0])).expect("あり");
             let at = |i: usize| (c[(s0 + i) % m], n[(s0 + i) % m]);
             // 進入点: 開始点から外側(輪の外へ向かう側)へ r + 2
             let (p0, q0) = at(0);
@@ -383,7 +379,11 @@ pub fn generate(job: &CamJob, b: &Built, op: &Op) -> Result<OpPath, String> {
                         segs.reverse();
                     }
                     for (a, e) in segs {
-                        v.push(if k % 2 == 1 { vec![[e, *y], [a, *y]] } else { vec![[a, *y], [e, *y]] });
+                        v.push(if k % 2 == 1 {
+                            vec![[e, *y], [a, *y]]
+                        } else {
+                            vec![[a, *y], [e, *y]]
+                        });
                     }
                 }
                 // 仕上げ: 壁と島のまわりを 1 周して、走査線の間に残る部分を削る
@@ -399,11 +399,12 @@ pub fn generate(job: &CamJob, b: &Built, op: &Op) -> Result<OpPath, String> {
                 for pl in &paths {
                     let st = pl[0];
                     let link = last.is_some_and(|l| {
-                        dist(l, st) < s * 2.5 && (1..8).all(|k| {
-                            let t = k as f64 / 8.0;
-                            let m = [l[0] + (st[0] - l[0]) * t, l[1] + (st[1] - l[1]) * t];
-                            in_region(&all, m) || strategy == "spiral"
-                        })
+                        dist(l, st) < s * 2.5
+                            && (1..8).all(|k| {
+                                let t = k as f64 / 8.0;
+                                let m = [l[0] + (st[0] - l[0]) * t, l[1] + (st[1] - l[1]) * t];
+                                in_region(&all, m) || strategy == "spiral"
+                            })
                     });
                     if link {
                         out.moves.push(mv(Kind::Feed, st[0], st[1], zl));

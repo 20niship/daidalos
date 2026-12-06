@@ -69,7 +69,12 @@ impl Built {
     }
 
     pub fn step_text(&self) -> Result<String, String> {
-        let b = self.body.as_ref().ok_or("形状がありません")?.lock().map_err(|e| e.to_string())?;
+        let b = self
+            .body
+            .as_ref()
+            .ok_or("形状がありません")?
+            .lock()
+            .map_err(|e| e.to_string())?;
         solidcraft_kernel::step_export(&[&*b], "daidalos").map_err(|e| e.to_string())
     }
 }
@@ -118,7 +123,14 @@ impl Built {
             bbox: b.bbox,
             volume_mm3: b.volume_mm3,
             holes: b.holes.clone(),
-            steps: b.steps.iter().map(|s| Step { cached: true, ..s.clone() }).collect(),
+            steps: b
+                .steps
+                .iter()
+                .map(|s| Step {
+                    cached: true,
+                    ..s.clone()
+                })
+                .collect(),
             sketches: b.sketches.clone(),
             recomputed: b.recomputed,
             error: b.error.clone(),
@@ -284,7 +296,11 @@ fn pick_edges(b: &Body, sel: &str) -> Res<Vec<Vec3>> {
             "top" => straight && flat_at(zhi),
             "bottom" => straight && flat_at(zlo),
             "top_circles" => !straight && flat_at(zhi),
-            s => return Err(format!("辺の選び方 {s} は all・z・x・y・top・bottom・top_circles のどれかです")),
+            s => {
+                return Err(format!(
+                    "辺の選び方 {s} は all・z・x・y・top・bottom・top_circles のどれかです"
+                ));
+            }
         };
         if ok {
             out.push(if straight {
@@ -324,7 +340,10 @@ fn apply(cx: &Cx, f: &Feature, body: Option<Body>, d: [f64; 2], mirror: [Option<
             reverse,
             symmetric,
         } => {
-            let sk = cx.sketches.get(sketch).ok_or(format!("スケッチ {sketch} がありません"))?;
+            let sk = cx
+                .sketches
+                .get(sketch)
+                .ok_or(format!("スケッチ {sketch} がありません"))?;
             if moved && sk.plane != "XY" {
                 return Err("パターン・ミラーは XY 平面のスケッチだけに対応しています".into());
             }
@@ -391,7 +410,10 @@ fn run_feature(cx: &Cx, f: &Feature, body: Option<Body>) -> Res<Body> {
             axis,
             at,
         } => {
-            let sk = cx.sketches.get(sketch).ok_or(format!("スケッチ {sketch} がありません"))?;
+            let sk = cx
+                .sketches
+                .get(sketch)
+                .ok_or(format!("スケッチ {sketch} がありません"))?;
             let at = ev(cx, at)?;
             let axis = match axis.as_str() {
                 "y" => Axis2 {
@@ -408,7 +430,14 @@ fn run_feature(cx: &Cx, f: &Feature, body: Option<Body>) -> Res<Body> {
             let regions: Vec<Region2> = sk.regions.iter().map(|r| region2(r, [0.0; 2], [None; 2])).collect();
             let plane = plane_of(&Sketch::new(&sk.plane, ""), sk.offset)?;
             let parts = K
-                .revolve(&plane, &regions, axis, deg.to_radians(), deg >= 360.0, RevolveSides::AsDrawn)
+                .revolve(
+                    &plane,
+                    &regions,
+                    axis,
+                    deg.to_radians(),
+                    deg >= 360.0,
+                    RevolveSides::AsDrawn,
+                )
                 .map_err(|e| kerr("回転", e))?;
             let mut b = body;
             for t in parts {
@@ -417,7 +446,10 @@ fn run_feature(cx: &Cx, f: &Feature, body: Option<Body>) -> Res<Body> {
             b.ok_or("回転の結果が空です".into())
         }
         Feature::Rib { sketch, thickness } => {
-            let sk = cx.sketches.get(sketch).ok_or(format!("スケッチ {sketch} がありません"))?;
+            let sk = cx
+                .sketches
+                .get(sketch)
+                .ok_or(format!("スケッチ {sketch} がありません"))?;
             let t = ev(cx, thickness)?;
             let regions: Vec<Region2> = sk.regions.iter().map(|r| region2(r, [0.0; 2], [None; 2])).collect();
             let plane = plane_of(&Sketch::new(&sk.plane, ""), sk.offset)?;
@@ -449,7 +481,13 @@ fn run_feature(cx: &Cx, f: &Feature, body: Option<Body>) -> Res<Body> {
             };
             K.shell(&b, &pts, ev(cx, thickness)?).map_err(|e| kerr("シェル", e))
         }
-        Feature::Pattern { source: s, nx, ny, dx, dy } => {
+        Feature::Pattern {
+            source: s,
+            nx,
+            ny,
+            dx,
+            dy,
+        } => {
             let src = source(cx, s)?;
             let (dx, dy) = (ev(cx, dx)?, ev(cx, dy)?);
             let mut b = body;
@@ -537,10 +575,7 @@ fn find_holes(b: &Body, zmin: f64) -> Vec<HoleInfo> {
             continue;
         }
         let zs: Vec<f64> = loops.iter().flatten().map(|p| p.z).collect();
-        let (Some(lo), Some(hi)) = (
-            zs.iter().copied().reduce(f64::min),
-            zs.iter().copied().reduce(f64::max),
-        ) else {
+        let (Some(lo), Some(hi)) = (zs.iter().copied().reduce(f64::min), zs.iter().copied().reduce(f64::max)) else {
             continue;
         };
         // 軸上の点に材料があれば穴ではなく丸み(凸)
@@ -556,7 +591,10 @@ fn find_holes(b: &Body, zmin: f64) -> Vec<HoleInfo> {
             through: (lo - zmin).abs() < 1e-3,
         };
         let same = |o: &HoleInfo| {
-            (o.x - h.x).abs() < 1e-3 && (o.y - h.y).abs() < 1e-3 && (o.dia - h.dia).abs() < 1e-3 && (o.top - h.top).abs() < 1e-3
+            (o.x - h.x).abs() < 1e-3
+                && (o.y - h.y).abs() < 1e-3
+                && (o.dia - h.dia).abs() < 1e-3
+                && (o.top - h.top).abs() < 1e-3
         };
         if !out.iter().any(same) {
             out.push(h);

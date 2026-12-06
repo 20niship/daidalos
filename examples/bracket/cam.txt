@@ -1,0 +1,12 @@
+# CAM の例(M12.2)。機械設計の例の部品に、面削り → ポケット → センタードリル → 穴あけ → 輪郭の工程を作り、NC を出して加工をシミュレーションする。
+# NC は $DATA/bracket.nc に出る($DATA は DAIDALOS_DATA か target/example-data)
+new mech
+cmd mech.new {"template": "bracket"}
+cmd cam.setup {}
+cmd cam.face {"tool": 1}
+cmd cam.pocket {"tool": 2}
+cmd cam.drill {"tool": 3}
+cmd cam.drill {"tool": 4}
+cmd cam.contour {"tool": 2}
+cmd cam.post {"path": "$DATA/bracket.nc"}
+cmd cam.sim {}

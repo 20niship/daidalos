@@ -56,7 +56,8 @@ impl W<'_> {
 }
 
 fn sub(t: &str, k: &[(&str, String)]) -> String {
-    k.iter().fold(t.to_string(), |s, (a, b)| s.replace(&format!("{{{a}}}"), b))
+    k.iter()
+        .fold(t.to_string(), |s, (a, b)| s.replace(&format!("{{{a}}}"), b))
 }
 
 /// NC プログラムの本文。`paths` は工程順(`job.ops` と同じ並び)
@@ -90,7 +91,12 @@ pub fn nc(job: &CamJob, paths: &[OpPath], post: &Post) -> String {
         let first = p.moves.first().map_or([0.0; 3], |m| m.p);
         let (x, y) = (first[0] - g[0], first[1] - g[1]);
         w.line(format!("G00 X{} Y{}", w.f(x), w.f(y)));
-        w.line(format!("G43 H{} Z{} {}", tool.no, w.f(job.clearance() - g[2]), post.coolant_on));
+        w.line(format!(
+            "G43 H{} Z{} {}",
+            tool.no,
+            w.f(job.clearance() - g[2]),
+            post.coolant_on
+        ));
         emit(&mut w, job, op, p, tool.feed, tool.no);
         w.line("G00 Z".to_string() + &w.f(job.clearance() - g[2]));
     }
@@ -106,8 +112,17 @@ fn emit(w: &mut W, job: &CamJob, op: &Op, p: &OpPath, feed: f64, tno: u32) {
         for (i, d) in p.drills.iter().enumerate() {
             let xy = format!("X{} Y{}", w.f(d.xy[0] - g[0]), w.f(d.xy[1] - g[1]));
             if i == 0 {
-                let q = if cycle == "G83" { format!(" Q{}", w.f(*peck)) } else { String::new() };
-                let l = format!("G99 {cycle} {xy} Z{} R{}{q} F{}", w.f(d.bottom - g[2]), w.f(d.top + 2.0 - g[2]), w.f(feed));
+                let q = if cycle == "G83" {
+                    format!(" Q{}", w.f(*peck))
+                } else {
+                    String::new()
+                };
+                let l = format!(
+                    "G99 {cycle} {xy} Z{} R{}{q} F{}",
+                    w.f(d.bottom - g[2]),
+                    w.f(d.top + 2.0 - g[2]),
+                    w.f(feed)
+                );
                 w.line(l);
             } else {
                 w.line(xy);

@@ -1,0 +1,6 @@
+# 機械設計の例(M12.1)。`new mech` で空のプロジェクトを開き、BRK-1024 ブラケットをフィーチャツリーから作る。
+# 手順: 部品を作る → パラメータ W を変える(関係するフィーチャだけ再計算)→ 穴径を変える → 三面図
+new mech
+cmd mech.new {"template": "bracket"}
+cmd mech.param {"name": "W", "value": 90}
+cmd mech.param {"name": "HD", "value": 8}

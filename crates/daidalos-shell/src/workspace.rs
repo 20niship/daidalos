@@ -52,7 +52,7 @@ pub struct Ws {
 /// ワークスペースごとのビューの種類。`plan` 系は平面図、`struct` は 3D + 平面図、残りは 3D
 pub fn default_layout(id: &str) -> Layout {
     match id {
-        "arch" | "mep" | "elec" | "civil" | "qto" | "pc" | "construct" | "factory" | "dev" => Layout::Plan,
+        "arch" | "mep" | "elec" | "civil" | "qto" | "pc" | "construct" | "factory" | "dev" | "cam" => Layout::Plan,
         "struct" => Layout::Frame,
         _ => Layout::ThreeD,
     }

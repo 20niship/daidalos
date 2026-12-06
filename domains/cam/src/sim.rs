@@ -75,8 +75,14 @@ fn design_map(sim: &mut Sim, b: &Built) {
             p.iter().map(|q| q[1]).fold(f64::MIN, f64::max),
         );
         let cx = |v: f64, o: f64| ((v - o) / CELL).floor();
-        let (i0, i1) = (cx(xl, sim.x0).max(0.0) as usize, (cx(xh, sim.x0).max(0.0) as usize).min(sim.w - 1));
-        let (j0, j1) = (cx(yl, sim.y0).max(0.0) as usize, (cx(yh, sim.y0).max(0.0) as usize).min(sim.h - 1));
+        let (i0, i1) = (
+            cx(xl, sim.x0).max(0.0) as usize,
+            (cx(xh, sim.x0).max(0.0) as usize).min(sim.w - 1),
+        );
+        let (j0, j1) = (
+            cx(yl, sim.y0).max(0.0) as usize,
+            (cx(yh, sim.y0).max(0.0) as usize).min(sim.h - 1),
+        );
         for j in j0..=j1 {
             for i in i0..=i1 {
                 let (x, y) = (sim.x0 + (i as f64 + 0.5) * CELL, sim.y0 + (j as f64 + 0.5) * CELL);
@@ -154,9 +160,19 @@ fn cut(sim: &mut Sim, r: f64, a: [f64; 3], b: [f64; 3]) {
     let rr = r * r;
     for k in 0..=n {
         let t = k as f64 / n as f64;
-        let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-        let (i0, i1) = (((p[0] - r - sim.x0) / CELL).floor().max(0.0) as usize, (((p[0] + r - sim.x0) / CELL).floor().max(0.0) as usize).min(sim.w - 1));
-        let (j0, j1) = (((p[1] - r - sim.y0) / CELL).floor().max(0.0) as usize, (((p[1] + r - sim.y0) / CELL).floor().max(0.0) as usize).min(sim.h - 1));
+        let p = [
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+        ];
+        let (i0, i1) = (
+            ((p[0] - r - sim.x0) / CELL).floor().max(0.0) as usize,
+            (((p[0] + r - sim.x0) / CELL).floor().max(0.0) as usize).min(sim.w - 1),
+        );
+        let (j0, j1) = (
+            ((p[1] - r - sim.y0) / CELL).floor().max(0.0) as usize,
+            (((p[1] + r - sim.y0) / CELL).floor().max(0.0) as usize).min(sim.h - 1),
+        );
         for j in j0..=j1 {
             let y = sim.y0 + (j as f64 + 0.5) * CELL;
             for i in i0..=i1 {

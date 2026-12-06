@@ -16,7 +16,10 @@ fn ブラケットが作れて体積と穴が合う() {
     let b = build(&part);
     assert!(b.error.is_none(), "{:?}", b.error);
     let s = b.size();
-    assert!((s[0] - 80.0).abs() < 1e-3 && (s[1] - 50.0).abs() < 1e-3 && (s[2] - 12.0).abs() < 1e-3, "{s:?}");
+    assert!(
+        (s[0] - 80.0).abs() < 1e-3 && (s[1] - 50.0).abs() < 1e-3 && (s[2] - 12.0).abs() < 1e-3,
+        "{s:?}"
+    );
     assert_eq!(b.holes.len(), 4, "{:?}", b.holes);
     assert!(b.holes.iter().all(|h| h.through && (h.dia - 6.5).abs() < 1e-6));
     // 体積: 板 − 角の丸み − ポケット − 穴 + ボス を面積から手計算
@@ -37,7 +40,10 @@ fn パラメータを変えると後ろのフィーチャだけ再計算され�
     // 他のテストとキャッシュを共有しないように、このテストだけの寸法にする
     part.set_param("PD", 6.25);
     let a = build(&part);
-    assert_eq!(a.recomputed, 6, "初回は B-rep を作る 6 フィーチャ(スケッチ 3 は数えない)");
+    assert_eq!(
+        a.recomputed, 6,
+        "初回は B-rep を作る 6 フィーチャ(スケッチ 3 は数えない)"
+    );
     // 穴径は取付穴だけに効く: 穴とパターンの 2 つだけ再計算
     part.set_param("HD", 5.0);
     let b = build(&part);
@@ -68,7 +74,11 @@ fn 抑制とパーツの終わりと順序変更() {
     let b = build(&part);
     assert_eq!(b.steps[1].state, "ok");
     assert_eq!(b.steps[2].state, "ロールバック");
-    assert!((b.volume_mm3 - 80.0 * 50.0 * 12.0).abs() < 1.0, "ベースだけ: {}", b.volume_mm3);
+    assert!(
+        (b.volume_mm3 - 80.0 * 50.0 * 12.0).abs() < 1.0,
+        "ベースだけ: {}",
+        b.volume_mm3
+    );
     // 押し出しをスケッチより前に動かすと作れない
     let mut p2 = template("bracket").unwrap();
     let f = p2.features.remove(1);
@@ -101,7 +111,11 @@ fn 回転_リブ_面取り_シェル_ミラー() {
     };
     let b = build(&part);
     assert!(b.error.is_none(), "{:?}", b.error);
-    assert!((b.volume_mm3 - std::f64::consts::PI * 100.0 * 30.0).abs() / b.volume_mm3 < 0.01, "{}", b.volume_mm3);
+    assert!(
+        (b.volume_mm3 - std::f64::consts::PI * 100.0 * 30.0).abs() / b.volume_mm3 < 0.01,
+        "{}",
+        b.volume_mm3
+    );
     // 箱: 面取り
     let mut sk = Sketch::new("XY", "0");
     sk.add_rect(&p, "0", "0", "40", "30");
@@ -162,7 +176,14 @@ fn 回転_リブ_面取り_シェル_ミラー() {
     assert!(b.holes.iter().any(|h| (h.x - 32.0).abs() < 1e-6));
     // リブ
     let mut sk = Sketch::new("XZ", "15");
-    sk.add_poly(&p, &[("0".into(), "20".into()), ("20".into(), "20".into()), ("0".into(), "40".into())]);
+    sk.add_poly(
+        &p,
+        &[
+            ("0".into(), "20".into()),
+            ("20".into(), "20".into()),
+            ("0".into(), "40".into()),
+        ],
+    );
     part.features = part.features[..2].to_vec();
     part.features.push(feat("rs", Feature::Sketch(sk)));
     part.features.push(feat(

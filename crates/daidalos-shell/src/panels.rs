@@ -795,13 +795,19 @@ impl Shell {
             "construct" => Some(daidalos_construct::panel(&self.app.doc, self.app.play)),
             "mep" => Some(daidalos_mep::panel(&self.app.doc)),
             "elec" => Some(daidalos_elec::panel(&self.app.doc)),
+            "mech" => Some(daidalos_mech::panel(&self.app.doc)),
+            "cam" => Some(daidalos_cam::panel(&self.app.doc)),
             _ => None,
         }
     }
 
     /// 下の「表・結果」に出す広い表(電気の回路表)。なければ `domain_panel`
     fn domain_panel_wide(&self) -> Option<serde_json::Value> {
-        (self.ws_id == "elec").then(|| daidalos_elec::panel_wide(&self.app.doc))
+        match self.ws_id.as_str() {
+            "elec" => Some(daidalos_elec::panel_wide(&self.app.doc)),
+            "cam" => Some(daidalos_cam::panel_wide(&self.app.doc)),
+            _ => None,
+        }
     }
 
     /// 左のサイドパネルに出すドメインの操作(構造: 荷重ケースの切替・要約、積算: 工種別)
@@ -816,6 +822,8 @@ impl Shell {
             )),
             "mep" => Some(daidalos_mep::side_panel(&self.app.doc)),
             "elec" => Some(daidalos_elec::summary_panel(&self.app.doc)),
+            "mech" => Some(daidalos_mech::side_panel(&self.app.doc)),
+            "cam" => Some(daidalos_cam::side_panel(&self.app.doc)),
             _ => None,
         }
     }

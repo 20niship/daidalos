@@ -16,7 +16,7 @@ use daidalos_mech::Built;
 
 pub use cmd::{COMMANDS, Cam, kind_label};
 pub use model::{CamJob, Op, OpKind, PLUGIN, Tool, default_tools, job_of, register};
-pub use path::{OUTLINE, DrillPt, Kind, Move, OpPath, offset, seconds};
+pub use path::{DrillPt, Kind, Move, OUTLINE, OpPath, offset, seconds};
 pub use post::{NcStats, Post, check, nc};
 pub use sim::{CELL, Sim, Summary};
 pub use view::{panel, panel_wide, setup_html, sheet, side_panel};
