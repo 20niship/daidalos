@@ -60,7 +60,7 @@ fn mock_plugins_all_registered() {
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
     // モックの 128 + core.redo + core.io の追加 6 + arch.edit
-    assert_eq!(h.registry().len(), 136);
+    assert_eq!(h.registry().len(), 139);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -95,7 +95,7 @@ fn mock_plugins_all_registered() {
     let r = h.registry();
     assert_eq!(r.get("arch.wall").unwrap().key.as_deref(), Some("Shift W"));
     assert_eq!(r.get("dev.reload").unwrap().key.as_deref(), Some("Ctrl Shift R"));
-    assert_eq!(r.iter().filter(|c| c.key.is_some()).count(), 9);
+    assert_eq!(r.iter().filter(|c| c.key.is_some()).count(), 12);
     assert_eq!(r.get("jp.fire").unwrap().tier, Tier::Wasm);
     assert_eq!(r.get("acme.beam-opt.run").unwrap().tier, Tier::Python);
     // 全コマンドがどこかのリボンに置かれている
@@ -489,7 +489,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 136 + 1000);
+    assert_eq!(h.registry().len(), 139 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

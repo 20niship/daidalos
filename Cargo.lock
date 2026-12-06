@@ -1420,6 +1420,7 @@ dependencies = [
  "daidalos-job",
  "daidalos-py",
  "daidalos-render",
+ "daidalos-store",
  "daidalos-testkit",
  "daidalos-view",
  "pollster",

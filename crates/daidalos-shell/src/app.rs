@@ -230,6 +230,11 @@ impl Shell {
 
     /// コマンドを実行する。未実装は理由を出すだけで、実装済みは M4 の単一の経路(`App::command`)を通る
     pub fn run(&mut self, id: &str) {
+        let id = if id == "core.save" && self.app.project_path().is_none() {
+            "core.saveas"
+        } else {
+            id
+        };
         let schema = self
             .app
             .host()
@@ -394,6 +399,9 @@ impl eframe::App for Shell {
             ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
         self.drive(&ctx);
+        if let Some(id) = self.app.take_dialog() {
+            self.run(&id);
+        }
         // 実行中のジョブ(DES)の結果を拾うために、画面を描き直し続ける
         if self.app.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));

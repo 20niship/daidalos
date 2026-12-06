@@ -79,6 +79,54 @@ group = "表示"
 workspaces = ["*"]
 undo = false
 
+[[contributes.commands]]
+id = "core.save"
+title = "保存"
+yomi = "ほぞん"
+group = "ファイル"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-save"
+type = "string"
+title = "ファイルのパス"
+description = "保存先(.dai)。省略すると今のファイルに上書きする"
+default = ""
+
+[[contributes.commands]]
+id = "core.saveas"
+title = "名前を付けて保存"
+yomi = "なまえをつけてほぞん"
+group = "ファイル"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-save"
+type = "string"
+title = "ファイルのパス"
+description = "保存先(.dai)"
+required = true
+
+[[contributes.commands]]
+id = "core.open"
+title = "プロジェクトを開く"
+yomi = "ぷろじぇくとをひらく"
+group = "ファイル"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-open"
+type = "string"
+title = "ファイルのパス"
+description = "開く .dai ファイル。今のモデルは置き換わる"
+required = true
+
 [[contributes.menus]]
 command = "core.undo"
 at = "ribbon/*/編集"
@@ -106,6 +154,30 @@ at = "ribbon/*/表示"
 [[contributes.menus]]
 command = "core.section"
 at = "ribbon/*/表示"
+
+[[contributes.menus]]
+command = "core.open"
+at = "ribbon/*/ファイル"
+
+[[contributes.menus]]
+command = "core.save"
+at = "ribbon/*/ファイル"
+
+[[contributes.menus]]
+command = "core.saveas"
+at = "ribbon/*/ファイル"
+
+[[contributes.keybindings]]
+key = "Ctrl S"
+command = "core.save"
+
+[[contributes.keybindings]]
+key = "Ctrl Shift S"
+command = "core.saveas"
+
+[[contributes.keybindings]]
+key = "Ctrl O"
+command = "core.open"
 
 [[contributes.keybindings]]
 key = "Ctrl Z"
