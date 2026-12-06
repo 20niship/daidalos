@@ -1,4 +1,4 @@
-# 環境・省エネ。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 環境・省エネ。実装は domains/env(daidalos-env)。天空率の適合建築物との比較・公式の BEI 計算は未実装
 id = "dd.env"
 name = "環境・省エネ"
 version = "0.1.0"
@@ -9,7 +9,7 @@ requires = []
 activation = ["onWorkspace:env", "onCommand:env.*"]
 
 [permissions]
-read = ["Kind", "Transform"]
+read = ["Kind", "Line", "Size", "HvacLoad", "Circuit"]
 write = ["Site"]
 net = false
 fs = []
@@ -18,6 +18,7 @@ fs = []
 id = "env"
 title = "環境"
 order = 9
+view = "日影図: 冬至"
 
 [[contributes.commands]]
 id = "env.shadow"
@@ -26,12 +27,73 @@ yomi = "にちえいず"
 group = "日影"
 workspaces = ["env"]
 
+[[contributes.commands.args]]
+name = "lat"
+type = "number"
+title = "緯度 °"
+description = ""
+
+[[contributes.commands.args]]
+name = "lon"
+type = "number"
+title = "経度 °"
+description = ""
+
+[[contributes.commands.args]]
+name = "zone"
+type = "string"
+title = "用途地域"
+description = "準工業地域 など"
+
+[[contributes.commands.args]]
+name = "plane_h"
+type = "number"
+title = "測定面の高さ m"
+description = "省略すると用途地域の既定"
+
+[[contributes.commands.args]]
+name = "limit5"
+type = "number"
+title = "5 m ラインの規制 h"
+description = "省略すると用途地域の既定"
+
+[[contributes.commands.args]]
+name = "limit10"
+type = "number"
+title = "10 m ラインの規制 h"
+description = ""
+
+[[contributes.commands.args]]
+name = "boundary"
+type = "string"
+title = "敷地境界"
+description = "x0,y0,x1,y1(矩形)か x,y;x,y;…(凸多角形)"
+
+[[contributes.commands.args]]
+name = "hour"
+type = "number"
+title = "時刻(真太陽時)"
+description = ""
+default = 12.0
+
 [[contributes.commands]]
 id = "env.isochrone"
 title = "等時間日影図"
 yomi = "とうじかんにちえいず"
 group = "日影"
 workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "boundary"
+type = "string"
+title = "敷地境界"
+description = "env.shadow と同じ"
+
+[[contributes.commands.args]]
+name = "zone"
+type = "string"
+title = "用途地域"
+description = ""
 
 [[contributes.commands]]
 id = "env.sky"
@@ -40,12 +102,49 @@ yomi = "てんくうりつ"
 group = "日影"
 workspaces = ["env"]
 
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "x"
+description = "測定点 m。省略すると敷地の北の境界の中央"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "高さ m"
+description = ""
+default = 1.5
+
 [[contributes.commands]]
 id = "env.solar"
 title = "日射量"
 yomi = "にっしゃりょう"
 group = "日射"
 workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "tilt"
+type = "number"
+title = "傾斜角 °"
+description = ""
+
+[[contributes.commands.args]]
+name = "clearness"
+type = "number"
+title = "晴天率"
+description = ""
+
+[[contributes.commands.args]]
+name = "weather"
+type = "string"
+title = "気象データ"
+description = "毎時の水平面全天日射量 W/m²(8760 行)の CSV"
 
 [[contributes.commands]]
 id = "env.energy"
@@ -54,12 +153,45 @@ yomi = "しょうえねけいさん"
 group = "省エネ"
 workspaces = ["env"]
 
+[[contributes.commands.args]]
+name = "u_wall"
+type = "number"
+title = "壁の熱貫流率 W/m²K"
+description = ""
+default = 0.6
+
+[[contributes.commands.args]]
+name = "u_roof"
+type = "number"
+title = "屋根の熱貫流率 W/m²K"
+description = ""
+default = 0.5
+
+[[contributes.commands.args]]
+name = "light"
+type = "number"
+title = "照明 W/m²"
+description = ""
+default = 8.0
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先"
+description = "JSON。省略すると書かない"
+
 [[contributes.commands]]
 id = "env.report"
 title = "日影図を出力"
 yomi = "にちえいずをしゅつりょく"
 group = "出力"
 workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先(PDF)"
+description = ""
 
 [[contributes.menus]]
 command = "env.shadow"

@@ -1,0 +1,14 @@
+# M13 流体の画面確認用(DAIDALOS_SHOTS_STEPS の run:<このファイル>)。factory2 の内部を領域にして、北の壁から給気 2 口(各 18 m³/s・33 ℃)、南の壁から排気 3 口(各 12 m³/s)、設備 14 台の発熱で、風と温度を解く
+cmd cfd.domain {"cell": 1.0}
+cmd cfd.bc {"role": "supply", "x": -20, "y": 19.5, "z": 1.5, "w": 6, "h": 2, "d": 0, "dir": "0,-1,0", "flow": 64800, "temp": 33, "label": "給気 SA-1"}
+cmd cfd.bc {"role": "supply", "x": 20, "y": 19.5, "z": 1.5, "w": 6, "h": 2, "d": 0, "dir": "0,-1,0", "flow": 64800, "temp": 33, "label": "給気 SA-2"}
+cmd cfd.bc {"role": "exhaust", "x": -26, "y": -19.5, "z": 1.5, "w": 4, "h": 2, "d": 0, "flow": 43200, "label": "排気 EF-1"}
+cmd cfd.bc {"role": "exhaust", "x": 0, "y": -19.5, "z": 1.5, "w": 4, "h": 2, "d": 0, "flow": 43200, "label": "排気 EF-2"}
+cmd cfd.bc {"role": "exhaust", "x": 26, "y": -19.5, "z": 1.5, "w": 4, "h": 2, "d": 0, "flow": 43200, "label": "排気 EF-3"}
+cmd cfd.heat {}
+cmd cfd.probe {"x": -12, "y": 3, "z": 1.5, "name": "P1"}
+cmd cfd.probe {"x": 12, "y": -3, "z": 1.5, "name": "P2"}
+cmd cfd.probe {"x": 30, "y": 8, "z": 1.5, "name": "P3"}
+cmd cfd.mesh {}
+cmd cfd.run {"steps": 4000}
+cmd cfd.stream {"on": true}

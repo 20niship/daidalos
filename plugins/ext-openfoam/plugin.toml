@@ -1,4 +1,4 @@
-# OpenFOAM 連携。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# OpenFOAM 連携。実装は openfoam.py。ケースの書き出しまで実装。OpenFOAM の実行は環境にあれば行う。結果(VTK)のコンターへの反映は未実装(外部依存)
 id = "ext.openfoam"
 name = "OpenFOAM 連携"
 version = "0.1.0"
@@ -20,6 +20,21 @@ title = "OpenFOAM で詳細解析"
 yomi = "おーぷんふぉーむでしょうさいかいせき"
 group = "詳細解析"
 workspaces = ["cfd"]
+ctx = true
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "ケースのフォルダ"
+description = ""
+default = "openfoam"
+
+[[contributes.commands.args]]
+name = "run"
+type = "boolean"
+title = "実行する"
+description = "buoyantSimpleFoam があれば実行"
+default = false
 
 [[contributes.menus]]
 command = "ofoam.run"

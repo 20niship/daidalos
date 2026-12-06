@@ -1,0 +1,23 @@
+[package]
+name = "daidalos-rd"
+description = "パース dd.render: カメラ・マテリアル・日時の空、CPU のパストレーサ(BVH・段階的な spp)、PNG・EXR・USD の書き出し、連番画像の動画"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-env = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-testkit = { workspace = true }
+png = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

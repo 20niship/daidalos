@@ -1,0 +1,96 @@
+//! 環境 `dd.env`: 太陽位置、冬至の日影図・等時間日影図と規制の判定、天空率、日射量と太陽光の設置可能量、省エネ(BEI)の入力集計、日影図の PDF。
+//! 日影は建物の形(壁)から表示のたびに計算する(結果は形と敷地のハッシュでキャッシュ)ので、建物が変わると自動で再計算される。
+
+mod cmd;
+mod pdf;
+mod shadow;
+mod solar;
+pub mod sun;
+mod view;
+
+pub use cmd::{COMMANDS, Env};
+pub use shadow::*;
+pub use solar::{CLEARNESS, Insolation, Roof, annual, read_weather, roof};
+pub use view::{panel, sheet, side_panel};
+
+use daidalos_core::bevy_ecs;
+use daidalos_core::bevy_ecs::component::Component;
+use daidalos_core::{ComponentInfo, Document, ElementId};
+use serde::{Deserialize, Serialize};
+
+pub const PLUGIN: &str = "dd.env";
+
+/// 敷地と日影規制の設定。`plane_h` と `limit5`・`limit10` が 0 なら用途地域の既定を使う
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Site {
+    pub lat: f64,
+    pub lon: f64,
+    pub zone: String,
+    pub plane_h: f64,
+    pub limit5: f64,
+    pub limit10: f64,
+    /// 敷地境界(m、凸多角形)。空なら建物の外形を 5 m 広げた矩形
+    pub boundary: Vec<[f64; 2]>,
+    /// 天空率を測る点(m)。[0, 0, 0] なら敷地の北の境界の中央、GL + 1.5 m
+    #[serde(default)]
+    pub sky: [f64; 3],
+    /// 日射量: 屋根の傾斜角(°)・晴天率・気象データのファイル(空なら晴天モデル)
+    #[serde(default)]
+    pub tilt: f64,
+    #[serde(default = "clearness")]
+    pub clearness: f64,
+    #[serde(default)]
+    pub weather: String,
+}
+
+fn clearness() -> f64 {
+    CLEARNESS
+}
+
+pub fn register(doc: &mut Document) {
+    doc.register::<Site>(ComponentInfo::new("Site", PLUGIN))
+        .expect("環境の component は重複しない");
+}
+
+/// 敷地の要素(なければ None)
+pub fn site(doc: &Document) -> Option<(ElementId, Site)> {
+    doc.query::<(&ElementId, &Site)>()
+        .iter()
+        .min_by_key(|(i, _)| **i)
+        .map(|(i, s)| (*i, s.clone()))
+}
+
+/// 敷地の設定(なければ東京の準工業地域の既定)
+pub fn site_or_default(doc: &Document) -> Site {
+    site(doc).map(|s| s.1).unwrap_or(Site {
+        lat: 35.68,
+        lon: 139.77,
+        zone: "準工業地域".into(),
+        plane_h: 0.0,
+        limit5: 0.0,
+        limit10: 0.0,
+        boundary: vec![],
+        sky: [0.0; 3],
+        tilt: 0.0,
+        clearness: CLEARNESS,
+        weather: String::new(),
+    })
+}
+
+/// 建物と敷地から計算した日影の結果。キャッシュは 1 つだけ(建物か敷地が変わったら作り直す)
+pub fn analysis(doc: &Document) -> Option<(Site, Building, std::sync::Arc<Iso>)> {
+    use std::sync::{Arc, Mutex};
+    static CACHE: Mutex<Option<(String, Arc<Iso>)>> = Mutex::new(None);
+    let b = building(doc)?;
+    let s = site_or_default(doc);
+    let key = format!("{s:?}{b:?}");
+    let mut c = CACHE.lock().expect("lock");
+    if let Some((k, iso)) = c.as_ref()
+        && *k == key
+    {
+        return Some((s, b, iso.clone()));
+    }
+    let iso = Arc::new(isochrone(&s, &b, 2.0));
+    *c = Some((key, iso.clone()));
+    Some((s, b, iso))
+}

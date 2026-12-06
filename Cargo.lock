@@ -1163,6 +1163,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-cfd"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-elec",
+ "daidalos-mep",
+ "daidalos-testkit",
+ "daidalos-view",
+ "rayon",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-civil"
 version = "0.1.0"
 dependencies = [
@@ -1273,6 +1289,21 @@ dependencies = [
  "daidalos-testkit",
  "daidalos-view",
  "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "daidalos-env"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-elec",
+ "daidalos-mep",
+ "daidalos-testkit",
+ "daidalos-view",
  "serde",
  "serde_json",
 ]
@@ -1415,6 +1446,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-rd"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-env",
+ "daidalos-geom",
+ "daidalos-testkit",
+ "daidalos-view",
+ "png",
+ "rayon",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-render"
 version = "0.1.0"
 dependencies = [
@@ -1436,6 +1484,7 @@ name = "daidalos-shell"
 version = "0.1.0"
 dependencies = [
  "daidalos-arch",
+ "daidalos-cfd",
  "daidalos-civil",
  "daidalos-command",
  "daidalos-construct",
@@ -1443,6 +1492,7 @@ dependencies = [
  "daidalos-core",
  "daidalos-declui",
  "daidalos-elec",
+ "daidalos-env",
  "daidalos-factory",
  "daidalos-io",
  "daidalos-job",
@@ -1450,6 +1500,7 @@ dependencies = [
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",
+ "daidalos-rd",
  "daidalos-render",
  "daidalos-struct",
  "daidalos-testkit",
@@ -1532,6 +1583,7 @@ name = "daidalos-viewer"
 version = "0.1.0"
 dependencies = [
  "daidalos-arch",
+ "daidalos-cfd",
  "daidalos-civil",
  "daidalos-command",
  "daidalos-construct",
@@ -1539,6 +1591,7 @@ dependencies = [
  "daidalos-core",
  "daidalos-dag",
  "daidalos-elec",
+ "daidalos-env",
  "daidalos-factory",
  "daidalos-geom",
  "daidalos-io",
@@ -1547,6 +1600,7 @@ dependencies = [
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",
+ "daidalos-rd",
  "daidalos-render",
  "daidalos-store",
  "daidalos-struct",

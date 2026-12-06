@@ -795,6 +795,9 @@ impl Shell {
             "construct" => Some(daidalos_construct::panel(&self.app.doc, self.app.play)),
             "mep" => Some(daidalos_mep::panel(&self.app.doc)),
             "elec" => Some(daidalos_elec::panel(&self.app.doc)),
+            "cfd" => Some(daidalos_cfd::panel(&self.app.doc)),
+            "env" => Some(daidalos_env::panel(&self.app.doc)),
+            "render" => Some(daidalos_rd::panel(&self.app.doc, &self.app.render)),
             _ => None,
         }
     }
@@ -816,6 +819,9 @@ impl Shell {
             )),
             "mep" => Some(daidalos_mep::side_panel(&self.app.doc)),
             "elec" => Some(daidalos_elec::summary_panel(&self.app.doc)),
+            "cfd" => Some(daidalos_cfd::side_panel(&self.app.doc)),
+            "env" => Some(daidalos_env::side_panel(&self.app.doc)),
+            "render" => Some(daidalos_rd::side_panel(&self.app.doc, &self.app.render)),
             _ => None,
         }
     }

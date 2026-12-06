@@ -24,6 +24,9 @@ daidalos-pointcloud = { workspace = true }
 daidalos-construct = { workspace = true }
 daidalos-elec = { workspace = true }
 daidalos-mep = { workspace = true }
+daidalos-cfd = { workspace = true }
+daidalos-env = { workspace = true }
+daidalos-rd = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-py = { workspace = true }
 daidalos-render = { workspace = true }
