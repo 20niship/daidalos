@@ -114,6 +114,8 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_construct::COMMANDS.contains(&id)
         || daidalos_elec::COMMANDS.contains(&id)
         || daidalos_mep::COMMANDS.contains(&id)
+        || daidalos_mech::COMMANDS.contains(&id)
+        || daidalos_cam::COMMANDS.contains(&id)
         || daidalos_cfd::COMMANDS.contains(&id)
         || daidalos_env::COMMANDS.contains(&id)
         || daidalos_rd::COMMANDS.contains(&id)

@@ -53,7 +53,7 @@ pub struct Ws {
 pub fn default_layout(id: &str) -> Layout {
     match id {
         "arch" | "mep" | "elec" | "civil" | "qto" | "pc" | "construct" | "factory" | "dev" | "cfd" | "env"
-        | "render" => Layout::Plan,
+        | "render" | "cam" => Layout::Plan,
         "struct" => Layout::Frame,
         _ => Layout::ThreeD,
     }

@@ -102,7 +102,7 @@ impl Camera {
         // 縦と横の画角の狭い方に外接球を収める
         let half = (self.fov_y / 2.0).min(((self.fov_y / 2.0).tan() * aspect).atan());
         self.target = b.center();
-        self.distance = (r.max(0.5) / half.sin()) * 0.9;
+        self.distance = (r.max(0.02) / half.sin()) * 0.9;
     }
 
     pub fn preset(&mut self, p: Preset) {

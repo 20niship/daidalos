@@ -21,6 +21,8 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     daidalos_construct::register(&mut doc);
     daidalos_elec::register(&mut doc);
     daidalos_mep::register(&mut doc);
+    daidalos_mech::register(&mut doc);
+    daidalos_cam::register(&mut doc);
     daidalos_cfd::register(&mut doc);
     daidalos_env::register(&mut doc);
     daidalos_rd::register(&mut doc);
@@ -38,12 +40,17 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
         Arc::new(|d, i| {
             daidalos_arch::spec(d, i)
                 .or_else(|| daidalos_factory::spec(d, i))
+                .or_else(|| daidalos_mech::spec(d, i))
                 .or_else(|| daidalos_testkit::spec(d, i))
         }),
         None,
     );
     let mut inputs: Vec<&str> = daidalos_testkit::GEOM_INPUTS.to_vec();
-    for i in daidalos_arch::GEOM_INPUTS.iter().chain(&daidalos_factory::GEOM_INPUTS) {
+    for i in daidalos_arch::GEOM_INPUTS
+        .iter()
+        .chain(&daidalos_factory::GEOM_INPUTS)
+        .chain(&daidalos_mech::GEOM_INPUTS)
+    {
         if !inputs.contains(i) {
             inputs.push(i);
         }
@@ -67,6 +74,8 @@ pub fn open(path: &std::path::Path) -> Result<(Document, Dag, Geom), String> {
     daidalos_struct::register(&mut doc);
     daidalos_elec::register(&mut doc);
     daidalos_mep::register(&mut doc);
+    daidalos_mech::register(&mut doc);
+    daidalos_cam::register(&mut doc);
     daidalos_cfd::register(&mut doc);
     daidalos_env::register(&mut doc);
     daidalos_rd::register(&mut doc);
@@ -128,6 +137,13 @@ pub fn factory_blank() -> (Document, Dag, Geom) {
 
 /// 土木の新規プロジェクト: 形状のない空のモデル(地形・線形は `civil.*` コマンドで作る)
 pub fn road_blank() -> (Document, Dag, Geom) {
+    let mut doc = Document::new();
+    daidalos_testkit::register(&mut doc);
+    attach(doc)
+}
+
+/// 機械設計・CAM の新規プロジェクト: 形状のない空のモデル(部品は `mech.new` で作る)
+pub fn mech_blank() -> (Document, Dag, Geom) {
     let mut doc = Document::new();
     daidalos_testkit::register(&mut doc);
     attach(doc)
