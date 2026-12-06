@@ -46,7 +46,7 @@ const ACI: [(u8, [u8; 3]); 14] = [
     (254, [190, 190, 190]),
 ];
 
-fn aci(c: [f32; 4]) -> u8 {
+pub(crate) fn aci(c: [f32; 4]) -> u8 {
     let rgb = [0, 1, 2].map(|i| (c[i] * 255.0).round() as i32);
     ACI.iter()
         .min_by_key(|(_, p)| (0..3).map(|i| (p[i] as i32 - rgb[i]).pow(2)).sum::<i32>())
@@ -75,6 +75,11 @@ fn text(s: &str) -> String {
             }
         })
         .collect()
+}
+
+/// 図形が結び付く要素のカテゴリからレイヤ名
+pub(crate) fn layer_of(doc: &Document, id: Option<daidalos_core::ElementId>) -> String {
+    layer_name(id.map(|i| doc.get::<Category>(i).map_or("", |c| c.0.as_str())))
 }
 
 struct W {
@@ -126,10 +131,7 @@ impl W {
 
 /// 図面を DXF にする。`scale` は縮尺の分母(線の太さを紙の mm に直すのに使う)。座標は m(`$INSUNITS` = 6)
 pub fn drawing_to_dxf(d: &Drawing, doc: &Document, scale: f64) -> String {
-    // 図形ごとのレイヤ
-    let layer_of = |id: Option<daidalos_core::ElementId>| {
-        layer_name(id.map(|i| doc.get::<Category>(i).map_or("", |c| c.0.as_str())))
-    };
+    let layer_of = |id| layer_of(doc, id);
     let mut layers: BTreeMap<String, [f32; 4]> = BTreeMap::new();
     layers.insert(ANNOTATION.into(), daidalos_view::rgb(daidalos_view::plan::INK));
     for it in &d.items {

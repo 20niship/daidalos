@@ -26,6 +26,7 @@ undo = false
 
 [[contributes.commands.args]]
 name = "path"
+format = "path-save"
 type = "string"
 title = "ファイルのパス"
 description = "書き出し先(.ifc)。省略すると既定のフォルダの daidalos.ifc"
@@ -41,6 +42,7 @@ undo = false
 
 [[contributes.commands.args]]
 name = "path"
+format = "path-open"
 type = "string"
 title = "ファイルのパス"
 description = "読み込む LandXML ファイル"
@@ -48,6 +50,7 @@ required = true
 
 [[contributes.commands.args]]
 name = "out"
+format = "path-save"
 type = "string"
 title = "IFC への変換先"
 description = "指定すると、地形と線形を IFC 4.3(IfcGeographicElement・IfcAlignment)に変換して書く"
@@ -55,13 +58,32 @@ default = ""
 
 [[contributes.commands]]
 id = "io.dwg"
-title = "DWG で書き出し"
+title = "DWG で書き出し(平面図)"
 yomi = "でぃーだぶりゅーじーでかきだし"
 group = "交換"
 workspaces = ["arch", "civil"]
 undo = false
-# 方式が決まるまで無効(ODA は有償、LibreDWG は GPL)。DXF(io.dxf)で代替する
-when = "io.dwg.available"
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-save"
+type = "string"
+title = "ファイルのパス"
+description = "書き出し先(.dwg)。省略すると既定のフォルダの daidalos.dwg"
+default = ""
+
+[[contributes.commands.args]]
+name = "elevation"
+type = "number"
+title = "レベルの高さ(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "scale"
+type = "number"
+title = "縮尺の分母"
+default = 200.0
+minimum = 1.0
 
 [[contributes.commands]]
 id = "io.ifc.import"
@@ -73,6 +95,7 @@ undo = false
 
 [[contributes.commands.args]]
 name = "path"
+format = "path-open"
 type = "string"
 title = "ファイルのパス"
 description = "読み込む IFC ファイル"
@@ -80,6 +103,7 @@ required = true
 
 [[contributes.commands.args]]
 name = "out"
+format = "path-save"
 type = "string"
 title = ".dai の保存先"
 description = "省略すると既定のフォルダに書く。読み込んだモデルは .dai として保存される"
@@ -95,6 +119,7 @@ undo = false
 
 [[contributes.commands.args]]
 name = "path"
+format = "path-save"
 type = "string"
 title = "ファイルのパス"
 description = "書き出し先(.dxf)。省略すると既定のフォルダの daidalos.dxf"
@@ -123,9 +148,82 @@ undo = false
 
 [[contributes.commands.args]]
 name = "path"
+format = "path-save"
 type = "string"
 title = "ファイルのパス"
 description = "書き出し先(.glb)。省略すると既定のフォルダの daidalos.glb"
+default = ""
+
+[[contributes.commands]]
+id = "io.dxf.import"
+title = "DXF を読み込む"
+yomi = "でぃーえっくすえふをよみこむ"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-open"
+type = "string"
+title = "ファイルのパス"
+description = "読み込む DXF ファイル(R12〜2018 の ASCII・バイナリ)"
+required = true
+
+[[contributes.commands.args]]
+name = "out"
+format = "path-save"
+type = "string"
+title = "SVG の保存先"
+description = "確認用の SVG。省略すると既定のフォルダに書く"
+default = ""
+
+[[contributes.commands]]
+id = "io.dwg.import"
+title = "DWG を読み込む"
+yomi = "でぃーだぶりゅーじーをよみこむ"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-open"
+type = "string"
+title = "ファイルのパス"
+description = "読み込む DWG ファイル(R12〜2018)"
+required = true
+
+[[contributes.commands.args]]
+name = "out"
+format = "path-save"
+type = "string"
+title = "SVG の保存先"
+description = "確認用の SVG。省略すると既定のフォルダに書く"
+default = ""
+
+[[contributes.commands]]
+id = "io.rvt"
+title = "Revit ファイルを点検"
+yomi = "れびっとふぁいるをてんけん"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-open"
+type = "string"
+title = "ファイルのパス"
+description = "点検する .rvt / .rfa。版・メタデータ・ストリームだけを読み、形状は読み込まない(形状は Revit の IFC 書き出しを使う)"
+required = true
+
+[[contributes.commands.args]]
+name = "out"
+format = "path-save"
+type = "string"
+title = "JSON の保存先"
+description = "指定すると点検結果を JSON で書く"
 default = ""
 
 [[contributes.menus]]
@@ -154,4 +252,16 @@ at = "ribbon/*/交換"
 
 [[contributes.menus]]
 command = "io.gltf"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.dxf.import"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.dwg.import"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.rvt"
 at = "ribbon/*/交換"

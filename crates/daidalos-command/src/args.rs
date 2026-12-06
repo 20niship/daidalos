@@ -61,6 +61,9 @@ pub struct Arg {
     /// 選べる値(文字列の列挙)
     #[serde(default, rename = "enum")]
     pub choices: Vec<String>,
+    /// 表示のヒント。`path-open`(開くファイル)・`path-save`(保存先)
+    #[serde(default)]
+    pub format: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -91,6 +94,9 @@ impl ArgSchema {
             }
             if !a.choices.is_empty() {
                 p.insert("enum".into(), json!(a.choices));
+            }
+            if let Some(f) = &a.format {
+                p.insert("format".into(), json!(f));
             }
             props.insert(a.name.clone(), Value::Object(p));
         }

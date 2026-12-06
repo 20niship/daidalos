@@ -11,11 +11,18 @@ use daidalos_job::{JobCtx, JobError, Output};
 use daidalos_view::ViewState;
 use serde_json::{Value, json};
 
-/// 実装しているコマンド(`io.dwg` は理由付きで無効のまま)
-pub const COMMANDS: [&str; 5] = ["io.ifc", "io.ifc.import", "io.landxml", "io.dxf", "io.gltf"];
-
-/// DWG を書かない理由。`io.dwg` の when と実行時のエラーに使う
-pub const DWG_REASON: &str = "DWG は ODA が有償・LibreDWG が GPL のため方式が未決です。DXF(io.dxf)で書き出してください";
+/// 実装しているコマンド
+pub const COMMANDS: [&str; 9] = [
+    "io.ifc",
+    "io.ifc.import",
+    "io.landxml",
+    "io.dxf",
+    "io.dxf.import",
+    "io.dwg",
+    "io.dwg.import",
+    "io.gltf",
+    "io.rvt",
+];
 
 /// パスを省いたときの出力先。環境変数 `DAIDALOS_EXPORT_DIR` か、一時ディレクトリの下
 pub fn export_dir() -> PathBuf {
@@ -94,6 +101,57 @@ fn import_ifc(path: &Path, out: &Path) -> Result<String, String> {
     Ok(msg)
 }
 
+/// DXF・DWG を図面に読み、SVG の確認用プレビューを書く
+fn import_cad(path: &Path, dwg: bool, out: &str) -> Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let cad = if dwg {
+        crate::cad::read_dwg(bytes)?
+    } else {
+        crate::cad::read_dxf(bytes)?
+    };
+    let (d, rep) = crate::cad::drawing_from_cad(&cad);
+    let svg = match out {
+        "" => export_dir().join(path.with_extension("svg").file_name().unwrap_or_default()),
+        o => PathBuf::from(o),
+    };
+    write(&svg, d.to_svg(1.0))?;
+    let mut msg = format!(
+        "{} を読み込みました({}): 図面の図形 {}(読み込み {:?}) → {}",
+        if dwg { "DWG" } else { "DXF" },
+        rep.version,
+        d.items.len(),
+        rep.read,
+        svg.display()
+    );
+    if !rep.skipped.is_empty() {
+        msg += &format!("。読み込まなかった図形: {:?}", rep.skipped);
+    }
+    Ok(msg)
+}
+
+pub fn write_dwg_plan(doc: &Document, geom: &Geom, elevation: f64, scale: f64, path: &Path) -> Result<String, String> {
+    let d = daidalos_view::plan::plan(doc, geom, &ViewState::default(), elevation, scale);
+    let cad = crate::cad::cad_from_drawing(&d, doc)?;
+    write(path, crate::cad::write_dwg(&cad)?)?;
+    Ok(format!(
+        "DWG を書き出しました: 図形 {} → {}",
+        d.items.len(),
+        path.display()
+    ))
+}
+
+fn inspect_rvt(path: &Path, out: &str) -> Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let info = crate::rvt::inspect_rvt(bytes)?;
+    if !out.is_empty() {
+        write(
+            Path::new(out),
+            serde_json::to_string_pretty(&info).map_err(|e| e.to_string())?,
+        )?;
+    }
+    Ok(info.summary())
+}
+
 fn import_landxml(path: &Path, out: &str) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let lx = crate::landxml::parse(&text).map_err(|e| e.to_string())?;
@@ -150,7 +208,24 @@ impl Io {
                 import_ifc(Path::new(p), &out)?
             }
             "io.landxml" => import_landxml(Path::new(arg_str(args, "path")), arg_str(args, "out"))?,
-            "io.dwg" => return Err(DWG_REASON.into()),
+            "io.dxf.import" | "io.dwg.import" => {
+                let p = arg_str(args, "path");
+                if p.is_empty() {
+                    return Err("path に読み込むファイルを指定してください".into());
+                }
+                import_cad(Path::new(p), command == "io.dwg.import", arg_str(args, "out"))?
+            }
+            "io.dwg" => {
+                let num = |k: &str, d: f64| args.get(k).and_then(Value::as_f64).unwrap_or(d);
+                write_dwg_plan(
+                    doc,
+                    &self.geom,
+                    num("elevation", 0.0),
+                    num("scale", 200.0),
+                    &out_path(args, "daidalos.dwg"),
+                )?
+            }
+            "io.rvt" => inspect_rvt(Path::new(arg_str(args, "path")), arg_str(args, "out"))?,
             c => return Err(format!("{c} は未実装です")),
         };
         step(1.0)?;
@@ -160,7 +235,7 @@ impl Io {
 
 impl Handler for Io {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> Result<Value, CommandError> {
-        if !COMMANDS.contains(&command) && command != "io.dwg" {
+        if !COMMANDS.contains(&command) {
             return Err(CommandError::NotImplemented(command.into()));
         }
         self.run(command, cx.doc(), cx.args(), None)

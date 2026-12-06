@@ -1,5 +1,6 @@
 //! 入出力 `core.io`。IFC 4.3・LandXML・DXF・glTF と、それをコマンドにするプラグイン。
 
+pub mod cad;
 pub mod commands;
 pub mod dxf;
 pub mod export;
@@ -7,6 +8,7 @@ pub mod gltf;
 pub mod ifc;
 pub mod import;
 pub mod landxml;
+pub mod rvt;
 pub mod step;
 
 pub use commands::{COMMANDS, register};

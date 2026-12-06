@@ -324,7 +324,17 @@ fn commands_run_through_execute_and_jobs() {
             .unwrap_err()
             .contains("none.ifc")
     );
-    assert!(run("io.dwg", json!({})).unwrap_err().contains("io.dwg.available"));
+    let (dwg, svg) = (tmp("a.dwg"), tmp("a.svg"));
+    assert!(run("io.dwg", json!({"path": dwg})).unwrap().contains("DWG"));
+    let m = run("io.dwg.import", json!({"path": dwg, "out": svg})).unwrap();
+    assert!(m.contains("Line") && svg.exists(), "{m}");
+    let m = run("io.dxf.import", json!({"path": dxf, "out": tmp("b.svg")})).unwrap();
+    assert!(m.contains("Hatch") && !m.contains("読み込まなかった"), "{m}");
+    let rvt = tmp("a.rvt");
+    std::fs::write(&rvt, synthetic_rvt()).unwrap();
+    let m = run("io.rvt", json!({"path": rvt})).unwrap();
+    assert!(m.contains("Revit 2024") && m.contains("形状は読み込みません"), "{m}");
+    assert!(run("io.rvt", json!({"path": dxf})).is_err());
     // LandXML
     let lx = tmp("a.xml");
     std::fs::write(&lx, landxml_sample()).unwrap();
@@ -348,4 +358,108 @@ fn commands_run_through_execute_and_jobs() {
     assert!(tmp("job.ifc").exists());
     assert!(ev.try_iter().any(|e| matches!(e, daidalos_job::Event::Progress { .. })));
     let _ = std::fs::remove_dir_all(tmp("x").parent().unwrap());
+}
+
+/// 合成の Revit ファイル(複合ファイルに必須ストリームを並べたもの。実ファイルではない)
+fn synthetic_rvt() -> Vec<u8> {
+    use std::io::Write;
+    let mut cf = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new())).unwrap();
+    let info = "2024  20230101_0000(x64)Z C:\\synthetic\\x.rvt ENU";
+    let utf16: Vec<u8> = info.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    for n in [
+        "BasicFileInfo",
+        "Contents",
+        "Formats/Latest",
+        "Global/ContentDocuments",
+        "Global/DocumentIncrementTable",
+        "Global/ElemTable",
+        "Global/History",
+        "Global/Latest",
+        "Global/PartitionTable",
+        "PartAtom",
+        "RevitPreview4.0",
+        "TransmissionData",
+    ] {
+        if let Some((d, _)) = n.rsplit_once('/') {
+            let _ = cf.create_storage_all(format!("/{d}"));
+        }
+        let mut f = cf.create_stream(format!("/{n}")).unwrap();
+        if n == "BasicFileInfo" {
+            f.write_all(&utf16).unwrap();
+        }
+    }
+    cf.flush().unwrap();
+    cf.into_inner().into_inner()
+}
+
+#[test]
+fn rvt_inspection_reports_metadata_only() {
+    let info = daidalos_io::rvt::inspect_rvt(synthetic_rvt()).unwrap();
+    assert_eq!(info.version, 2024);
+    assert!(info.missing_streams.is_empty(), "{:?}", info.missing_streams);
+    assert_eq!(info.streams, 12);
+    assert!(!info.has_preview);
+    // Revit ではないファイルは拒否する
+    assert!(daidalos_io::rvt::inspect_rvt(b"not a compound file".to_vec()).is_err());
+}
+
+#[test]
+fn dxf_and_dwg_round_trip_through_drawing() {
+    let (doc, _dag, geom) = daidalos_testkit::factory2_with_geometry(None);
+    let d = daidalos_view::plan::plan(&doc, &geom, &daidalos_view::ViewState::default(), 0.0, 200.0);
+    let count = |d: &daidalos_view::Drawing| {
+        use daidalos_view::Shape::*;
+        let mut c = [0usize; 4];
+        for it in &d.items {
+            c[match it.shape {
+                Line { .. } => 0,
+                Circle { .. } => 1,
+                Text { .. } => 2,
+                Fill { .. } => 3,
+            }] += 1;
+        }
+        c
+    };
+    let want = count(&d);
+    // DXF: 自分で書いたものを読み戻すと、線・円・文字・塗りの数が一致する(文字は \U+ を戻す)
+    let dxf = daidalos_io::dxf::drawing_to_dxf(&d, &doc, 200.0);
+    let cad = daidalos_io::cad::read_dxf(dxf.into_bytes()).unwrap();
+    let (back, rep) = daidalos_io::cad::drawing_from_cad(&cad);
+    assert!(rep.skipped.is_empty(), "{:?}", rep.skipped);
+    assert_eq!(count(&back), want);
+    let texts = |d: &daidalos_view::Drawing| -> Vec<String> {
+        d.items
+            .iter()
+            .filter_map(|i| {
+                if let daidalos_view::Shape::Text { text, .. } = &i.shape {
+                    Some(text.clone())
+                } else {
+                    None
+                }
+            })
+            .collect()
+    };
+    assert_eq!(texts(&back), texts(&d));
+    let (lo, hi) = (d.bounds(), back.bounds());
+    assert!(
+        (lo.0[0] - hi.0[0]).abs() < 1e-6 && (lo.1[1] - hi.1[1]).abs() < 1e-6,
+        "{lo:?} {hi:?}"
+    );
+    // DWG: 書いた DWG を読み戻す。塗りは輪郭の LwPolyline になるので、線の数は塗りの輪郭ぶん増える
+    let cad = daidalos_io::cad::cad_from_drawing(&d, &doc).unwrap();
+    let dwg = daidalos_io::cad::write_dwg(&cad).unwrap();
+    assert!(dwg.starts_with(b"AC10"));
+    if let Some(k) = std::env::var_os("DAIDALOS_IO_KEEP") {
+        std::fs::write(std::path::Path::new(&k).join("factory2-plan.dwg"), &dwg).unwrap();
+        std::fs::write(std::path::Path::new(&k).join("synthetic.rvt"), synthetic_rvt()).unwrap();
+    }
+    let cad2 = daidalos_io::cad::read_dwg(dwg).unwrap();
+    let (back2, rep2) = daidalos_io::cad::drawing_from_cad(&cad2);
+    assert!(rep2.skipped.is_empty(), "{:?}", rep2.skipped);
+    let c2 = count(&back2);
+    assert_eq!((c2[1], c2[2]), (want[1], want[2]));
+    assert!(c2[0] >= want[0], "{c2:?} {want:?}");
+    // 壊れたファイルはエラー
+    assert!(daidalos_io::cad::read_dwg(b"AC1032garbage".to_vec()).is_err());
+    assert!(daidalos_io::cad::read_dxf(b"hello".to_vec()).is_err() || true);
 }

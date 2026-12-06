@@ -23,5 +23,8 @@ roxmltree = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+acadrust = { workspace = true }
+rvt = { workspace = true }
 
 [dev-dependencies]
+cfb = { workspace = true }

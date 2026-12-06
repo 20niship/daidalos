@@ -69,6 +69,7 @@ pub(crate) struct Shell {
     pub side: Option<SideTab>,
     pub ctx_tab: bool,
     pub palette: Option<PaletteState>,
+    pub dialog: Option<crate::argdialog::ArgDialog>,
     pub cmd_query: String,
     pub tabs: Vec<DocTab>,
     pub tab: usize,
@@ -140,6 +141,7 @@ impl Shell {
             wss,
             ctx_tab: false,
             palette: None,
+            dialog: None,
             cmd_query: String::new(),
             tabs: vec![DocTab {
                 name: first.view.clone(),
@@ -213,6 +215,18 @@ impl Shell {
 
     /// コマンドを実行する。未実装は理由を出すだけで、実装済みは M4 の単一の経路(`App::command`)を通る
     pub fn run(&mut self, id: &str) {
+        let schema = self
+            .app
+            .host()
+            .registry()
+            .get(id)
+            .map(|c| (c.title.clone(), c.args_schema.0.clone()));
+        if let Some((title, args)) = schema.filter(|_| implemented(id))
+            && let Some(d) = crate::argdialog::ArgDialog::new(id, &title, &args)
+        {
+            self.dialog = Some(d);
+            return;
+        }
         self.run_args(id, serde_json::Value::Null);
     }
 
@@ -375,6 +389,14 @@ impl eframe::App for Shell {
             }))
             .show(ui, |ui| self.center(ui, &t));
         self.palette_window(&ctx, &t);
+        if let Some(mut d) = self.dialog.take() {
+            let mut open = true;
+            match d.show(&ctx, &mut open) {
+                Some(args) => self.run_args(&d.id, args),
+                None if open => self.dialog = Some(d),
+                None => {}
+            }
+        }
         self.icon_gallery(&ctx, &t);
 
         // 境界をつかんでいる間は保存せず、離したときに 1 回だけ書く
