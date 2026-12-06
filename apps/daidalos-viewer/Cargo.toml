@@ -13,6 +13,7 @@ workspace = true
 daidalos-core = { workspace = true }
 daidalos-dag = { workspace = true }
 daidalos-geom = { workspace = true }
+daidalos-io = { workspace = true }
 daidalos-command = { workspace = true }
 daidalos-contrib = { workspace = true }
 daidalos-testkit = { workspace = true }

@@ -92,7 +92,7 @@ pub(crate) struct Shell {
 }
 
 pub(crate) fn implemented(id: &str) -> bool {
-    IMPLEMENTED.contains(&id)
+    IMPLEMENTED.contains(&id) || daidalos_io::COMMANDS.contains(&id)
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {

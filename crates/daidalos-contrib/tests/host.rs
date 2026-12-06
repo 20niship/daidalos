@@ -59,8 +59,8 @@ fn mock_plugins_all_registered() {
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo
-    assert_eq!(h.registry().len(), 129);
+    // モックの 128 + core.redo + core.io の追加 3(io.ifc.import / io.dxf / io.gltf)
+    assert_eq!(h.registry().len(), 132);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -489,7 +489,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 129 + 1000);
+    assert_eq!(h.registry().len(), 132 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

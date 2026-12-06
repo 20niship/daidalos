@@ -43,3 +43,11 @@ bench-render:
 # M5 の UI シェル(デスクトップ版)
 desktop *args:
     cargo run -p daidalos-desktop -- {{args}}
+
+# factory2 を .dai / IFC / DXF / glTF に書き出す(出力先は実行時の引数。Git には上げない)。例: just export-factory2 ~/Desktop/programs/daidalos-shots/m8io
+export-factory2 dir:
+    cargo run -p gen-factory2 -- {{dir}}
+
+# factory2.dai だけを作る(CI 用)
+gen-factory2 dir:
+    cargo run -p gen-factory2 -- {{dir}} --dai-only

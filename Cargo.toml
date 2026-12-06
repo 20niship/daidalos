@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*"]
+members = ["crates/*", "apps/*", "tools/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,6 +22,7 @@ daidalos-view = { path = "crates/daidalos-view" }
 daidalos-render = { path = "crates/daidalos-render" }
 daidalos-shell = { path = "crates/daidalos-shell" }
 daidalos-declui = { path = "crates/daidalos-declui" }
+daidalos-io = { path = "crates/daidalos-io" }
 
 # CAD カーネル(SolidCore)。タグ固定。理由は docs/design/architecture.md
 solidcraft-kernel = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.55.0" }
@@ -53,6 +54,8 @@ bytemuck = { version = "1.25.2", features = ["derive"] }
 pollster = "1.0.3"
 png = "0.18.1"
 ab_glyph = "0.2.32"
+# LandXML の読み込み(許容的な XML パーサ。MIT / Apache-2.0)
+roxmltree = "0.21.2"
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]
