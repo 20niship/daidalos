@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use daidalos_core::components::{Category, Elevation, Family, GridLine, Kind, Level, Name};
 use daidalos_core::{Document, ElementId};
-use daidalos_geom::{Affine, Geometry, Mesh, MeshLibrary, Profile, Spec, SpecFn, Tier, tier_a};
+use daidalos_geom::{Affine, Geometry, Mesh, MeshLibrary, Profile, Spec, Tier, tier_a};
 use daidalos_testkit::{Load, Mass, Section, System};
 
 use crate::ImportedMesh;
@@ -368,7 +368,8 @@ fn class_and_type(kind: Kind, door_like_window: bool, has_system: bool) -> Optio
         Kind::Pipe => ("IFCPIPESEGMENT", "RIGIDSEGMENT"),
         Kind::Equipment if has_system => ("IFCFLOWTERMINAL", "NOTDEFINED"),
         Kind::Equipment => ("IFCBUILDINGELEMENTPROXY", "NOTDEFINED"),
-        Kind::Level | Kind::Grid | Kind::Type => return None,
+        // 室は形状を持たないので、IfcSpace としては書かない(室の面積は建具表などの属性で持つ)
+        Kind::Level | Kind::Grid | Kind::Type | Kind::Room => return None,
     })
 }
 
@@ -405,7 +406,12 @@ fn camel(c: &str) -> String {
 
 /// ドキュメントを IFC 4.3 にする。`spec` は段 A の断面・押し出しを解析的に書くのに使い、
 /// 段 B・C は `library` のメッシュを `IfcPolygonalFaceSet` で書く
-pub fn export_ifc(doc: &Document, library: &MeshLibrary, spec: &SpecFn, project: &str) -> (String, Report) {
+pub fn export_ifc(
+    doc: &Document,
+    library: &MeshLibrary,
+    spec: &dyn Fn(&Document, ElementId) -> Option<Spec>,
+    project: &str,
+) -> (String, Report) {
     let mut b = B::new(project);
     let mut levels: Vec<(u64, String, f64)> = doc
         .query::<(&ElementId, &Kind, &Name, &Elevation)>()

@@ -11,7 +11,7 @@ pub mod landxml;
 pub mod rvt;
 pub mod step;
 
-pub use commands::{COMMANDS, register};
+pub use commands::{COMMANDS, register, register_shared};
 
 use daidalos_core::bevy_ecs::component::Component;
 use daidalos_core::{ComponentInfo, Document, bevy_ecs};

@@ -70,6 +70,8 @@ pub struct App {
     pub doc: Document,
     dag: Dag,
     pub geom: Geom,
+    /// 書き出しなどのプラグインが見る形状の置き場。`geom` を入れ替えたら同じものを入れる
+    geom_handle: Arc<Mutex<Geom>>,
     host: Host,
     /// 今のワークスペース(when の `workspace` に入る)
     pub workspace: String,
@@ -122,12 +124,13 @@ pub enum ToolKind {
 impl App {
     pub fn new(title: &str, doc: Document, dag: Dag, geom: Geom, size: (u32, u32)) -> App {
         let selection = Arc::new(Mutex::new(Vec::new()));
+        let geom_handle = Arc::new(Mutex::new(geom.clone()));
         let mut host = Host::load(&[repo().join("domains"), repo().join("plugins")]);
         host.set_loader(
             daidalos_command::Tier::Native,
             Arc::new(plugins::Builtin {
                 selection: selection.clone(),
-                geom: geom.clone(),
+                geom: geom_handle.clone(),
             }),
         );
         daidalos_py::register(&mut host);
@@ -140,6 +143,7 @@ impl App {
             doc,
             dag,
             geom,
+            geom_handle,
             host,
             workspace: "struct".into(),
             selection,
@@ -179,6 +183,7 @@ impl App {
     /// 開いているモデルを差し替える(新規プロジェクト)
     pub fn replace(&mut self, title: &str, m: (Document, Dag, Geom)) {
         (self.doc, self.dag, self.geom) = m;
+        *self.geom_handle.lock().expect("lock") = self.geom.clone();
         self.title = title.into();
         self.base_undo = self.doc.undo_len();
         self.scene = Scene::build(&self.doc);

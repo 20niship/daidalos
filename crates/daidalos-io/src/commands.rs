@@ -1,7 +1,7 @@
 //! `core.io` のコマンド。書き出し・読み込みは `daidalos_command::execute` を通り、予算を超えたらジョブで動く。
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use daidalos_command::{CommandError, Exec, Handler};
 use daidalos_contrib::NativePlugin;
@@ -50,7 +50,7 @@ fn write(path: &Path, bytes: impl AsRef<[u8]>) -> Result<(), String> {
 }
 
 pub fn write_ifc(doc: &Document, geom: &Geom, path: &Path) -> Result<String, String> {
-    let (text, rep) = crate::export::export_ifc(doc, &geom.library, &daidalos_testkit::spec, "daidalos");
+    let (text, rep) = crate::export::export_ifc(doc, &geom.library, &|d, i| geom.spec(d, i), "daidalos");
     write(path, &text)?;
     let n: usize = rep.classes.values().sum();
     Ok(format!(
@@ -176,21 +176,23 @@ fn import_landxml(path: &Path, out: &str) -> Result<String, String> {
 }
 
 struct Io {
-    geom: Geom,
+    /// アプリが開き直すと(新規・ファイルを開く)形状の置き場が入れ替わるので、呼ぶたびに最新を取る
+    geom: Arc<Mutex<Geom>>,
 }
 
 impl Io {
     fn run(&self, command: &str, doc: &Document, args: &Value, job: Option<&JobCtx>) -> Result<Value, String> {
+        let geom = self.geom.lock().expect("lock").clone();
         let step = |v: f32| job.map_or(Ok(()), |j| j.progress(v).map_err(|e| e.to_string()));
         step(0.05)?;
         let msg = match command {
-            "io.ifc" => write_ifc(doc, &self.geom, &out_path(args, "daidalos.ifc"))?,
-            "io.gltf" => write_glb(doc, &self.geom, &out_path(args, "daidalos.glb"))?,
+            "io.ifc" => write_ifc(doc, &geom, &out_path(args, "daidalos.ifc"))?,
+            "io.gltf" => write_glb(doc, &geom, &out_path(args, "daidalos.glb"))?,
             "io.dxf" => {
                 let num = |k: &str, d: f64| args.get(k).and_then(Value::as_f64).unwrap_or(d);
                 write_dxf(
                     doc,
-                    &self.geom,
+                    &geom,
                     num("elevation", 0.0),
                     num("scale", 200.0),
                     &out_path(args, "daidalos.dxf"),
@@ -219,7 +221,7 @@ impl Io {
                 let num = |k: &str, d: f64| args.get(k).and_then(Value::as_f64).unwrap_or(d);
                 write_dwg_plan(
                     doc,
-                    &self.geom,
+                    &geom,
                     num("elevation", 0.0),
                     num("scale", 200.0),
                     &out_path(args, "daidalos.dwg"),
@@ -258,5 +260,10 @@ impl NativePlugin for Io {
 
 /// `core.io` の実装を返す。アプリの組み込みローダから 1 行で呼ぶ(`geom` は形状のメッシュ置き場と断面の取得に使う)
 pub fn register(geom: &Geom) -> Arc<dyn NativePlugin> {
-    Arc::new(Io { geom: geom.clone() })
+    register_shared(Arc::new(Mutex::new(geom.clone())))
+}
+
+/// アプリが形状の置き場を差し替えても追従する版。`geom` を差し替えるたびに中身を入れ替える
+pub fn register_shared(geom: Arc<Mutex<Geom>>) -> Arc<dyn NativePlugin> {
+    Arc::new(Io { geom })
 }

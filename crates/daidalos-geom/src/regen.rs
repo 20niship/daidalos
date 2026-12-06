@@ -182,6 +182,11 @@ impl Geom {
         }
     }
 
+    /// 要素の形状の作り方。アプリに登録された全ドメインの `spec` を合わせたもの(書き出しなどが使う)
+    pub fn spec(&self, doc: &Document, id: ElementId) -> Option<Spec> {
+        (self.spec)(doc, id)
+    }
+
     /// 導出 `geometry` を登録する。`inputs` は `spec` が読む component の名前
     pub fn rule(&self, dag: &mut Dag, doc: &Document, inputs: &[&str]) -> Result<(), DagError> {
         let g = self.clone();

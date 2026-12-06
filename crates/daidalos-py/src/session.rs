@@ -136,6 +136,7 @@ impl Session {
                 minimum: None,
                 maximum: None,
                 choices: Vec::new(),
+                format: None,
             }]);
             let args = json!({ "sets": serde_json::to_string(&sets).map_err(error::any)? });
             let n = sets.len();
