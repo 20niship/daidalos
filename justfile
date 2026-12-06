@@ -62,3 +62,10 @@ py-test: py-build
 # factory2 を開いて編集・Undo・保存・Python プラグインまで通すデモ
 py-demo: py-build
     cd python && uv run python ../examples/m6_demo.py
+# factory2 を .dai / IFC / DXF / glTF に書き出す(出力先は実行時の引数。Git には上げない)。例: just export-factory2 ~/Desktop/programs/daidalos-shots/m8io
+export-factory2 dir:
+    cargo run -p gen-factory2 -- {{dir}}
+
+# factory2.dai だけを作る(CI 用)
+gen-factory2 dir:
+    cargo run -p gen-factory2 -- {{dir}} --dai-only

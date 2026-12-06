@@ -715,20 +715,23 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 
 #### M8.3 入出力 `core.io`
 
-- [ ] `io.ifc` IFC 4.3: 書き出し(IfcWall・IfcColumn・IfcBeam・IfcSlab・IfcDoor・IfcDuctSegment・IfcPipeSegment・IfcFlowTerminal・IfcAlignment など)。段 A の押し出しは IfcExtrudedAreaSolid で出す
-- [ ] IFC 4.3 の読み込み: 対応する要素は変換、ほかは汎用要素としてメッシュで保持
-- [ ] `io.landxml`: 地形(TIN)・線形・縦断の読み込み
-- [ ] DXF 書き出し(図面ビュー)
-- [ ] `io.dwg`: 方式を決める(後述「未決事項」)。決まるまでは DXF で代替し、コマンドは理由付きで無効
-- [ ] glTF 書き出し
+- [x] `io.ifc` IFC 4.3: 書き出し(IfcWall・IfcColumn・IfcBeam・IfcSlab・IfcDoor・IfcDuctSegment・IfcPipeSegment・IfcFlowTerminal・IfcAlignment など)。段 A の押し出しは IfcExtrudedAreaSolid で出す (`crates/daidalos-io`。IfcAlignment は LandXML 由来のみ。factory2 に無い Slab/Roof/Window も書ける)
+- [x] IFC 4.3 の読み込み: 対応する要素は変換、ほかは汎用要素としてメッシュで保持
+- [x] `io.landxml`: 地形(TIN)・線形・縦断の読み込み (読み込みとコマンドまで。IFC への変換は `out` 引数。土木の Kind が無いのでドキュメントには入れない)
+- [x] DXF 書き出し(図面ビュー) (一部: 寸法は線と文字で出す。DIMENSION エンティティは未対応)
+- [x] `io.dwg`: 純 Rust の `acadrust`(MPL-2.0)で読み書き(`io.dwg` で平面図を書き出し、`io.dwg.import` で読み込み)。自作の DWG を `acadrust` と `cadkit-dwg` で読み戻して確認した範囲で、AutoCAD・ODA での確認は未実施。外部変換の選択肢は `docs/design/io-formats.md`
+- [x] `io.dxf.import`: DXF の線・円・弧・折れ線・文字・ハッチを図面に読み、確認用の SVG を書く(DIMENSION・SPLINE などは読み込まず、種類ごとの個数を報告)
+- [x] `io.rvt`: Revit ファイルの点検のみ(版・GUID・必須ストリーム・スキーマ)。形状は読み込まない。合成ファイルでの確認で、実ファイルは未確認。BIM は Revit の IFC 書き出しを使う
+- [x] 引数ダイアログ(`Arg.format` が path-open / path-save のコマンド)と「参照…」(`rfd`)。ダイアログの描画は確認済み。OS のファイルダイアログは、画面がロックされていて目視できず未確認
+- [x] glTF 書き出し
 
 #### M8.4 サンプルプロジェクト
 
-- [ ] `examples/factory2/factory2.dai` を `daidalos-testkit` から生成して保存(コミットするのは生成スクリプトだけにし、`.dai` は CI で作る)
+- [x] `examples/factory2/factory2.dai` を `daidalos-testkit` から生成して保存(コミットするのは生成スクリプトだけにし、`.dai` は CI で作る) (`tools/gen-factory2` と `just export-factory2 <dir>`。`.dai` は実行時に作り Git には上げない)
 
 - 完了条件
   - [ ] 意匠ワークスペースで壁・開口・室が作れ、平面図が自動で更新される
-  - [ ] `factory2` を IFC 4.3 で書き出し、外部のビューア(例: IfcOpenShell で読み込み)で開ける
+  - [x] `factory2` を IFC 4.3 で書き出し、外部のビューア(例: IfcOpenShell で読み込み)で開ける (IfcOpenShell 0.9 で開き、形状の反復と schema 検証 0 件を確認)
   - [ ] 工場ワークスペースで設備を配置・整列し、DES の結果が出る
 
 #### M8 実装計画(詳細)
@@ -1173,6 +1176,8 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 | M5 UI シェル | 完了(SVG アイコン・プラグインのパネル・各ドメイン専用ビューは残り) | #9 |
 | M6 Python | 一部完了(ヘッドレス C・アプリ内コンソール A・`Tier::Python` ローダ・型スタブ・マクロ記録。別プロセスのホスト B・Jupyter・wheel は未) | #13 |
 | M7〜M15 | 未着手 | |
+| M8.3 入出力 / M8.4 サンプル | 完了(IFC 書き出し・読み込み、LandXML 読み、DXF・glTF 書き出し、`tools/gen-factory2`。io.dwg は無効のまま) | feat/m8-io |
+| M6〜M15 | 未着手 | |
 
 ベンチの結果(手元の計測):
 

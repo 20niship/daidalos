@@ -62,6 +62,7 @@ fn schema() -> ArgSchema {
         minimum: None,
         maximum: None,
         choices: vec![],
+        format: None,
     };
     let mut ratio = arg("max_ratio", ArgType::Number, false);
     ratio.default = Some(json!(1.0));

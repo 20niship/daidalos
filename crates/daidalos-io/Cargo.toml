@@ -1,0 +1,30 @@
+[package]
+name = "daidalos-io"
+description = "入出力 core.io: IFC 4.3 の書き出し・読み込み、LandXML の読み込み、DXF・glTF の書き出し、コマンド"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-job = { workspace = true }
+daidalos-store = { workspace = true }
+daidalos-testkit = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-dag = { workspace = true }
+roxmltree = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+acadrust = { workspace = true }
+rvt = { workspace = true }
+
+[dev-dependencies]
+cfb = { workspace = true }

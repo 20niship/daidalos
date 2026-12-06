@@ -102,6 +102,7 @@ impl App {
             daidalos_command::Tier::Native,
             Arc::new(plugins::Builtin {
                 selection: selection.clone(),
+                geom: geom.clone(),
             }),
         );
         daidalos_py::register(&mut host);

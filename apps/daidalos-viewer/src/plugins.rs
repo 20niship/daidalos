@@ -22,12 +22,14 @@ pub const IMPLEMENTED: [&str; 6] = [
 
 pub struct Builtin {
     pub selection: Arc<Mutex<Vec<ElementId>>>,
+    pub geom: daidalos_geom::Geom,
 }
 
 impl Loader for Builtin {
     fn load(&self, m: &Manifest, _: &Path) -> Result<Arc<dyn NativePlugin>, String> {
         match m.id.as_str() {
             "core.edit" => Ok(Arc::new(Edit)),
+            "core.io" => Ok(daidalos_io::register(&self.geom)),
             // ponytail: dd.struct の本実装(M9)までの代役。断面の変更だけ
             "dd.struct" => Ok(Arc::new(Struct {
                 selection: self.selection.clone(),
