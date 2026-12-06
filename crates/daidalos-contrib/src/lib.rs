@@ -27,6 +27,11 @@ pub const API_VERSION: Version = Version::new(0, 1, 0);
 
 /// 読み込まれたプラグインのコード。native はこれを直接実装する
 pub trait NativePlugin: Handler {
+    /// 常にジョブとして実行するコマンドか(Python の `@dd.optimizer` など)。結果は ChangeSet で、確認してから適用する
+    fn runs_as_job(&self, _command: &str) -> bool {
+        false
+    }
+
     /// 予算超過でジョブに回されたときの実行。Snapshot を読んで結果(ChangeSet など)を返す
     fn job(&self, command: &str, _snapshot: &Snapshot, _args: &Value, _cx: &JobCtx) -> Result<Output, JobError> {
         Err(JobError::Failed(format!(
@@ -446,6 +451,30 @@ impl Host {
         self.jobs.get_or_insert_with(Jobs::default)
     }
 
+    /// 実行時にプラグインを足す(Python コンソールの `@dd.command` など)。同じ ID があれば置き換える。
+    /// `instance` を渡すと読み込み済みとして扱い、ローダを呼ばない
+    pub fn add_plugin(&mut self, manifest: Manifest, path: PathBuf, instance: Option<Arc<dyn NativePlugin>>) {
+        self.plugins.retain(|p| p.manifest.id != manifest.id);
+        self.plugins.push(Plugin {
+            manifest,
+            path,
+            disabled: None,
+            user_disabled: false,
+            instance,
+            stat: Stat::default(),
+            over_budget: false,
+        });
+        self.rebuild();
+    }
+
+    /// プラグインを外し、コマンドを登録から消す
+    pub fn remove_plugin(&mut self, id: &str) -> bool {
+        let n = self.plugins.len();
+        self.plugins.retain(|p| p.manifest.id != id);
+        self.rebuild();
+        self.plugins.len() != n
+    }
+
     /// コードを読み込む(依存先を先に)。読み込み済みなら何もしない
     pub fn activate(&mut self, id: &str) -> Result<Arc<dyn NativePlugin>, HostError> {
         let &i = self.index.get(id).ok_or_else(|| HostError::UnknownPlugin(id.into()))?;
@@ -523,7 +552,7 @@ impl Host {
         let inst = self.activate(&cmd.plugin)?;
         let i = self.index[&cmd.plugin];
         self.registry.note_used(id);
-        if self.plugins[i].over_budget && cmd.undo {
+        if (self.plugins[i].over_budget || inst.runs_as_job(id)) && cmd.undo {
             let args = cmd
                 .args_schema
                 .validate(&args)

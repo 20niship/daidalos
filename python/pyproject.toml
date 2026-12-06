@@ -1,0 +1,13 @@
+[project]
+name = "daidalos"
+version = "0.1.0"
+description = "Daidalos の Python API(ヘッドレス・アプリ内コンソール・プラグイン共通)"
+requires-python = ">=3.12"
+dependencies = ["pyarrow>=14", "numpy"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pandas"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

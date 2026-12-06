@@ -1,4 +1,4 @@
-# 梁断面最適化。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 梁断面最適化(最初の Python プラグイン)。実装は beam_opt.py。docs/mock/ui.html の定義から作成
 id = "acme.beam-opt"
 name = "梁断面最適化"
 version = "0.1.0"
@@ -9,7 +9,7 @@ requires = ["dd.struct ^0.1"]
 activation = ["onCommand:acme.beam-opt.*", "onWorkspace:struct"]
 
 [permissions]
-read = ["Beam", "Section", "rep:Load"]
+read = ["Beam", "Section", "Span", "rep:Load"]
 write = ["Section"]
 net = false
 fs = ["$project/opt-cache"]
