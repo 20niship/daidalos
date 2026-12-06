@@ -1,0 +1,10 @@
+# 土木の例(M11.1)。`new road` で空のプロジェクトを開き、地形(LandXML)→ 線形 → 縦断 → コリドー → 土量 → LandXML 書き出し。
+# 地形は `just gen-road`(= cargo run -p gen-road)で作る合成データ(Git に上げない)。$DATA は DAIDALOS_DATA か target/example-data
+new road
+cmd civil.tin {"landxml": "$DATA/terrain.xml"}
+cmd civil.align {"ips": "20,60 170,200,100,40 330,110,100,40 440,170", "name": "本線"}
+cmd civil.profile {"pvis": "0,26,0 150,22,80 330,30,100 600,24,0"}
+cmd civil.corridor {}
+cmd civil.cross {"at": 200}
+cmd civil.volume {}
+cmd civil.landxml {"path": "$DATA/road-out.xml"}

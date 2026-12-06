@@ -1,4 +1,4 @@
-# 点群。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 点群。docs/mock/ui.html の定義から作成。実装は domains/pointcloud(daidalos-pointcloud)。register・section・gs は未実装
 id = "dd.pointcloud"
 name = "点群"
 version = "0.1.0"
@@ -10,7 +10,7 @@ activation = ["onWorkspace:pc", "onCommand:pc.*", "onOpen:*.las", "onOpen:*.laz"
 
 [permissions]
 read = ["Kind", "Transform"]
-write = ["PointCloud"]
+write = ["PointCloud", "PcDeviation", "PcColumn", "Tint"]
 net = false
 fs = ["$project/pointcloud"]
 
@@ -27,6 +27,21 @@ yomi = "てんぐんをよみこむ"
 group = "入力"
 workspaces = ["pc"]
 
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "ファイル"
+description = "PLY・LAS(LAZ・E57 は未対応)"
+format = "path-open"
+required = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
 [[contributes.commands]]
 id = "pc.register"
 title = "位置合わせ"
@@ -40,6 +55,36 @@ title = "ノイズ除去"
 yomi = "のいずじょきょ"
 group = "処理"
 workspaces = ["pc"]
+
+
+[[contributes.commands.args]]
+name = "mode"
+type = "string"
+title = "処理"
+description = ""
+default = "outlier"
+enum = ["outlier", "voxel", "ground"]
+
+[[contributes.commands.args]]
+name = "k"
+type = "integer"
+title = "近傍の点数"
+description = "外れ値除去"
+default = 8
+
+[[contributes.commands.args]]
+name = "sigma"
+type = "number"
+title = "しきい値(標準偏差の倍数)"
+description = ""
+default = 3.0
+
+[[contributes.commands.args]]
+name = "voxel"
+type = "number"
+title = "ボクセルの一辺"
+description = "m"
+default = 0.05
 
 [[contributes.commands]]
 id = "pc.section"
@@ -55,12 +100,35 @@ yomi = "てんぐんからはしら はりをあてはめ"
 group = "抽出"
 workspaces = ["pc", "struct"]
 
+
+[[contributes.commands.args]]
+name = "tol"
+type = "number"
+title = "当てはめの許容"
+description = "m"
+default = 0.02
+
+[[contributes.commands.args]]
+name = "min_pts"
+type = "integer"
+title = "候補の最少点数"
+description = ""
+default = 300
+
 [[contributes.commands]]
 id = "pc.compare"
 title = "設計との差分"
 yomi = "せっけいとのさぶん"
 group = "比較"
 workspaces = ["pc", "construct"]
+
+
+[[contributes.commands.args]]
+name = "tol_mm"
+type = "number"
+title = "許容"
+description = "mm"
+default = 20.0
 
 [[contributes.commands]]
 id = "pc.gs"

@@ -16,6 +16,14 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     daidalos_arch::register(&mut doc);
     daidalos_factory::register(&mut doc);
     daidalos_struct::register(&mut doc);
+    daidalos_civil::register(&mut doc);
+    daidalos_pointcloud::register(&mut doc);
+    daidalos_construct::register(&mut doc);
+    wire(doc)
+}
+
+/// 登録済みの component を持つドキュメントに、導出と形状を張って一度計算する
+fn wire(mut doc: Document) -> (Document, Dag, Geom) {
     let mut dag = Dag::new();
     daidalos_testkit::rules(&mut dag, &doc).expect("導出は循環しない");
     daidalos_arch::rules(&mut dag, &doc).expect("導出は循環しない");
@@ -38,6 +46,23 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     dag.recompute(&mut doc);
     geom.finish(&mut doc);
     (doc, dag, geom)
+}
+
+/// `.dai` を開く。component を先に全部登録してから読み込む(登録の前に読むと、型のない生のデータになる)
+pub fn open(path: &std::path::Path) -> Result<(Document, Dag, Geom), String> {
+    let mut doc = Document::new();
+    daidalos_testkit::register(&mut doc);
+    daidalos_geom::register(&mut doc);
+    daidalos_arch::register(&mut doc);
+    daidalos_factory::register(&mut doc);
+    daidalos_civil::register(&mut doc);
+    daidalos_pointcloud::register(&mut doc);
+    daidalos_construct::register(&mut doc);
+    daidalos_struct::register(&mut doc);
+    daidalos_io::register_components(&mut doc);
+    let mut store = daidalos_store::Store::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    store.load(&mut doc).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(wire(doc))
 }
 
 /// factory2(第2工場)
@@ -87,5 +112,12 @@ pub fn factory_blank() -> (Document, Dag, Geom) {
         tx.despawn(id).expect("ある");
     }
     tx.commit(Op::new("設備を除く", Source::Api));
+    attach(doc)
+}
+
+/// 土木の新規プロジェクト: 形状のない空のモデル(地形・線形は `civil.*` コマンドで作る)
+pub fn road_blank() -> (Document, Dag, Geom) {
+    let mut doc = Document::new();
+    daidalos_testkit::register(&mut doc);
     attach(doc)
 }

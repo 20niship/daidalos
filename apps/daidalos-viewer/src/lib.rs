@@ -108,12 +108,20 @@ pub struct App {
     view_index: usize,
     /// 開いた時点の Undo の数。モデルを作った Tx までは戻さない
     base_undo: usize,
+    /// 開いている・保存したプロジェクト(`.dai`)。新規のものは None
+    project: Option<(std::path::PathBuf, daidalos_store::Store)>,
+    /// 最後に保存・読み込みしたときの Undo の数(今と違えば未保存)
+    saved_undo: usize,
+    /// アプリが、シェルにファイルダイアログ付きで実行してほしいコマンド(保存先がないときの Ctrl S など)
+    want_dialog: Option<String>,
     /// 平面図で動かしている作図ツール(壁・設備の配置)
     pub tool: Option<Tool>,
     /// 断面図を出しているときの切断線
     pub section_cut: Option<([f64; 2], [f64; 2])>,
     /// 実行中のジョブ(DES など)
     jobs: Vec<daidalos_job::JobId>,
+    /// 4D 再生の日(`con.play`)。未施工は隠し、施工中は色を付ける
+    pub play: Option<i64>,
 }
 
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
@@ -184,15 +192,21 @@ impl App {
             overlay: true,
             view_index: 0,
             base_undo: doc_undo,
+            project: None,
+            saved_undo: doc_undo,
+            want_dialog: None,
             tool: None,
             section_cut: None,
             jobs: Vec::new(),
+            play: None,
         }
         .with_jobs()
     }
 
     /// DES・骨組解析などのジョブの結果は確認なしでそのまま適用する(適用は 1 つの Undo)。最適化の提案だけは確認待ちに残す
-    fn with_jobs(self) -> App {
+    fn with_jobs(mut self) -> App {
+        // 土木・点群・施工のコマンドは要素を作るのでジョブにできない(ChangeSet は要素の追加に未対応)。予算超過でジョブに回さない
+        self.host.set_budget(std::time::Duration::from_secs(120));
         self
     }
 
@@ -207,6 +221,8 @@ impl App {
         *self.geom_handle.lock().expect("lock") = self.geom.clone();
         self.title = title.into();
         self.base_undo = self.doc.undo_len();
+        self.saved_undo = self.base_undo;
+        self.project = None;
         self.scene = Scene::build(&self.doc);
         self.scene_dirty = false;
         let a = self.aspect3d();
@@ -220,13 +236,64 @@ impl App {
         self.section_cut = None;
         self.plan = None;
         self.sheet = None;
+        self.play = None;
         self.note_selection();
+    }
+
+    /// ダイアログを開いて実行してほしいコマンドがあれば取り出す(シェルが毎フレーム呼ぶ)
+    pub fn take_dialog(&mut self) -> Option<String> {
+        self.want_dialog.take()
+    }
+
+    /// 保存していない変更があるか
+    pub fn unsaved(&self) -> bool {
+        self.doc.undo_len() != self.saved_undo
+    }
+
+    /// 開いているプロジェクトのパス(新規なら None)
+    pub fn project_path(&self) -> Option<&std::path::Path> {
+        self.project.as_ref().map(|p| p.0.as_path())
+    }
+
+    /// `.dai` に保存する。`path` を渡すと名前を付けて保存、None なら今のファイルに上書き(差分だけ書く)
+    pub fn save_project(&mut self, path: Option<&std::path::Path>) -> Result<String, String> {
+        if let Some(p) = path {
+            let store = daidalos_store::Store::create(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            self.project = Some((p.to_path_buf(), store));
+        }
+        let Some((p, store)) = &mut self.project else {
+            return Err("保存先がありません。名前を付けて保存してください".into());
+        };
+        let st = store.save(&mut self.doc).map_err(|e| format!("{}: {e}", p.display()))?;
+        self.saved_undo = self.doc.undo_len();
+        self.title = p
+            .file_stem()
+            .map_or("無題".into(), |n| n.to_string_lossy().into_owned());
+        Ok(format!(
+            "保存しました({}、{} 行)→ {}",
+            if st.full { "全体" } else { "差分" },
+            st.rows,
+            p.display()
+        ))
+    }
+
+    /// `.dai` を開く(今のモデルは置き換える)
+    pub fn open_project(&mut self, path: &std::path::Path) -> Result<String, String> {
+        let m = domains::open(path)?;
+        let store = daidalos_store::Store::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let title = path
+            .file_stem()
+            .map_or("無題".into(), |n| n.to_string_lossy().into_owned());
+        self.replace(&title, m);
+        self.project = Some((path.to_path_buf(), store));
+        Ok(format!("開きました: {} 要素 ← {}", self.doc.len(), path.display()))
     }
 
     /// 新規プロジェクト: `arch`(通り芯だけ)、`factory`(設備を除いた factory2)
     pub fn new_project(&mut self, kind: &str) {
         let (title, m) = match kind {
             "arch" => ("新規(意匠)", domains::arch_blank()),
+            "road" => ("新規(土木)", domains::road_blank()),
             _ => ("新規(工場)", domains::factory_blank()),
         };
         self.replace(title, m);
@@ -421,6 +488,16 @@ impl App {
                     self.event(Input::Down(Button::Left, p[0], p[1]));
                     self.event(Input::Up(Button::Left, p[0], p[1]));
                 }
+            }
+            // `wzoom <x> <y> <段>`: 平面の座標を中心にホイールで拡大(上に回すと正)
+            "wzoom" => {
+                let v: Vec<f64> = rest.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                let [x, y, n] = v[..] else {
+                    return Err(format!("wzoom x y 段 の形で書いてください: {line}"));
+                };
+                self.ensure_plan();
+                let p = self.plan_px([x, y]).ok_or("平面図が出ていません")?;
+                self.event(Input::Wheel(p[0], p[1], n));
             }
             "new" => self.new_project(rest),
             "key" => self.key(rest),
@@ -746,6 +823,25 @@ impl App {
 
     /// 引数付きで実行する(インスペクタの「適用」など)。経路は [`App::command`] と同じ
     pub fn command_args(&mut self, id: &str, args: serde_json::Value) {
+        if matches!(id, "core.save" | "core.saveas" | "core.open") {
+            let path = args
+                .get("path")
+                .and_then(|p| p.as_str())
+                .filter(|p| !p.is_empty())
+                .map(std::path::PathBuf::from);
+            if id == "core.save" && path.is_none() && self.project.is_none() {
+                self.want_dialog = Some("core.saveas".into());
+                return;
+            }
+            let r = match (id, path) {
+                ("core.save", p) => self.save_project(p.as_deref()),
+                ("core.saveas", Some(p)) => self.save_project(Some(&p)),
+                ("core.open", Some(p)) => self.open_project(&p),
+                _ => Err("ファイルのパスが要ります".into()),
+            };
+            self.status = r.unwrap_or_else(|e| format!("{id} に失敗: {e}"));
+            return;
+        }
         // 座標のない arch.wall / fac.place は、平面図でクリックして作図するツールを始める
         let has = |k: &str| args.get(k).is_some();
         let tool = match id {
@@ -785,6 +881,10 @@ impl App {
                     "arch.plan" => {
                         self.section_cut = None;
                         self.sheet = None;
+                    }
+                    "con.play" => {
+                        self.play = v.get("day").and_then(|d| d.as_i64());
+                        self.apply_play();
                     }
                     "arch.sectionview" => {
                         self.sheet = None;
@@ -839,12 +939,38 @@ impl App {
         }
     }
 
+    /// 4D 再生の日に合わせて、未施工の要素を隠す(施工中の色は `patch_play_tint` がシーンに付ける)
+    fn apply_play(&mut self) {
+        self.view.hidden = match self.play {
+            Some(day) => daidalos_construct::play_state(&self.doc, day)
+                .hidden
+                .into_iter()
+                .collect(),
+            None => Default::default(),
+        };
+        self.scene_dirty = true;
+        self.plan = None;
+    }
+
+    fn patch_play_tint(&mut self) {
+        let Some(day) = self.play else { return };
+        let active = daidalos_construct::play_state(&self.doc, day).active;
+        for it in &mut self.scene.items {
+            if active.contains(&it.id) {
+                it.tint = Some([0.96, 0.55, 0.12, 1.0]);
+            }
+        }
+    }
+
     /// モデルが変わった: 導出と形状を作り直し、次のフレームでシーンを作り直す
     fn model_changed(&mut self) {
         self.dag.recompute(&mut self.doc);
         self.geom.finish(&mut self.doc);
         self.scene_dirty = true;
         self.plan = None;
+        if self.play.is_some() {
+            self.apply_play();
+        }
     }
 
     fn zoom_selection(&mut self) {
@@ -896,6 +1022,9 @@ impl App {
         if self.plan.is_none() {
             self.plan = Some(match self.section_cut {
                 Some((a, b)) => daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE),
+                None if self.workspace == "civil" && daidalos_civil::sheet(&self.doc).is_some() => Drawing {
+                    items: daidalos_civil::sheet(&self.doc).expect("確認済み"),
+                },
                 None => {
                     // 構造の伏図は最も高いレベル(屋根)で切る
                     let cut = if self.layout == Layout::Frame {
@@ -915,6 +1044,13 @@ impl App {
                     d.items.splice(0..0, a_under.into_iter().chain(f_under));
                     d.items.extend(a_over.into_iter().chain(f_over));
                     d.items.extend(daidalos_struct::plan_items(&self.doc, SCALE).1);
+                    match self.workspace.as_str() {
+                        "pc" => d.items.extend(daidalos_pointcloud::plan_items(&self.doc, SCALE)),
+                        "construct" => d
+                            .items
+                            .extend(daidalos_construct::plan_items(&self.doc, SCALE, self.play)),
+                        _ => {}
+                    }
                     d
                 }
             });
@@ -961,6 +1097,7 @@ impl App {
         if self.scene_dirty {
             let was_empty = self.scene.is_empty();
             self.scene = Scene::build(&self.doc);
+            self.patch_play_tint();
             r.retain(&self.scene);
             self.scene_dirty = false;
             if was_empty && !self.scene.is_empty() {
@@ -1084,7 +1221,15 @@ impl App {
             flags.push(format!("一時非表示 {}", self.view.hidden.len()));
         }
         let lines = [
-            (format!("Daidalos ビューア — {}", self.title), 15.0, ink),
+            (
+                format!(
+                    "Daidalos ビューア — {}{}",
+                    self.title,
+                    if self.unsaved() { " *" } else { "" }
+                ),
+                15.0,
+                ink,
+            ),
             (
                 format!(
                     "要素 {} | 描画 {} | 表示: {} | {:.0} fps ({:.2} ms) | Undo {} / Redo {}",

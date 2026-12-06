@@ -1,0 +1,22 @@
+[package]
+name = "daidalos-pointcloud"
+description = "点群 dd.pointcloud: PLY・LAS の読み込み、八分木(LOD)、フィルタ、RANSAC の柱の当てはめ、設計との差分"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-view = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }

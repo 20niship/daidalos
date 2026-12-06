@@ -109,6 +109,9 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_struct::COMMANDS.contains(&id)
         || daidalos_qto::COMMANDS.contains(&id)
         || id == "struct.view"
+        || daidalos_civil::COMMANDS.contains(&id)
+        || daidalos_pointcloud::COMMANDS.contains(&id)
+        || daidalos_construct::COMMANDS.contains(&id)
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {
@@ -233,6 +236,11 @@ impl Shell {
 
     /// コマンドを実行する。未実装は理由を出すだけで、実装済みは M4 の単一の経路(`App::command`)を通る
     pub fn run(&mut self, id: &str) {
+        let id = if id == "core.save" && self.app.project_path().is_none() {
+            "core.saveas"
+        } else {
+            id
+        };
         let schema = self
             .app
             .host()
@@ -280,6 +288,12 @@ impl Shell {
                 | "struct.check"
                 | "acme.beam-opt.run"
                 | "qto.compare"
+                | "civil.volume"
+                | "pc.compare"
+                | "pc.fit"
+                | "con.clash"
+                | "con.crane"
+                | "con.qty"
         ) {
             self.bottom = Bottom::Table;
         }
@@ -408,6 +422,9 @@ impl eframe::App for Shell {
         }
         self.app.pump_jobs();
         self.drive(&ctx);
+        if let Some(id) = self.app.take_dialog() {
+            self.run(&id);
+        }
         // 実行中のジョブ(DES)の結果を拾うために、画面を描き直し続ける
         if self.app.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));

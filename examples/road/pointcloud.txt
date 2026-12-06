@@ -1,0 +1,5 @@
+# 点群の例(M11.2)。factory2 を開いた状態で、スキャン → 外れ値除去 → 柱の当てはめ → 設計との差(ヒートマップ)。
+cmd pc.import {"path": "$DATA/scan.ply"}
+cmd pc.filter {"mode": "outlier", "sigma": 3.0}
+cmd pc.fit {}
+cmd pc.compare {"tol_mm": 20}

@@ -227,7 +227,11 @@ impl Shell {
                         if self.ws_id == "factory" {
                             self.declui(ui, t, &daidalos_factory::catalog_panel(), &mut acts);
                         }
-                        if let Some(j) = self.side_domain_panel() {
+                        if let Some(j) = self.side_domain_panel().or_else(|| {
+                            matches!(self.ws_id.as_str(), "civil" | "pc" | "construct")
+                                .then(|| self.domain_panel())
+                                .flatten()
+                        }) {
                             self.declui(ui, t, &j, &mut acts);
                         }
                         ui.add_space(3.0);
@@ -706,6 +710,9 @@ impl Shell {
             "factory" => Some(daidalos_factory::result_panel(&self.app.doc)),
             "struct" => Some(self.struct_result_panel()),
             "qto" => Some(self.qto_compare_panel()),
+            "civil" => Some(daidalos_civil::panel(&self.app.doc)),
+            "pc" => Some(daidalos_pointcloud::panel(&self.app.doc)),
+            "construct" => Some(daidalos_construct::panel(&self.app.doc, self.app.play)),
             _ => None,
         }
     }

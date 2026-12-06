@@ -93,3 +93,75 @@ fn 工場で置いた設備が_ifc_と_dxf_に出る() {
     assert!(std::fs::read_to_string(&dxf).unwrap().contains("HATCH"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn 意匠のプロジェクトを保存して開き直すと同じになる() {
+    let dir = std::env::temp_dir().join(format!("daidalos-save-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("p.dai");
+    let mut app = arch();
+    walls_and_door(&mut app);
+    app.run_line("cmd arch.room").unwrap();
+    assert!(app.unsaved());
+    app.run_line(&format!(r#"cmd core.saveas {{"path": "{}"}}"#, file.display()))
+        .unwrap();
+    assert!(app.status.contains("保存しました"), "{}", app.status);
+    assert!(!app.unsaved());
+    // 変更 → 上書き(差分だけ)
+    app.run_line(r#"cmd arch.door {"offset": 6.0}"#).unwrap();
+    assert!(app.unsaved());
+    app.run_line("cmd core.save").unwrap();
+    assert!(app.status.contains("差分"), "{}", app.status);
+    let walls = daidalos_arch::walls(&app.doc).len();
+    let openings = app.doc.query::<&daidalos_arch::OpeningDef>().iter().count();
+    let rooms = daidalos_arch::rooms(&app.doc);
+
+    let mut other = App::factory2((1000, 700));
+    other
+        .run_line(&format!(r#"cmd core.open {{"path": "{}"}}"#, file.display()))
+        .unwrap();
+    assert!(other.status.contains("開きました"), "{}", other.status);
+    assert_eq!(daidalos_arch::walls(&other.doc).len(), walls);
+    assert_eq!(other.doc.query::<&daidalos_arch::OpeningDef>().iter().count(), openings);
+    assert_eq!(daidalos_arch::rooms(&other.doc).len(), rooms.len());
+    assert!((daidalos_arch::rooms(&other.doc)[0].2 - rooms[0].2).abs() < 1e-9);
+    assert!(!other.unsaved());
+    // 形状も作り直されていて、書き出しに出る
+    let ifc = dir.join("o.ifc");
+    other
+        .run_line(&format!(r#"cmd io.ifc {{"path": "{}"}}"#, ifc.display()))
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&ifc).unwrap().matches("IFCWALL(").count(),
+        walls
+    );
+    // 保存先がないうちの Ctrl S は「名前を付けて保存」を求める
+    let mut fresh = arch();
+    fresh.run_line("cmd core.save").unwrap();
+    assert_eq!(fresh.take_dialog().as_deref(), Some("core.saveas"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn 工場のプロジェクトを保存して開き直す() {
+    let dir = std::env::temp_dir().join(format!("daidalos-save-f-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("f.dai");
+    let mut app = App::factory2((1000, 700));
+    app.new_project("factory");
+    app.run_line(r#"cmd fac.place {"catalog": "machining-center", "x": -8, "y": 5}"#)
+        .unwrap();
+    let n = app.doc.len();
+    app.run_line(&format!(r#"cmd core.saveas {{"path": "{}"}}"#, file.display()))
+        .unwrap();
+    let mut other = App::factory2((1000, 700));
+    other
+        .run_line(&format!(r#"cmd core.open {{"path": "{}"}}"#, file.display()))
+        .unwrap();
+    assert_eq!(other.doc.len(), n, "{}", other.status);
+    assert_eq!(
+        other.doc.query::<&daidalos_factory::Equipment>().iter().count(),
+        app.doc.query::<&daidalos_factory::Equipment>().iter().count()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

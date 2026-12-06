@@ -9,7 +9,10 @@ use daidalos_core::ElementId;
 use serde_json::{Value, json};
 
 /// ビューアが実装しているコマンド。これ以外はレジストリに載るだけで「未実装」
-pub const IMPLEMENTED: [&str; 5] = [
+pub const IMPLEMENTED: [&str; 8] = [
+    "core.save",
+    "core.saveas",
+    "core.open",
     "core.undo",
     "core.redo",
     "core.select.none",
@@ -38,6 +41,9 @@ impl Loader for Builtin {
             "dd.qto" => Ok(Arc::new(self.qto.clone())),
             "dd.arch" => Ok(Arc::new(daidalos_arch::Arch::new(self.selection.clone()))),
             "dd.factory" => Ok(Arc::new(daidalos_factory::Factory::new(self.selection.clone()))),
+            "dd.civil" => Ok(Arc::new(daidalos_civil::civil())),
+            "dd.pointcloud" => Ok(Arc::new(daidalos_pointcloud::Pointcloud)),
+            "dd.construct" => Ok(Arc::new(daidalos_construct::Construct::new(self.selection.clone()))),
             id => Err(format!("{id} の実装はビューアにありません")),
         }
     }
