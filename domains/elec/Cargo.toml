@@ -1,0 +1,24 @@
+[package]
+name = "daidalos-elec"
+description = "電気 dd.elec: 負荷集計・ケーブル・短絡電流・保護協調・照度・単線結線図・盤リスト"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-dag = { workspace = true }
+daidalos-factory = { workspace = true }
+daidalos-view = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rust_xlsxwriter = "0.105.0"
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }

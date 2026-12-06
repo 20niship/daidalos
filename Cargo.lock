@@ -1262,6 +1262,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-elec"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-dag",
+ "daidalos-factory",
+ "daidalos-testkit",
+ "daidalos-view",
+ "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-factory"
 version = "0.1.0"
 dependencies = [
@@ -1339,6 +1355,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-mep"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-elec",
+ "daidalos-geom",
+ "daidalos-testkit",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-pointcloud"
 version = "0.1.0"
 dependencies = [
@@ -1411,9 +1442,11 @@ dependencies = [
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-declui",
+ "daidalos-elec",
  "daidalos-factory",
  "daidalos-io",
  "daidalos-job",
+ "daidalos-mep",
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",
@@ -1505,10 +1538,12 @@ dependencies = [
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-dag",
+ "daidalos-elec",
  "daidalos-factory",
  "daidalos-geom",
  "daidalos-io",
  "daidalos-job",
+ "daidalos-mep",
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",

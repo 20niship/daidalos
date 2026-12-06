@@ -112,6 +112,8 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_civil::COMMANDS.contains(&id)
         || daidalos_pointcloud::COMMANDS.contains(&id)
         || daidalos_construct::COMMANDS.contains(&id)
+        || daidalos_elec::COMMANDS.contains(&id)
+        || daidalos_mep::COMMANDS.contains(&id)
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {
@@ -294,6 +296,16 @@ impl Shell {
                 | "con.clash"
                 | "con.crane"
                 | "con.qty"
+                | "mep.size"
+                | "mep.pressure"
+                | "mep.clash"
+                | "mep.load"
+                | "el.load"
+                | "el.cable"
+                | "el.short"
+                | "el.coord"
+                | "el.light"
+                | "el.panel"
         ) {
             self.bottom = Bottom::Table;
         }

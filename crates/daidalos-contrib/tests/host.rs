@@ -59,8 +59,8 @@ fn mock_plugins_all_registered() {
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view
-    assert_eq!(h.registry().len(), 141);
+    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep)
+    assert_eq!(h.registry().len(), 142);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -84,13 +84,20 @@ fn mock_plugins_all_registered() {
     );
     // ID は hashira.* でなく dd.*
     assert!(h.plugin("dd.struct").is_some() && h.plugins().iter().all(|p| !p.id().starts_with("hashira")));
-    // モックのショートカットはぶつからない。Section は dd.struct と acme.beam-opt の両方が書くので表示する
+    // モックのショートカットはぶつからない。Line は dd.mep と dd.struct、Section は dd.struct と acme.beam-opt が書くので表示する
     assert_eq!(
         h.conflicts(),
-        [Conflict::Write {
-            component: "Section".into(),
-            plugins: vec!["dd.struct".into(), "acme.beam-opt".into()]
-        }]
+        [
+            // ダクトも構造の部材も Line(両端)を書く
+            Conflict::Write {
+                component: "Line".into(),
+                plugins: vec!["dd.mep".into(), "dd.struct".into()]
+            },
+            Conflict::Write {
+                component: "Section".into(),
+                plugins: vec!["dd.struct".into(), "acme.beam-opt".into()]
+            }
+        ]
     );
     let r = h.registry();
     assert_eq!(r.get("arch.wall").unwrap().key.as_deref(), Some("Shift W"));
@@ -489,7 +496,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 141 + 1000);
+    assert_eq!(h.registry().len(), 142 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

@@ -25,6 +25,8 @@ daidalos-qto = { workspace = true }
 daidalos-civil = { workspace = true }
 daidalos-pointcloud = { workspace = true }
 daidalos-construct = { workspace = true }
+daidalos-elec = { workspace = true }
+daidalos-mep = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }

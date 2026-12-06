@@ -19,6 +19,8 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     daidalos_civil::register(&mut doc);
     daidalos_pointcloud::register(&mut doc);
     daidalos_construct::register(&mut doc);
+    daidalos_elec::register(&mut doc);
+    daidalos_mep::register(&mut doc);
     wire(doc)
 }
 
@@ -28,6 +30,7 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
     daidalos_testkit::rules(&mut dag, &doc).expect("導出は循環しない");
     daidalos_arch::rules(&mut dag, &doc).expect("導出は循環しない");
     daidalos_factory::rules(&mut dag, &doc).expect("導出は循環しない");
+    daidalos_elec::rules(&mut dag, &doc).expect("導出は循環しない");
     let geom = Geom::new(
         Arc::new(|d, i| {
             daidalos_arch::spec(d, i)
@@ -59,6 +62,8 @@ pub fn open(path: &std::path::Path) -> Result<(Document, Dag, Geom), String> {
     daidalos_pointcloud::register(&mut doc);
     daidalos_construct::register(&mut doc);
     daidalos_struct::register(&mut doc);
+    daidalos_elec::register(&mut doc);
+    daidalos_mep::register(&mut doc);
     daidalos_io::register_components(&mut doc);
     let mut store = daidalos_store::Store::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     store.load(&mut doc).map_err(|e| format!("{}: {e}", path.display()))?;
