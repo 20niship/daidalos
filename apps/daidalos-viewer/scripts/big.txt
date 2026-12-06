@@ -1,0 +1,9 @@
+# 10 万要素のダミー工場(--big 100000)
+wait 5
+shot 20-100k-elements.png
+drag left 700 500 900 520 10
+wait 5
+shot 20b-100k-orbit.png
+wheel 800 500 6
+wait 5
+shot 20c-100k-zoom-lod.png

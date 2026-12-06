@@ -1,0 +1,24 @@
+[package]
+name = "daidalos-viewer"
+description = "M3 のビューア: factory2 を 3D と平面図で表示し、マウスとキーで操作する。--script で同じ入力処理をヘッドレスで動かす"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-dag = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-testkit = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-render = { workspace = true }
+serde_json = { workspace = true }
+wgpu = { workspace = true }
+winit = { workspace = true }
+pollster = { workspace = true }

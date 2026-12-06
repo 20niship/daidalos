@@ -1,0 +1,74 @@
+# GIF 用の連番フレーム(--out は作業用のディレクトリにする)
+wait 1
+rec orbit-pick
+wait 3
+drag left 600 500 900 500 30
+wait 3
+click_el 大梁 YC 4-5
+wait 6
+shift_click_el 大梁 YC 5-6
+wait 6
+key Z
+wait 8
+rec off
+
+key 9
+click_el 大梁 YC 4-5
+key Z
+wheel 800 500 -1
+drag left 800 500 800 540 5
+rec edit-undo-redo
+wait 6
+key E
+wait 4
+key E
+wait 4
+key E
+wait 4
+key E
+wait 4
+key E
+wait 4
+key E
+wait 8
+key Ctrl Z
+wait 4
+key Ctrl Z
+wait 4
+key Ctrl Z
+wait 4
+key Ctrl Z
+wait 4
+key Ctrl Z
+wait 4
+key Ctrl Z
+wait 8
+key Ctrl Y
+wait 4
+key Ctrl Y
+wait 4
+key Ctrl Y
+wait 8
+rec off
+
+key Esc
+key 9
+rec plan-split
+wait 4
+key P
+wait 6
+click_plan_el 柱 X5-YC
+wait 4
+shift_click_plan_el マシニングセンタ #2
+wait 6
+key P
+wait 8
+key 2
+wait 4
+key S
+wait 8
+key S
+wait 4
+key P
+wait 4
+rec off

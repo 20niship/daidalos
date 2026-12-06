@@ -1,0 +1,21 @@
+[package]
+name = "daidalos-view"
+description = "ビュー: カメラ、選択、断面ボックス、表示/非表示、カテゴリ、ビュー定義、2D 図面(平面図の自動生成・2D ピッキング・SVG)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-geom = { workspace = true }
+geo = { workspace = true }
+glam = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }
+daidalos-store = { workspace = true }

@@ -17,6 +17,8 @@ allow = [
   "Zlib",
   "MPL-2.0",
   "Unicode-3.0",
+  # MIT と同等。wgpu・winit 経由の libloading など
+  "ISC",
 ]
 confidence-threshold = 0.9
 # 方針として許可しておく(今は使っていないものも含む)

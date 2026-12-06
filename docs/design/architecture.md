@@ -42,7 +42,10 @@
 | `daidalos-store` | `.dai`(SQLite)の保存・読み込み・差分保存([file-format.md](file-format.md)) |
 | `daidalos-geom` | 段 A・B の形状、BVH、断面、干渉(M2) |
 | `daidalos-kernel` | 段 C: `Modelling` トレイト越しに SolidCore で B-rep、非同期キュー、計測(M2) |
-| `daidalos-testkit` | サンプルモデル(`factory2()`) |
+| `daidalos-view` | カメラ・選択・断面ボックス・分離・カテゴリ表示、ビュー定義(`ViewDef`)、2D 図面(`Drawing`)と平面図の自動生成(M3) |
+| `daidalos-render` | wgpu の描画: インスタンシング、MSAA、エッジ、表示スタイル、ID バッファのピッキング、カリングと LOD、2D 図面と文字、PNG 書き出し(M3) |
+| `daidalos-testkit` | サンプルモデル(`factory2()`)、10 万要素のダミー工場(`dummy_factory(n)`) |
+| `apps/daidalos-viewer` | winit のビューア。操作スクリプトでヘッドレスに画面を撮れる(M3) |
 
 - 要素は bevy の Entity だが、外へは永続の `ElementId`(u64、削除しても再利用しない)だけを見せる
 - 変更はすべて `Tx` を通す。1 つの Tx が 1 つの Undo。差分は変更前後の値(JSON)で持つ。commit せずに捨てた Tx は元に戻す

@@ -415,6 +415,86 @@ pub fn synthetic_beams(n: usize) -> Document {
     doc
 }
 
+/// 描画ベンチ用のダミー工場: 6 m 格子 × 4 層に柱・X 梁・Y 梁・設備を並べ、ちょうど `n` 要素にする
+pub fn dummy_factory(n: usize) -> Document {
+    const BAY: f64 = 6.0;
+    const STORY: f64 = 4.0;
+    const LEVELS: usize = 4;
+    let mut doc = Document::new();
+    register(&mut doc);
+    let mut tx = doc.begin("ダミー工場を生成");
+    let cells = n.div_ceil(4 * LEVELS);
+    let g = (cells as f64).sqrt().ceil() as usize;
+    let o = -(g as f64) * BAY / 2.0;
+    let mut k = 0;
+    'outer: for lv in 0..LEVELS {
+        let z = lv as f64 * STORY;
+        for c in 0..g * g {
+            let (x, y) = (o + (c % g) as f64 * BAY, o + (c / g) as f64 * BAY);
+            for part in 0..4 {
+                if k == n {
+                    break 'outer;
+                }
+                k += 1;
+                let id = tx.spawn();
+                let (kind, cat, line, sec) = match part {
+                    0 => (Kind::Column, "構造柱", ([x, y, z], [x, y, z + STORY]), "□-300×300×12"),
+                    1 => (
+                        Kind::Beam,
+                        "構造フレーム",
+                        ([x, y, z + STORY], [x + BAY, y, z + STORY]),
+                        "H-300×150",
+                    ),
+                    2 => (
+                        Kind::Beam,
+                        "構造フレーム",
+                        ([x, y, z + STORY], [x, y + BAY, z + STORY]),
+                        "H-300×150",
+                    ),
+                    _ => (Kind::Equipment, "生産設備", ([x + 3.0, y + 3.0, z], [0.0; 3]), ""),
+                };
+                tx.set(id, kind).unwrap();
+                tx.set(id, Name(format!("{cat} {k}"))).unwrap();
+                tx.set(id, Category(cat.into())).unwrap();
+                if kind == Kind::Equipment {
+                    tx.set(
+                        id,
+                        Transform {
+                            translation: line.0,
+                            rotation_z: 0.0,
+                        },
+                    )
+                    .unwrap();
+                    tx.set(id, Size([2.0 + (k % 3) as f64 * 0.5, 1.5, 1.2 + (k % 4) as f64 * 0.4]))
+                        .unwrap();
+                } else {
+                    tx.set(
+                        id,
+                        Line {
+                            start: line.0,
+                            end: line.1,
+                        },
+                    )
+                    .unwrap();
+                    tx.set(id, Section(sec.into())).unwrap();
+                }
+            }
+        }
+    }
+    tx.commit(Op::new("testkit.dummy_factory", Source::Api));
+    doc
+}
+
+/// 形状つきの [`dummy_factory`]
+pub fn dummy_factory_with_geometry(n: usize) -> (Document, Dag, Geom) {
+    let mut doc = dummy_factory(n);
+    let mut dag = Dag::new();
+    let g = geometry(&mut dag, &mut doc, None);
+    dag.recompute(&mut doc);
+    g.finish(&mut doc);
+    (doc, dag, g)
+}
+
 /// 形状の作り方(`daidalos-geom` に渡す)。読む component は [`GEOM_INPUTS`]
 pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
     let line = || doc.get::<Line>(id);
@@ -584,6 +664,12 @@ mod tests {
             .1
             .0;
         assert!((r - 125e3 / 1910e-6 / FB).abs() < 1e-9);
+    }
+
+    #[test]
+    fn dummy_factory_has_n() {
+        let (doc, _, _) = dummy_factory_with_geometry(1000);
+        assert_eq!(doc.query::<&daidalos_geom::Geometry>().iter().count(), 1000);
     }
 
     #[test]
