@@ -114,6 +114,9 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_construct::COMMANDS.contains(&id)
         || daidalos_elec::COMMANDS.contains(&id)
         || daidalos_mep::COMMANDS.contains(&id)
+        || daidalos_cfd::COMMANDS.contains(&id)
+        || daidalos_env::COMMANDS.contains(&id)
+        || daidalos_rd::COMMANDS.contains(&id)
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {
@@ -306,6 +309,9 @@ impl Shell {
                 | "el.coord"
                 | "el.light"
                 | "el.panel"
+                | "cfd.run"
+                | "env.isochrone"
+                | "env.energy"
         ) {
             self.bottom = Bottom::Table;
         }

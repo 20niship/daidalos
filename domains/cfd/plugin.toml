@@ -1,4 +1,4 @@
-# 気流解析。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 気流解析。実装は domains/cfd(daidalos-cfd)。GPU-LBM・ジョブ実行・OpenFOAM の読み戻しは未実装
 id = "dd.cfd"
 name = "気流解析"
 version = "0.1.0"
@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:cfd", "onCommand:cfd.*"]
 
 [permissions]
-read = ["Kind", "Transform"]
-write = ["CfdDomain", "BoundaryCondition", "HeatSource"]
+read = ["Kind", "Transform", "Terminal", "Equipment", "CfdResult"]
+write = ["CfdDomain", "BoundaryCondition", "HeatSource", "CfdResult", "CfdProbe"]
 net = false
 fs = []
 
@@ -27,12 +27,116 @@ yomi = "かいせきりょういき"
 group = "設定"
 workspaces = ["cfd"]
 
+[[contributes.commands.args]]
+name = "min"
+type = "string"
+title = "最小点"
+description = "x,y,z(m)。max と一緒に指定。省略すると建物の内部"
+
+[[contributes.commands.args]]
+name = "max"
+type = "string"
+title = "最大点"
+description = "x,y,z(m)"
+
+[[contributes.commands.args]]
+name = "cell"
+type = "number"
+title = "格子の間隔 m"
+description = ""
+default = 2.0
+
 [[contributes.commands]]
 id = "cfd.bc"
 title = "境界条件"
 yomi = "きょうかいじょうけん"
 group = "設定"
 workspaces = ["cfd"]
+
+[[contributes.commands.args]]
+name = "auto"
+type = "boolean"
+title = "設備から作る"
+description = "吹出口・排気口(mep.terminal)から境界条件を作り直す"
+default = false
+
+[[contributes.commands.args]]
+name = "supply_temp"
+type = "number"
+title = "給気温度 ℃"
+description = "auto のとき"
+default = 20.0
+
+[[contributes.commands.args]]
+name = "role"
+type = "string"
+title = "種類"
+description = "supply 給気 / exhaust 排気"
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "x"
+description = "m"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "z"
+description = "m"
+
+[[contributes.commands.args]]
+name = "w"
+type = "number"
+title = "幅 m"
+description = ""
+default = 1.0
+
+[[contributes.commands.args]]
+name = "d"
+type = "number"
+title = "奥行 m"
+description = ""
+default = 1.0
+
+[[contributes.commands.args]]
+name = "h"
+type = "number"
+title = "高さ m"
+description = "0 なら 1 層"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "向き"
+description = "x,y,z。省略すると給気は下、排気は上"
+
+[[contributes.commands.args]]
+name = "flow"
+type = "number"
+title = "風量 m³/h"
+description = ""
+default = 0.0
+
+[[contributes.commands.args]]
+name = "temp"
+type = "number"
+title = "給気温度 ℃"
+description = ""
+default = 20.0
+
+[[contributes.commands.args]]
+name = "label"
+type = "string"
+title = "名前"
+description = ""
 
 [[contributes.commands]]
 id = "cfd.heat"
@@ -41,12 +145,70 @@ yomi = "はつねつげん"
 group = "設定"
 workspaces = ["cfd"]
 
+[[contributes.commands.args]]
+name = "factor"
+type = "number"
+title = "発熱率"
+description = "設備の消費電力のうち熱になる割合(自動のとき)"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "kw"
+type = "number"
+title = "発熱 kW"
+description = "位置と一緒に指定すると 1 つ置く"
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "x"
+description = "m"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "z"
+description = "m"
+
+[[contributes.commands.args]]
+name = "w"
+type = "number"
+title = "幅 m"
+description = ""
+default = 1.0
+
+[[contributes.commands.args]]
+name = "d"
+type = "number"
+title = "奥行 m"
+description = ""
+default = 1.0
+
+[[contributes.commands.args]]
+name = "h"
+type = "number"
+title = "高さ m"
+description = ""
+default = 1.0
+
 [[contributes.commands]]
 id = "cfd.mesh"
 title = "格子を生成"
 yomi = "こうしをせいせい"
 group = "格子"
 workspaces = ["cfd"]
+
+[[contributes.commands.args]]
+name = "cell"
+type = "number"
+title = "格子の間隔 m"
+description = "省略すると今の値"
 
 [[contributes.commands]]
 id = "cfd.run"
@@ -55,12 +217,31 @@ yomi = "かいせきをじっこう"
 group = "解析"
 workspaces = ["cfd"]
 
+[[contributes.commands.args]]
+name = "steps"
+type = "number"
+title = "ステップ数"
+description = "100 ステップごとに温度と残差を更新"
+default = 3000.0
+
 [[contributes.commands]]
 id = "cfd.contour"
 title = "断面コンター"
 yomi = "だんめんこんたー"
 group = "結果"
 workspaces = ["cfd"]
+
+[[contributes.commands.args]]
+name = "quantity"
+type = "string"
+title = "表示する量"
+description = "speed 風速 / temp 温度。何も指定しないと切り替え"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "断面の高さ m"
+description = ""
 
 [[contributes.commands]]
 id = "cfd.stream"
@@ -69,12 +250,42 @@ yomi = "りゅうせん"
 group = "結果"
 workspaces = ["cfd"]
 
+[[contributes.commands.args]]
+name = "on"
+type = "boolean"
+title = "表示"
+description = "省略すると切り替え"
+
 [[contributes.commands]]
 id = "cfd.probe"
 title = "プローブ"
 yomi = "ぷろーぶ"
 group = "結果"
 workspaces = ["cfd"]
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "x"
+description = "m"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "z"
+description = "m"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
 
 [[contributes.menus]]
 command = "cfd.domain"

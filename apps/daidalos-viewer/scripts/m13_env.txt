@@ -1,0 +1,5 @@
+# M13 環境の画面確認用(DAIDALOS_SHOTS_STEPS の run:<このファイル>)。準工業地域・東京の敷地(90 m × 50 m)に factory2(H = 12 m)を置いて、冬至の等時間日影図と規制判定を出し、日射量と省エネの入力値も集計する
+cmd env.shadow {"lat": 35.68, "lon": 139.77, "zone": "準工業地域", "boundary": "-45,-25,45,25"}
+cmd env.solar {}
+cmd env.energy {}
+cmd env.isochrone {}

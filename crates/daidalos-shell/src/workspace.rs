@@ -52,7 +52,8 @@ pub struct Ws {
 /// ワークスペースごとのビューの種類。`plan` 系は平面図、`struct` は 3D + 平面図、残りは 3D
 pub fn default_layout(id: &str) -> Layout {
     match id {
-        "arch" | "mep" | "elec" | "civil" | "qto" | "pc" | "construct" | "factory" | "dev" => Layout::Plan,
+        "arch" | "mep" | "elec" | "civil" | "qto" | "pc" | "construct" | "factory" | "dev" | "cfd" | "env"
+        | "render" => Layout::Plan,
         "struct" => Layout::Frame,
         _ => Layout::ThreeD,
     }
@@ -61,7 +62,7 @@ pub fn default_layout(id: &str) -> Layout {
 /// ワークスペースを切り替えたときに開くサイドパネル
 pub fn default_panel(id: &str) -> SideTab {
     match id {
-        "struct" | "arch" | "env" => SideTab::Categories,
+        "struct" | "arch" => SideTab::Categories,
         "dev" => SideTab::Commands,
         _ => SideTab::Browser,
     }

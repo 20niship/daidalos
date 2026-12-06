@@ -1,0 +1,10 @@
+# M13 パースの画面確認用(DAIDALOS_SHOTS_STEPS の run:<このファイル>)。カメラ 3 つ・マテリアル・夏至 10 時の太陽で、外観 南東をパストレースする
+cmd rd.camera {"kind": "外観", "name": "外観 南東"}
+cmd rd.camera {"kind": "鳥瞰", "name": "鳥瞰"}
+cmd rd.camera {"kind": "内観", "name": "内観 製造エリア"}
+cmd rd.material {"target": "Wall", "color": "#e9e4d8", "rough": 0.75}
+cmd rd.material {"target": "Equipment", "color": "#c0392b", "rough": 0.4, "metal": 0.2}
+cmd rd.sun {"month": 6, "day": 21, "hour": 10}
+cmd rd.env {"sky": "晴天", "width": 960, "height": 540, "spp": 128}
+cmd rd.start {"camera": "外観 南東", "wait": true}
+cmd rd.save {"path": "/tmp/claude-1000/s/404053283110/scratchpad/ws-render.png"}

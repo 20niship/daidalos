@@ -1,4 +1,4 @@
-# パース。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# パース。実装は domains/render(daidalos-rd)。CPU のパストレーサ。GPU(wgpu compute)・ラスタ PBR プレビューは未実装
 id = "dd.render"
 name = "パース"
 version = "0.1.0"
@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:render", "onCommand:rd.*"]
 
 [permissions]
-read = ["Kind", "Transform"]
-write = ["Camera", "Appearance"]
+read = ["Kind", "Category", "Geometry", "Camera", "Appearance", "RenderSettings"]
+write = ["Camera", "Appearance", "RenderSettings", "RenderRecord"]
 net = false
 fs = ["$project/renders"]
 
@@ -27,12 +27,74 @@ yomi = "かめらをついか"
 group = "カメラ"
 workspaces = ["render"]
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+description = "外観 / 内観 / 鳥瞰"
+
+[[contributes.commands.args]]
+name = "pos"
+type = "string"
+title = "視点"
+description = "x,y,z(m)。省略すると種類ごとの既定"
+
+[[contributes.commands.args]]
+name = "target"
+type = "string"
+title = "注視点"
+description = "x,y,z(m)"
+
+[[contributes.commands.args]]
+name = "focal"
+type = "number"
+title = "焦点距離 mm"
+description = "35 mm 判"
+
 [[contributes.commands]]
 id = "rd.material"
 title = "マテリアル"
 yomi = "まてりある"
 group = "外観"
 workspaces = ["render"]
+
+[[contributes.commands.args]]
+name = "target"
+type = "string"
+title = "対象"
+description = "Wall・Roof・Equipment などの種類かカテゴリ名"
+
+[[contributes.commands.args]]
+name = "color"
+type = "string"
+title = "色"
+description = "#rrggbb"
+
+[[contributes.commands.args]]
+name = "rough"
+type = "number"
+title = "粗さ"
+description = "0〜1"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "metal"
+type = "number"
+title = "金属"
+description = "0〜1"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "texture"
+type = "string"
+title = "テクスチャ"
+description = "ファイル名(USD に書く)"
 
 [[contributes.commands]]
 id = "rd.sun"
@@ -41,12 +103,78 @@ yomi = "にっしょう じこく"
 group = "外観"
 workspaces = ["render"]
 
+[[contributes.commands.args]]
+name = "month"
+type = "number"
+title = "月"
+description = ""
+
+[[contributes.commands.args]]
+name = "day"
+type = "number"
+title = "日"
+description = ""
+
+[[contributes.commands.args]]
+name = "hour"
+type = "number"
+title = "時刻"
+description = "地方標準時"
+
+[[contributes.commands.args]]
+name = "lat"
+type = "number"
+title = "緯度 °"
+description = ""
+
+[[contributes.commands.args]]
+name = "lon"
+type = "number"
+title = "経度 °"
+description = ""
+
 [[contributes.commands]]
 id = "rd.env"
 title = "背景・空"
 yomi = "はいけい そら"
 group = "外観"
 workspaces = ["render"]
+
+[[contributes.commands.args]]
+name = "sky"
+type = "string"
+title = "空"
+description = "晴天 / 曇天 / 夕景"
+
+[[contributes.commands.args]]
+name = "exposure"
+type = "number"
+title = "露出"
+description = ""
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "幅 px"
+description = ""
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ px"
+description = ""
+
+[[contributes.commands.args]]
+name = "spp"
+type = "number"
+title = "サンプル数"
+description = ""
+
+[[contributes.commands.args]]
+name = "denoise"
+type = "boolean"
+title = "デノイズ"
+description = ""
 
 [[contributes.commands]]
 id = "rd.start"
@@ -56,13 +184,49 @@ group = "レンダリング"
 workspaces = ["render"]
 undo = false
 
+[[contributes.commands.args]]
+name = "camera"
+type = "string"
+title = "カメラ"
+description = "省略すると使用中のカメラ"
+
+[[contributes.commands.args]]
+name = "spp"
+type = "number"
+title = "サンプル数"
+description = ""
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "幅 px"
+description = ""
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ px"
+description = ""
+
+[[contributes.commands.args]]
+name = "wait"
+type = "boolean"
+title = "終わるまで待つ"
+description = ""
+default = false
+
 [[contributes.commands]]
 id = "rd.save"
 title = "画像を保存"
 yomi = "がぞうをほぞん"
 group = "出力"
 workspaces = ["render"]
-undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先"
+description = "拡張子 png か exr"
 
 [[contributes.commands]]
 id = "rd.movie"
@@ -72,12 +236,65 @@ group = "出力"
 workspaces = ["render"]
 undo = false
 
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "フォルダ"
+description = "連番画像の出力先"
+
+[[contributes.commands.args]]
+name = "frames"
+type = "number"
+title = "枚数"
+description = ""
+default = 24.0
+
+[[contributes.commands.args]]
+name = "fps"
+type = "number"
+title = "fps"
+description = ""
+default = 24.0
+
+[[contributes.commands.args]]
+name = "spp"
+type = "number"
+title = "サンプル数"
+description = ""
+default = 4.0
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "幅 px"
+description = ""
+default = 320.0
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ px"
+description = ""
+default = 180.0
+
+[[contributes.commands.args]]
+name = "camera"
+type = "string"
+title = "カメラ"
+description = ""
+
 [[contributes.commands]]
 id = "rd.usd"
 title = "USD で書き出し"
 yomi = "ゆーえすでぃーでかきだし"
 group = "出力"
 workspaces = ["render"]
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先(.usda)"
+description = ""
 
 [[contributes.menus]]
 command = "rd.camera"

@@ -1,0 +1,22 @@
+[package]
+name = "daidalos-cfd"
+description = "流体 dd.cfd: 解析領域・境界条件・発熱源・ボクセル格子、格子ボルツマン法(D3Q19・Smagorinsky の LES)と温度の輸送、断面コンター・流線・プローブ"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-elec = { workspace = true }
+daidalos-mep = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-testkit = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

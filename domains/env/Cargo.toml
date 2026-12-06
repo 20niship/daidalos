@@ -1,0 +1,21 @@
+[package]
+name = "daidalos-env"
+description = "環境 dd.env: 太陽位置・日影図・等時間日影図・規制判定・天空率・日射量・省エネ(BEI)の入力集計・日影図の PDF"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-elec = { workspace = true }
+daidalos-mep = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-testkit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

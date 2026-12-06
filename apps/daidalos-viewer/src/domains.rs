@@ -21,6 +21,9 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     daidalos_construct::register(&mut doc);
     daidalos_elec::register(&mut doc);
     daidalos_mep::register(&mut doc);
+    daidalos_cfd::register(&mut doc);
+    daidalos_env::register(&mut doc);
+    daidalos_rd::register(&mut doc);
     wire(doc)
 }
 
@@ -64,6 +67,9 @@ pub fn open(path: &std::path::Path) -> Result<(Document, Dag, Geom), String> {
     daidalos_struct::register(&mut doc);
     daidalos_elec::register(&mut doc);
     daidalos_mep::register(&mut doc);
+    daidalos_cfd::register(&mut doc);
+    daidalos_env::register(&mut doc);
+    daidalos_rd::register(&mut doc);
     daidalos_io::register_components(&mut doc);
     let mut store = daidalos_store::Store::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     store.load(&mut doc).map_err(|e| format!("{}: {e}", path.display()))?;
