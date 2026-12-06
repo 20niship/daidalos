@@ -61,6 +61,9 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 dbg_macro = "warn"
 
-# solidcraft はテストでも最適化しないと遅い
-[profile.dev.package."*"]
+# ビルドの設定は 1 つに固定する。dev / test / run を同じ設定にして、差分ビルドと依存のキャッシュを共有する
+# (--release と切り替えるとビルドが丸ごと 2 つになるので、日常の作業では --release を使わない)
+[profile.dev]
 opt-level = 2
+debug = 0
+incremental = true
