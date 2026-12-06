@@ -100,7 +100,12 @@ pub fn build(host: &Host, cx: &Context, implemented: &dyn Fn(&str) -> bool) -> R
             .map(|c| (c.group.clone(), c))
             .collect();
         let kind = cx.selection.iter().max_by_key(|(_, n)| **n).map(|(k, _)| kind_label(k));
-        (!items.is_empty()).then(|| (format!("修正 | {}", kind.unwrap_or("要素")), groups(items, cx, implemented)))
+        (!items.is_empty()).then(|| {
+            (
+                format!("修正 | {}", kind.unwrap_or("要素")),
+                groups(items, cx, implemented),
+            )
+        })
     };
     Ribbon {
         groups: ribbon_groups,
@@ -113,8 +118,7 @@ pub fn wrap_label(s: &str, width: f32, font: f32) -> Vec<String> {
     let w = |c: char| if c.is_ascii() { font * 0.55 } else { font };
     let mut lines: Vec<String> = vec![String::new()];
     let mut x = 0.0;
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
+    for c in s.chars() {
         if x + w(c) > width {
             if lines.len() == 2 {
                 // 2 行目の末尾を「…」に置き換える
@@ -160,10 +164,24 @@ mod tests {
     fn when_が偽なら無効で理由が付く() {
         let host = test_host();
         let r = build(&host, &Context::new("arch"), &all);
-        let b = r.groups.iter().flat_map(|g| &g.buttons).find(|b| b.id == "arch.door").unwrap();
-        assert!(b.disabled.as_deref().is_some_and(|s| s.contains("壁")), "{:?}", b.disabled);
+        let b = r
+            .groups
+            .iter()
+            .flat_map(|g| &g.buttons)
+            .find(|b| b.id == "arch.door")
+            .unwrap();
+        assert!(
+            b.disabled.as_deref().is_some_and(|s| s.contains("壁")),
+            "{:?}",
+            b.disabled
+        );
         let r = build(&host, &Context::new("arch").select("Wall", 1), &all);
-        let b = r.groups.iter().flat_map(|g| &g.buttons).find(|b| b.id == "arch.door").unwrap();
+        let b = r
+            .groups
+            .iter()
+            .flat_map(|g| &g.buttons)
+            .find(|b| b.id == "arch.door")
+            .unwrap();
         assert_eq!(b.disabled, None);
     }
 
@@ -191,7 +209,10 @@ mod tests {
     #[test]
     fn 大小ボタンの割り当て() {
         assert!((0..3).all(|i| is_large(i, 3)));
-        assert_eq!((0..5).map(|i| is_large(i, 5)).collect::<Vec<_>>(), [true, true, false, false, false]);
+        assert_eq!(
+            (0..5).map(|i| is_large(i, 5)).collect::<Vec<_>>(),
+            [true, true, false, false, false]
+        );
     }
 
     #[test]

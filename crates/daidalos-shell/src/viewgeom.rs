@@ -1,7 +1,7 @@
 //! ビューポート周りの幾何(egui 非依存): カーソルの座標、ナビゲーションキューブ。
 
-use daidalos_view::{Camera, Preset};
 use daidalos_render::Xform2;
+use daidalos_view::{Camera, Preset};
 use glam::{DVec3, DVec4};
 
 /// 3D ビュー(画面 `w × h` px)のカーソルが指す、地面(z = 0)の点(m)。地面と交わらなければ `None`

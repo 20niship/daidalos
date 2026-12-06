@@ -393,9 +393,7 @@ impl App {
     pub fn command_args(&mut self, id: &str, args: serde_json::Value) {
         self.note_selection();
         let cx = self.context();
-        let r = self
-            .host
-            .execute(&mut self.doc, &cx, id, args, Source::Ui);
+        let r = self.host.execute(&mut self.doc, &cx, id, args, Source::Ui);
         match r {
             Ok(Dispatch::Done(v)) => {
                 match id {

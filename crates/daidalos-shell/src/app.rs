@@ -115,7 +115,9 @@ impl Shell {
         let first = wss.first().cloned().expect("ワークスペースが 1 つはある");
         app.workspace = first.id.clone();
         app.set_layout(first.layout);
-        let def = app.view.to_def(daidalos_view::ViewKind::ThreeD, daidalos_viewer::SCALE as u32);
+        let def = app
+            .view
+            .to_def(daidalos_view::ViewKind::ThreeD, daidalos_viewer::SCALE as u32);
         let mut sh = Shell {
             rs,
             r,

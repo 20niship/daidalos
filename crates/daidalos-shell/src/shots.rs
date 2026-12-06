@@ -83,7 +83,13 @@ impl Shell {
                 })
             }
             "tab" => self.shot_new_tab(),
-            "bottom" => self.bottom = if v == "python" { crate::app::Bottom::Python } else { crate::app::Bottom::Log },
+            "bottom" => {
+                self.bottom = if v == "python" {
+                    crate::app::Bottom::Python
+                } else {
+                    crate::app::Bottom::Log
+                }
+            }
             "cmd" => self.run(v),
             _ => eprintln!("不明な手順: {step}"),
         }
@@ -95,7 +101,9 @@ impl Shell {
         ctx.request_repaint();
         let got = s.got.lock().expect("lock").take();
         if let Some(img) = got {
-            let name = s.i.checked_sub(1).map_or("start".to_string(), |j| s.steps[j].replace([':', '/'], "-"));
+            let name =
+                s.i.checked_sub(1)
+                    .map_or("start".to_string(), |j| s.steps[j].replace([':', '/'], "-"));
             save(&s.dir.join(format!("{:02}-{name}.png", s.i)), &img);
             s.i += 1;
             s.asked = false;

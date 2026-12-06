@@ -3,16 +3,16 @@
 
 mod app;
 mod chrome;
-mod panels;
-mod shots;
-mod viewport;
 pub mod inspector;
 pub mod layout;
 pub mod palette;
+mod panels;
 pub mod ribbon;
+mod shots;
 pub mod theme;
 pub mod tree;
 pub mod viewgeom;
+mod viewport;
 pub mod workspace;
 
 pub use app::run;

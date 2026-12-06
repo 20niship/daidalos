@@ -13,7 +13,12 @@ pub enum SideTab {
 }
 
 impl SideTab {
-    pub const ALL: [SideTab; 4] = [SideTab::Browser, SideTab::Categories, SideTab::Commands, SideTab::Addins];
+    pub const ALL: [SideTab; 4] = [
+        SideTab::Browser,
+        SideTab::Categories,
+        SideTab::Commands,
+        SideTab::Addins,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {

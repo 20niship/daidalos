@@ -2,7 +2,10 @@
 
 use daidalos_view::{Style, ViewKind};
 use daidalos_viewer::{Button, Input, Layout as ViewLayout, SCALE};
-use egui::{Align, Align2, Color32, Event, FontId, Key, Layout, Panel, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui, load::SizedTexture, vec2};
+use egui::{
+    Align, Align2, Color32, Event, FontId, Key, Layout, Panel, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui,
+    load::SizedTexture, vec2,
+};
 
 use crate::app::{DocTab, Shell, fill};
 use crate::theme::Theme;
@@ -76,7 +79,11 @@ impl Shell {
             return;
         }
         self.tabs.remove(i);
-        let to = if self.tab > i || self.tab >= self.tabs.len() { self.tab.saturating_sub(1) } else { self.tab };
+        let to = if self.tab > i || self.tab >= self.tabs.len() {
+            self.tab.saturating_sub(1)
+        } else {
+            self.tab
+        };
         self.tab = usize::MAX;
         self.switch_tab(to.min(self.tabs.len() - 1));
         if self.tab == usize::MAX {
@@ -99,24 +106,31 @@ impl Shell {
         let mut pick = None;
         let mut close = None;
         let mut open = false;
-        Panel::top("doctabs").exact_size(26.0).frame(fill(t.panel2)).show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let many = self.tabs.len() > 1;
-                for (i, tab) in self.tabs.iter().enumerate() {
-                    let on = i == self.tab;
-                    if ui.selectable_label(on, &tab.name).clicked() {
-                        pick = Some(i);
+        Panel::top("doctabs")
+            .exact_size(26.0)
+            .frame(fill(t.panel2))
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    let many = self.tabs.len() > 1;
+                    for (i, tab) in self.tabs.iter().enumerate() {
+                        let on = i == self.tab;
+                        if ui.selectable_label(on, &tab.name).clicked() {
+                            pick = Some(i);
+                        }
+                        if many && ui.small_button("×").on_hover_text("タブを閉じる").clicked() {
+                            close = Some(i);
+                        }
                     }
-                    if many && ui.small_button("×").on_hover_text("タブを閉じる").clicked() {
-                        close = Some(i);
+                    if ui
+                        .small_button("＋")
+                        .on_hover_text("今のビューを新しいタブで開く")
+                        .clicked()
+                    {
+                        open = true;
                     }
-                }
-                if ui.small_button("＋").on_hover_text("今のビューを新しいタブで開く").clicked() {
-                    open = true;
-                }
+                });
             });
-        });
         if let Some(i) = close {
             self.close_tab(i);
         } else if let Some(i) = pick {
@@ -147,7 +161,8 @@ impl Shell {
                         ui.selectable_value(&mut self.app.view.style, s, s.label());
                     }
                 });
-            ui.toggle_value(&mut self.sun, "日照").on_hover_text("日照の表示は M10(環境)で入る");
+            ui.toggle_value(&mut self.sun, "日照")
+                .on_hover_text("日照の表示は M10(環境)で入る");
             if ui.button("切り取り").on_hover_text("断面ボックス(S)").clicked() {
                 cmd = Some("core.section");
             }
@@ -252,7 +267,13 @@ impl Shell {
             (x >= r.x as f64 && x < (r.x + r.w) as f64 && y >= r.y as f64 && y < (r.y + r.h) as f64).then_some(r)
         };
         if let Some(r) = r3.and_then(inside) {
-            return viewgeom::ground_point(&self.app.view.camera, r.w as f64, r.h as f64, x - r.x as f64, y - r.y as f64);
+            return viewgeom::ground_point(
+                &self.app.view.camera,
+                r.w as f64,
+                r.h as f64,
+                x - r.x as f64,
+                y - r.y as f64,
+            );
         }
         r2.and_then(inside)?;
         self.app.sheet.map(|s| viewgeom::plan_point(&s, SCALE, x, y))
@@ -266,11 +287,18 @@ impl Shell {
         let c = (w * ppp / 2.0, h * ppp / 2.0);
         ui.scope_builder(
             egui::UiBuilder::new()
-                .max_rect(Rect::from_min_size(rect.right_top() + vec2(-34.0, 90.0), vec2(30.0, 150.0)))
+                .max_rect(Rect::from_min_size(
+                    rect.right_top() + vec2(-34.0, 90.0),
+                    vec2(30.0, 150.0),
+                ))
                 .layout(Layout::top_down(Align::Center)),
             |ui| {
                 ui.visuals_mut().widgets.inactive.weak_bg_fill = t.panel.color().gamma_multiply(0.9);
-                let b = |ui: &mut Ui, s: &str, tip: &str| ui.add_sized([26.0, 26.0], egui::Button::new(s)).on_hover_text(tip).clicked();
+                let b = |ui: &mut Ui, s: &str, tip: &str| {
+                    ui.add_sized([26.0, 26.0], egui::Button::new(s))
+                        .on_hover_text(tip)
+                        .clicked()
+                };
                 if b(ui, "全", "全体表示(F)") {
                     ev.push(Input::Key("F".into()));
                 }
@@ -306,7 +334,13 @@ impl Shell {
         let painter = ui.painter();
         let home = Rect::from_min_size(origin + vec2(-26.0, 0.0), vec2(22.0, 22.0));
         painter.rect_filled(home, 3.0, t.panel.color().gamma_multiply(0.9));
-        painter.text(home.center(), Align2::CENTER_CENTER, "家", FontId::proportional(14.0), t.ink.color());
+        painter.text(
+            home.center(),
+            Align2::CENTER_CENTER,
+            "家",
+            FontId::proportional(14.0),
+            t.ink.color(),
+        );
         if clicked && pointer.is_some_and(|p| home.contains(p)) {
             press = Some("9");
         }
@@ -320,7 +354,13 @@ impl Shell {
                 Stroke::new(1.0, t.line.color()),
             ));
             let center = pts.iter().fold(vec2(0.0, 0.0), |a, p| a + p.to_vec2()) / pts.len() as f32;
-            painter.text(center.to_pos2(), Align2::CENTER_CENTER, f.label, FontId::proportional(12.0), t.ink.color());
+            painter.text(
+                center.to_pos2(),
+                Align2::CENTER_CENTER,
+                f.label,
+                FontId::proportional(12.0),
+                t.ink.color(),
+            );
             if hot && clicked {
                 press = Some(match f.preset {
                     daidalos_view::Preset::Top => "6",

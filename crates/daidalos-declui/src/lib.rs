@@ -23,7 +23,9 @@ pub enum Node {
         children: Vec<Node>,
     },
     /// キーと値の表
-    Kv { rows: Vec<(String, String)> },
+    Kv {
+        rows: Vec<(String, String)>,
+    },
     Table {
         columns: Vec<String>,
         rows: Vec<Vec<String>>,
@@ -34,7 +36,10 @@ pub enum Node {
         #[serde(default)]
         title: String,
     },
-    Button { label: String, command: String },
+    Button {
+        label: String,
+        command: String,
+    },
     Radio {
         id: String,
         options: Vec<String>,
@@ -58,7 +63,9 @@ pub enum Node {
         #[serde(default)]
         children: Vec<Node>,
     },
-    Code { text: String },
+    Code {
+        text: String,
+    },
 }
 
 /// 画面の操作。ホストが受け取って処理する
@@ -101,7 +108,9 @@ pub fn chart_points(kind: ChartKind, series: &[f64]) -> Vec<[f32; 2]> {
     if series.is_empty() {
         return vec![];
     }
-    let (lo, hi) = series.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(*v), h.max(*v)));
+    let (lo, hi) = series
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(*v), h.max(*v)));
     let span = (hi - lo).max(1e-12);
     let n = series.len();
     series
@@ -154,7 +163,11 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, accent: Color32, out: &mut Ve
             if !title.is_empty() {
                 ui.label(egui::RichText::new(title).small());
             }
-            let size = if *kind == ChartKind::Spark { vec2(120.0, 24.0) } else { vec2(ui.available_width().min(260.0), 70.0) };
+            let size = if *kind == ChartKind::Spark {
+                vec2(120.0, 24.0)
+            } else {
+                vec2(ui.available_width().min(260.0), 70.0)
+            };
             let (r, _) = ui.allocate_exact_size(size, egui::Sense::hover());
             let pts: Vec<Pos2> = chart_points(*kind, series)
                 .iter()
@@ -165,7 +178,14 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, accent: Color32, out: &mut Ve
                 ChartKind::Bar => {
                     let w = r.width() / pts.len().max(1) as f32 * 0.7;
                     for q in &pts {
-                        p.rect_filled(egui::Rect::from_min_max(Pos2::new(q.x - w / 2.0, q.y), Pos2::new(q.x + w / 2.0, r.bottom())), 1.0, accent);
+                        p.rect_filled(
+                            egui::Rect::from_min_max(
+                                Pos2::new(q.x - w / 2.0, q.y),
+                                Pos2::new(q.x + w / 2.0, r.bottom()),
+                            ),
+                            1.0,
+                            accent,
+                        );
                     }
                 }
                 _ => {
@@ -183,7 +203,10 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, accent: Color32, out: &mut Ve
             for (i, o) in options.iter().enumerate() {
                 if ui.radio(cur == i, o).clicked() {
                     st.insert(id.clone(), i.to_string());
-                    out.push(Action::Set { id: id.clone(), value: i.to_string() });
+                    out.push(Action::Set {
+                        id: id.clone(),
+                        value: i.to_string(),
+                    });
                 }
             }
         }
@@ -191,7 +214,10 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, accent: Color32, out: &mut Ve
             let mut on = st.get(id).map_or(*value, |s| s == "true");
             if ui.checkbox(&mut on, label).changed() {
                 st.insert(id.clone(), on.to_string());
-                out.push(Action::Set { id: id.clone(), value: on.to_string() });
+                out.push(Action::Set {
+                    id: id.clone(),
+                    value: on.to_string(),
+                });
             }
         }
         Node::Input { id, label, value } => {
@@ -199,7 +225,10 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, accent: Color32, out: &mut Ve
                 ui.label(label);
                 let s = st.entry(id.clone()).or_insert_with(|| value.clone());
                 if ui.text_edit_singleline(s).changed() {
-                    out.push(Action::Set { id: id.clone(), value: s.clone() });
+                    out.push(Action::Set {
+                        id: id.clone(),
+                        value: s.clone(),
+                    });
                 }
             });
         }

@@ -53,7 +53,11 @@ pub struct Model {
 fn common(vals: impl Iterator<Item = String>) -> Val {
     let mut it = vals;
     let Some(first) = it.next() else { return Val::Mixed };
-    if it.all(|v| v == first) { Val::One(first) } else { Val::Mixed }
+    if it.all(|v| v == first) {
+        Val::One(first)
+    } else {
+        Val::Mixed
+    }
 }
 
 /// フィルタボックスで種類を絞った選択
@@ -88,7 +92,10 @@ pub fn build(doc: &Document, sel: &[ElementId], filter: Option<&str>) -> Option<
         fields: vec![
             Field {
                 label: "名前",
-                value: common(ids.iter().map(|id| doc.get::<Name>(*id).map_or(String::new(), |n| n.0.clone()))),
+                value: common(
+                    ids.iter()
+                        .map(|id| doc.get::<Name>(*id).map_or(String::new(), |n| n.0.clone())),
+                ),
                 choices: vec![],
                 apply: None,
             },
@@ -104,14 +111,20 @@ pub fn build(doc: &Document, sel: &[ElementId], filter: Option<&str>) -> Option<
         ],
     }];
     // 梁の断面だけが最初の実データ(struct.section)。他の component は M8 以降で足す
-    let beams: Vec<&ElementId> = ids.iter().filter(|id| doc.get::<Kind>(**id) == Some(&Kind::Beam)).collect();
+    let beams: Vec<&ElementId> = ids
+        .iter()
+        .filter(|id| doc.get::<Kind>(**id) == Some(&Kind::Beam))
+        .collect();
     if !beams.is_empty() && beams.len() == ids.len() {
         groups.push(Group {
             title: "構造",
             plugin: "dd.struct",
             fields: vec![Field {
                 label: "断面",
-                value: common(beams.iter().map(|id| doc.get_inherited::<Section>(**id).map_or(String::new(), |s| s.0.clone()))),
+                value: common(beams.iter().map(|id| {
+                    doc.get_inherited::<Section>(**id)
+                        .map_or(String::new(), |s| s.0.clone())
+                })),
                 choices: H_SECTIONS.iter().map(|s| s.0.to_string()).collect(),
                 apply: Some(("struct.section", "section")),
             }],
@@ -149,19 +162,44 @@ impl Chip {
 }
 
 /// 何も選んでいないとき、ワークスペースごとに出す内容(数値はダミー)。(見出し, [(項目, 値, チップ)])
-pub fn idle(ws: &str) -> (&'static str, Vec<(&'static str, &'static str, Option<Chip>)>) {
+pub type IdleRow = (&'static str, &'static str, Option<Chip>);
+
+pub fn idle(ws: &str) -> (&'static str, Vec<IdleRow>) {
     match ws {
         "mep" => (
             "系統 SA-1",
-            vec![("風量", "4,200 m³/h", None), ("圧損", "182 Pa", Some(Chip::Fit)), ("流速", "7.8 m/s", Some(Chip::Tight))],
+            vec![
+                ("風量", "4,200 m³/h", None),
+                ("圧損", "182 Pa", Some(Chip::Fit)),
+                ("流速", "7.8 m/s", Some(Chip::Tight)),
+            ],
         ),
         "elec" => (
             "受変電設備",
-            vec![("契約電力", "420 kW", None), ("変圧器", "500 kVA", Some(Chip::Ok)), ("需要率", "78 %", Some(Chip::Tight))],
+            vec![
+                ("契約電力", "420 kW", None),
+                ("変圧器", "500 kVA", Some(Chip::Ok)),
+                ("需要率", "78 %", Some(Chip::Tight)),
+            ],
         ),
-        "struct" => ("構造", vec![("検定比 最大", "0.86", Some(Chip::Ok)), ("層間変形角", "1/310", Some(Chip::Fit))]),
-        "arch" => ("意匠", vec![("延べ面積", "1,820 m²", None), ("建ぺい率", "58 %", Some(Chip::Ok))]),
-        "env" => ("環境", vec![("日影時間", "3.2 h", Some(Chip::Over)), ("UA 値", "0.54", Some(Chip::Adjust))]),
+        "struct" => (
+            "構造",
+            vec![
+                ("検定比 最大", "0.86", Some(Chip::Ok)),
+                ("層間変形角", "1/310", Some(Chip::Fit)),
+            ],
+        ),
+        "arch" => (
+            "意匠",
+            vec![("延べ面積", "1,820 m²", None), ("建ぺい率", "58 %", Some(Chip::Ok))],
+        ),
+        "env" => (
+            "環境",
+            vec![
+                ("日影時間", "3.2 h", Some(Chip::Over)),
+                ("UA 値", "0.54", Some(Chip::Adjust)),
+            ],
+        ),
         _ => ("プロジェクト", vec![("要素数", "—", None), ("選択", "なし", None)]),
     }
 }
