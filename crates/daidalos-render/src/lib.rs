@@ -4,7 +4,7 @@ mod scene;
 mod ui;
 
 pub use scene::{Scene, SceneItem, gpu_geometry};
-pub use ui::{Text, UiVertex, Xform2, linear};
+pub use ui::{FONT_ENV, FONTS, Text, UiVertex, Xform2, linear};
 
 use std::collections::HashMap;
 
@@ -365,7 +365,6 @@ impl Renderer {
             format: wgpu::TextureFormat::R8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
-            texture_binding_view_dimension: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -546,9 +545,10 @@ impl Renderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: self.format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
-            texture_binding_view_dimension: None,
         })
     }
 
@@ -570,7 +570,6 @@ impl Renderer {
                 format,
                 usage,
                 view_formats: &[],
-                texture_binding_view_dimension: None,
             })
         };
         let ra = wgpu::TextureUsages::RENDER_ATTACHMENT;

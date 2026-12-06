@@ -38,3 +38,7 @@ shots:
 # 10 万要素の描画ベンチ(GPU が要る)
 bench-render:
     cargo run -p daidalos-viewer --release -- --bench 100000
+
+# M5 の UI シェル(デスクトップ版)
+desktop *args:
+    cargo run -p daidalos-desktop --release -- {{args}}

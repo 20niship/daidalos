@@ -79,8 +79,11 @@ pub struct Text {
     shelf: (u32, u32, u32),
 }
 
+/// フォントのパスを差し替える環境変数
+pub const FONT_ENV: &str = "DAIDALOS_FONT";
+
 /// 日本語を含むフォントの候補。`DAIDALOS_FONT` で差し替えられる
-const FONTS: [&str; 7] = [
+pub const FONTS: [&str; 7] = [
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
@@ -99,7 +102,7 @@ impl Default for Text {
 impl Text {
     // ponytail: フォントはシステムのものを探す。見つからなければ文字を描かない。配布(M15)で同梱を決める
     pub fn new() -> Text {
-        let env = std::env::var("DAIDALOS_FONT").ok();
+        let env = std::env::var(FONT_ENV).ok();
         let font = env
             .iter()
             .map(String::as_str)

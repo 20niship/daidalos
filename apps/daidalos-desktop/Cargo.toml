@@ -1,0 +1,14 @@
+[package]
+name = "daidalos-desktop"
+description = "M5 のデスクトップ版(UI シェルを起動するだけ)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-shell = { workspace = true }
+eframe = { workspace = true }
