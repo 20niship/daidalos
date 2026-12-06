@@ -550,50 +550,126 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 
 ### M6 Python(`daidalos-py` / `daidalos-pyhost` / `python/`)
 
-#### M6.1 API(A と C で共有)
+3 形態(A 組み込みコンソール・B プラグインホスト・C ヘッドレス)で API を 1 つにする。`import daidalos as dd`(モックの `hashira` / `hs` は旧仮称。サンプルも `dd` に直す)。
 
-- [ ] `dd.active()`、`dd.open(path)`、`doc.save()`
-- [ ] `doc.query(kind)`: 列指向。`.where(span__gte=8, edge=True)`、`.rep("Load").M` で numpy 配列(ゼロコピー)
-- [ ] 要素オブジェクトは必要になったときだけ作る(`for b in beams` のとき)。属性: `id`・`kind`・`name`・component のフィールド
-- [ ] `doc.transaction(name)` のコンテキストマネージャ、`tx.set(e, **kw)`、`tx.count`
-- [ ] `doc.selection`、`doc.select(iterable)`
-- [ ] `@dd.command(id, title, workspace=, group=, when=)` でパレットとリボンに登録
-- [ ] `@dd.optimizer(id, reads=, writes=)` → `dd.ChangeSet` を返す
-- [ ] `@dd.panel` で宣言的 UI を返す
-- [ ] 例外は Rust 側のエラーから Python の例外型へ変換
+#### M6.0 前提と決定(着手前に固める)
 
-#### M6.2 A. 組み込みコンソール
+- Python は 3.12 以上を必須、最新(3.14)を既定にする。3.10 以下は速度が大きく劣るので対応しない(`requires-python = ">=3.12"`、起動時に版を確かめて 3.11 以下なら使わず uv で入れ直しを促す)。入れるのは uv(`uv python install 3.14`)。アプリは起動時に `uv python find` で探す。配布(M15)で python-build-standalone の同梱に切り替えられるよう、探す処理を 1 か所に閉じる(`daidalos-py::runtime`)
+- PyO3 は `abi3-py312` でビルドする。wheel(C)とアプリ(A)で同じ拡張モジュール `daidalos._native` を使う。`auto-initialize` は使わず、`Python::initialize` を自分で呼ぶ(`PYTHONHOME` と `sys.path` を uv の Python に合わせる)
+- ワークスペースの `unsafe_code = "forbid"` は PyO3 のマクロと両立しない。`daidalos-py` だけ `[lints] workspace = true` を外し、自前の lint 設定を書く(`unsafe_code` は `deny` にして、マクロ由来の箇所だけ許す)。他のクレートは今のまま `forbid`
+- 設計の核は **Backend の切り替え**: `dd` の Python API は 1 つの層(`python/daidalos/`)に書き、裏側を 2 種類にする
+  - in-process(A と C): `daidalos._native`(PyO3)が `Document` を直接読む
+  - rpc(B とノートブック接続): `daidalos._rpc` が msgpack RPC で本体のホストに問い合わせる
+  - 同じ API・同じテストを両方に通す(M6.4 のテスト)
+- 本体の側は既存の仕組みに乗せる。新しい変更経路は作らない
+  - 変更はすべて `daidalos-command` の `execute`(権限 → Tx → 実行 → commit → 操作ログ)。Python からは `Source::Python` で呼ぶ
+  - プラグインの読み込みは `daidalos-contrib` の `Loader`(`Host::set_loader(Tier::Python, ..)`)。コマンドの実装は `Handler`
+  - 重い処理は `daidalos-job` の `Jobs::spawn`。結果は `Output::ChangeSet` で返し、確認してから適用
+  - Python 側のシグネチャ・型は `Command::python_signature()`・`ComponentInfo::py_name`・`Document::to_arrow` から作る(新しい表を別に持たない)
+- `*.dai` は `.gitignore` で除外されている(CLAUDE.md の規則)。完了条件の `factory2.dai` はコミットせず、`tools/gen-factory2`(testkit の `factory2()` を保存する小さなバイナリ)で作る。`just py-test` が先にこれを走らせる
+- 先に 1 日のスパイクで確かめる(M6.0 の完了条件)
+  - 組み込み: uv の Python 3.14 に `abi3-py312` の PyO3 でリンクして `Python::initialize` → 1 行実行できる(macOS / Linux)
+  - Arrow: arrow-rs 60 の `RecordBatch` を pyarrow に渡せる(`pyo3-arrow` などの crate の版が arrow 60 に合うか。合わなければ Arrow C Data Interface を自前で書く)
+  - 自由スレッド版(3.14t)は対象外にして記録だけ残す
 
-- [ ] アプリ内の CPython(PyO3、`auto-initialize` は使わず起動を制御)
-- [ ] UI スレッドとは別スレッドで実行。変更はコマンドキュー経由
-- [ ] 下部ペインのコンソールとつなぐ(出力・エラー・実行中の表示・中断)
-- [ ] モックの Python サンプル 4 本を `examples/scripts/` に置き、すべて動かす
-- [ ] マクロ記録(`py.record`): 操作ログを Python コードに変換して出力
-- [ ] Jupyter カーネル(`py.jupyter`): 起動中のドキュメントに接続できる
+#### M6.1 API(A と C で共有)(`python/daidalos/`、`crates/daidalos-py`)
 
-#### M6.3 B. Python プラグインホスト
+- [ ] パッケージ構成: `daidalos/__init__.py`(公開 API)、`_native`(PyO3、Rust)、`_rpc`(B・ノートブック用)、`py.typed`
+- [ ] `dd.active()`(アプリ内)、`dd.open(path)`(C)、`doc.save()`。`daidalos-store` を使う。開けない版・壊れたファイルは Rust のエラーから例外へ
+- [ ] `doc.query(kind)` は列指向
+  - `kind` は component 名か `Beam` などの種類名。内部は `Document::to_arrow(component)` の `RecordBatch`
+  - `.where(span__gte=8, edge=True)`: 比較演算子(`gte` `lte` `gt` `lt` `eq` `in`)の接尾辞。Arrow の compute で絞り、要素オブジェクトは作らない
+  - `.rep("Load").M` などの列は numpy 配列(pyarrow 経由でゼロコピー。null を含む列は masked array)
+  - `len()`、`.ids`、`.to_arrow()`、`.to_pandas()`(pandas があれば)
+- [ ] 要素オブジェクトは必要になったときだけ作る(`for b in beams` で 1 件ずつ)。属性は `id` `kind` `name` と component のフィールド。`ComponentInfo::py_name` が Python 側の名前
+- [ ] `doc.transaction(name)` はコンテキストマネージャ
+  - `tx.set(e, **kw)`、`tx.count`。`with` を抜けると commit(1 つの Undo)、例外なら破棄して元に戻す
+  - 書き込みはコマンドキューに積む。`with` を抜けたときに 1 つのコマンド(`py.tx`、`Source::Python`、`undo = true`)として `execute` に渡す。書き込める component はプラグインの manifest の `write` で決まる
+  - 組み込みコンソール(A)のコードは manifest を持たないので、権限は「コンソール用の既定(`core` の全 component 読み書き)」を 1 つ決めて `Host` に登録する。C は全権限
+- [ ] `doc.selection`、`doc.select(iterable)`(選択は `daidalos-view`。C にビューはないので、C では `select` は例外ではなくダミーの集合を返し、ドキュメントに影響しない)
+- [ ] `doc.undo()` / `doc.redo()` / `doc.undo_len`
+- [ ] `@dd.command(id, title, workspace=, group=, when=, undo=True)`: `daidalos_command::Command` に変換してレジストリに登録(パレットとリボンに並ぶ)。関数の引数は型ヒントから引数スキーマ(JSON Schema の部分集合)を作る。プラグインを外す・再読み込みしたら `Registry::remove_plugin` で消える
+- [ ] `@dd.optimizer(id, reads=, writes=)`: `dd.ChangeSet` を返す。`daidalos-job` のジョブとして実行され、結果は確認してから適用
+- [ ] `@dd.panel`: 宣言的 UI(M5.8 の `daidalos-declui` のスキーマ)の dict / dataclass を返す。M5.8 ができるまではスキーマの型だけ定義してテストする
+- [ ] `dd.ChangeSet`: `cs.set(element, field=value)`、`cs.diff(doc)`。`daidalos_core::ChangeSet` の薄いラッパ
+- [ ] エラー: Rust の `daidalos_core::Error`・`CommandError` を例外型に変換する(`dd.PermissionError`、`dd.NotImplementedCommand`、`dd.ArgsError` など。基底は `dd.DaidalosError`)
+- [ ] Python は再生成スレッドで動かさない。`dd` のどの API も `Dag::recompute` の中から呼ばれない(ホスト側で保証し、テストで確認)
 
-- [ ] プラグインごとの venv(uv で作成)
-- [ ] 別プロセスの起動・監視・再起動。一定時間呼ばれなければ停止
-- [ ] 制御は msgpack RPC、データは Arrow の共有メモリ(読み取り専用の Snapshot)
-- [ ] 権限: manifest の read / write 以外は渡さない・受け付けない
-- [ ] プロセスが落ちてもホストは落ちない(テストで kill して確認)
+#### M6.2 A. 組み込みコンソール(アプリ内、`daidalos-py`)
 
-#### M6.4 C. ヘッドレス
+- [ ] 起動の制御: UI スレッドとは別の専用スレッドで CPython を持つ。起動は初めて「Python コンソールを開く」か Python コマンドが呼ばれたとき(遅延)。起動中・起動済み・失敗(uv の Python が見つからない)をステータスバーに出す
+- [ ] 実行: コードを受け取って別スレッドで `exec`。`print` と例外のトレースバックを行単位で下部ペインに流す(`daidalos-job` のログと同じ経路)
+- [ ] ドキュメントへの変更はコマンドキュー経由。UI スレッドがフレームごとにキューを処理して `execute` を呼ぶ。Python スレッドは結果が戻るまで待つ(タイムアウトあり)
+- [ ] 中断: 実行中のコードを止める(`PyErr_SetInterrupt` 相当。KeyboardInterrupt を投げる)。止まらないコードは別の保険として 30 秒でプロセスを諦めるのではなく、ペインに「応答なし。強制終了で Python を再起動」を出す
+- [ ] 下部ペインのコンソールとつなぐ(M5.6): サンプル選択、コード入力欄、実行(Ctrl Enter)、出力、起動状態、中断ボタン
+- [ ] モックの Python サンプル 4 本を `examples/scripts/` に置き、`dd` で書き直す。すべて動かす
+  - 1 クエリと集計 / 2 トランザクションで変更(1 つの Undo) / 3 コマンドを登録(パレットとリボンに出る) / 4 選択への処理
+- [ ] マクロ記録(`py.record`): 記録中は `Document::oplog()` に積まれる `OpRecord`(コマンド ID・引数・発行元)を Python コードに変換して出力する
+  - 変換規則: コマンド 1 つ → `dd.run("id", **args)` の 1 行。`py.tx` の Tx は `with doc.transaction(...)` のブロックに戻す
+  - 保存先は `$project/scripts/`。記録したコードを実行すると同じ変更が再現できることをテストする
+- [ ] Jupyter カーネル(`py.jupyter`): アプリが RPC のソケットを開き、`ipykernel` を使うカーネル(`daidalos-kernel` という名前のカーネルスペック)が B と同じ `_rpc` で接続する。アプリ内のドキュメントを読み書きできる(M6.3 の RPC を使うので、B の後に作る)
 
-- [ ] maturin で `daidalos` の wheel を作る(Linux / Windows / macOS)
-- [ ] UI・プラグインなしでコアだけ読み込む
-- [ ] `python/tests/` を pytest で CI 実行
+#### M6.3 B. Python プラグインホスト(`daidalos-pyhost`)
+
+- [ ] プラグインごとの venv: `uv venv --python 3.14` と `uv pip install -r requirements`(manifest の `requires` の `python = [...]` を足す)。場所は `<ユーザーのプラグインディレクトリ>/.venvs/<plugin id>/`。作成・更新の進捗はジョブとして出す
+- [ ] 別プロセスの起動: `<venv>/bin/python -m daidalos_pyhost <manifest のパス>`(`python/daidalos_pyhost/`)。標準入出力は `print` と混ざるので使わない。ローカルソケット(Unix ドメインソケット、Windows は名前付きパイプ。`interprocess` crate などを検討)で接続する
+- [ ] 制御は msgpack RPC(`rmp-serde`)。メッセージ: `hello`(API の版・manifest)、`call(command_id, args, snapshot_ref)`、`result`、`log`、`progress`、`cancel`、`shutdown`。Python 側は `asyncio` ではなく単純なループで十分(1 プラグイン 1 プロセス、同時実行 1)
+- [ ] データは Arrow の共有メモリ
+  - 呼び出しのたびに Snapshot から、manifest の `read` に書かれた component だけを Arrow IPC ファイルにして一時ディレクトリへ書き出し、`mmap`(読み取り専用)で渡す
+  - Python 側は `pyarrow.ipc.open_file(memory_map)` で開き、numpy へゼロコピー。全体コピーを避けるため、書き出しは「前回から変わった component だけ」(`Document::take_dirty` / `take_changes` を使う)にする
+  - 使い終わった Snapshot のファイルは参照が切れたら消す
+- [ ] 権限: manifest の `read` 以外の component は書き出さない。`write` 以外への書き込みは Rust の `Exec::set_value` が拒否する(既存。Python 側は ChangeSet を返すだけで、適用はホストが行う)。`net = false` のときは venv のプロセスをネットワークなしで起動する(macOS の sandbox-exec、Linux の unshare。まず宣言と記録だけ、強制は M7 の署名とあわせて)
+- [ ] `Loader` の実装: `PyLoader` が `Tier::Python` のプラグインを読む。コマンドごとの `Handler` は RPC の `call` に変換する。遅延アクティベーション(`onCommand:*` が起きるまで venv もプロセスも作らない)
+- [ ] 実行方式
+  - 即時に終わるコマンド(`optimizer` でないもの): `call` の結果で返ってきた ChangeSet か tx を `execute` で適用
+  - `@dd.optimizer`: `Jobs::spawn` のジョブにし、`progress` と `log` を `JobCtx` に流す。キャンセルは `cancel` を送る。結果は `Output::ChangeSet`(確認してから適用)
+- [ ] 監視・再起動: 応答がなければタイムアウト(コマンドの既定 60 秒、ジョブは無制限で進捗が止まったら警告)。一定時間(既定 10 分)呼ばれなければ停止。クラッシュしたらホストは落ちず、次の呼び出しで再起動する。連続 3 回落ちたらそのプラグインを無効にして理由をアドインパネルに出す
+- [ ] 性能予算の計測: プラグインごとの呼び出し回数・実行時間を `daidalos-contrib` の計測に載せる。メモリはプロセスの RSS を測る(M4.2 の「メモリは未計測」をここで埋める)
+- [ ] `acme-beam-opt`(`plugins/acme-beam-opt`)を最初の実プラグインにする: `scipy` で梁断面を最適化し、ChangeSet を返す。M9.2 で本物の検定と組み合わせるので、ここでは「RPC・共有メモリ・ジョブ・ChangeSet 適用」が通ることを確かめる最小の実装にする
+- [ ] ホットリロード(`dev.reload`): プロセスを再起動し、manifest を読み直す(M4.2 の「Python のコードの読み直しは M6」をここで埋める)
+
+#### M6.4 C. ヘッドレス(wheel)
+
+- [ ] maturin で `daidalos` の wheel を作る(`abi3-py312`。Linux / macOS / Windows は手元とリリース時のジョブで。CI には載せない)。含めるクレートは `units` `core` `dag` `store` と `daidalos-py` だけ。`geom` `kernel`(solidcraft)`render` `view` は含めず、wheel を小さく保つ(段 C の B-rep が要る処理はヘッドレスでは対象外とし、`doc.geometry` は段 A・B のメッシュだけ)
+- [ ] UI・プラグインなしでコアだけ読み込む。`dd.open` でプラグインの component が見つからない場合は、保存されたバイト列のまま保持する(`.dai` の規則どおり)。登録済みの component は `daidalos-core` の標準セット(要素・タイプ・形状など)に加え、`domains/*` の component 定義は M8 以降で足す
+- [ ] `python/tests/`: pytest。A・B・C の 3 つの backend に同じテストを通す(共通テストを 1 セット書き、fixture で backend を切り替える)。内容: クエリ・where・numpy の dtype と値、Tx の commit と破棄と Undo、権限エラー、`@dd.command` の登録、ChangeSet、10 万要素のクエリ(性能)
+- [ ] `just py-test`: wheel を `uv` の仮想環境に入れて pytest を回す。`just wheel` を実装する(todo.md M0 の「wheel は wheel ができてから足す」を埋める)。これは手元・nightly で回す。CI の完了条件にはしない(CLAUDE.md)
 
 #### M6.5 型スタブ
 
-- [ ] 登録された component からスタブ(`.pyi`)を生成する(`py.stubs`、`tools/gen-stubs`)
-- [ ] エディタで補完が効くことを確認
+- [ ] `tools/gen-stubs`(`py.stubs` コマンドから呼ぶ): 登録された component(`ComponentInfo`・`py_name`・単位)から `daidalos/components.pyi`(各 component の dataclass / TypedDict、フィールドの型)と `dd.query` の `Literal` オーバーロードを生成する。コマンドは `Command::python_signature()` から `daidalos/commands.pyi`(`dd.run` のオーバーロード)
+- [ ] プラグインが component を足したら、そのプラグイン用のスタブを `$project/.daidalos/stubs/` に出し、`pyrightconfig.json` の `extraPaths` に入れる
+- [ ] エディタで補完が効くことを確認する(pyright を CI ではなく手元で `uv run pyright python/tests/` に流す。型エラーが 0 であること)
+
+#### M6.6 ドキュメントとベンチ
+
+- [ ] `docs/python.md`: 3 形態の使い分け、API の一覧(上の M6.1 の 1 行ずつ)、サンプル 4 本、プラグイン作者向けの最小例(`plugin.toml` + `beam_opt.py`)。画像は置かない
+- [ ] `docs/design/architecture.md` の Python の節に、Backend 切り替え・コマンドキュー・Arrow 共有メモリの決定事項を足す
+- [ ] §7 の性能予算に追記して計測する(`crates/daidalos-py/benches` と `python/bench/`)
+  - 10 万要素の `Beam` 列を `doc.query` → numpy: 目標 50 ms 以内(コピーなしなら数 ms)
+  - RPC の往復(空コマンド): 目標 2 ms 以内
+  - Snapshot の Arrow 書き出し(10 万要素・3 component): 目標 100 ms 以内。増分は変わった component だけ
+  - 1 万回の `tx.set` を 1 つの Tx にまとめる: 目標 200 ms 以内
+
+#### 依存と順序
+
+1. M6.0 のスパイク(組み込み・Arrow・unsafe lint)
+2. M6.1 + M6.4(C から作る。UI なしで検証でき、A と B の土台になる)
+3. M6.5 のスタブ(M6.1 の API が固まったら)
+4. M6.3 の RPC と共有メモリ、`PyLoader`、`acme-beam-opt`
+5. M6.2 の組み込みコンソール(M5.6 の下部ペインが必要。M5 が終わっていれば画面につなぎ、まだなら CLI の REPL で代用して後でつなぐ)
+6. マクロ記録、Jupyter
+7. M6.6 のドキュメントとベンチ
+
+リスク: (1) arrow-rs 60 と PyO3 用の Arrow 連携 crate の版の食い違い(スパイクで確認、最悪は C Data Interface を自前で書く)、(2) 組み込みの libpython のリンクと uv の Python の見つけ方(OS 差)、(3) Windows の名前付きパイプと `mmap`、(4) `unsafe_code = "forbid"` との両立(クレート単位で外す)、(5) 中断できない Python コード(プロセスの再起動で割り切る)
 
 - 完了条件
-  - [ ] モックのサンプル 1〜4 がアプリ内コンソールで動き、2 は 1 つの Undo になる
+  - [ ] モックのサンプル 1〜4 がアプリ内コンソール(A)で動き、2 は 1 つの Undo になる
   - [ ] サンプル 3 で登録したコマンドが、パレットと工場ワークスペースのリボンに並ぶ
-  - [ ] `pip install` した wheel で `dd.open("examples/factory2/factory2.dai")` からクエリできる
+  - [ ] `pip install` した wheel(C)で `dd.open("examples/factory2/factory2.dai")`(`tools/gen-factory2` で生成)からクエリでき、numpy 配列が取れる
+  - [ ] `acme-beam-opt`(B)が別プロセスで動き、最適化の ChangeSet が確認してから適用でき、1 つの Undo で戻る。プロセスを kill してもホストは落ちず、次の呼び出しで再起動する
+  - [ ] 同じ pytest が A・B・C の 3 つの backend で通る
+  - [ ] M6.6 の性能の目標を満たす(満たさなければ原因と対策を §11 に書く)
 
 ### M7 WASM と法規パック(`daidalos-wasm-host` / `wit/` / `plugins/jp-regs`)
 
