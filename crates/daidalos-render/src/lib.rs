@@ -4,7 +4,7 @@ mod scene;
 mod ui;
 
 pub use scene::{Scene, SceneItem, gpu_geometry};
-pub use ui::{FONT_ENV, FONTS, Text, UiVertex, Xform2, linear};
+pub use ui::{DrawingPalette, FONT_ENV, FONTS, Text, UiVertex, Xform2, linear};
 
 use std::collections::HashMap;
 
@@ -82,6 +82,7 @@ pub struct Sheet<'a> {
     pub drawing: &'a Drawing,
     pub rect: Rect,
     pub xform: Xform2,
+    pub palette: ui::DrawingPalette,
 }
 
 /// 1 フレームに描くもの
@@ -784,9 +785,9 @@ impl Renderer {
         let sel = |id: ElementId| f.view.is_selected(id);
         if let Some(s) = &f.sheet {
             let r = s.rect;
-            ui::rect(&mut out, [r.x, r.y], [r.x + r.w, r.y + r.h], [1.0; 4]);
+            ui::rect(&mut out, [r.x, r.y], [r.x + r.w, r.y + r.h], s.palette.paper);
             let mut v = Vec::new();
-            ui::tessellate(s.drawing, &s.xform, &sel, &mut self.text, &mut v);
+            ui::tessellate(s.drawing, &s.xform, &sel, &s.palette, &mut self.text, &mut v);
             // 図面の範囲の外は三角形ごと捨てる(境目の欠けは目立たない)
             v.chunks(3)
                 .filter(|t| t.iter().all(|p| r.contains([p.pos[0] as f64, p.pos[1] as f64])))
@@ -802,7 +803,14 @@ impl Renderer {
             }
         }
         if let Some(o) = f.overlay {
-            ui::tessellate(o, &Xform2::PIXELS, &|_| false, &mut self.text, &mut out);
+            ui::tessellate(
+                o,
+                &Xform2::PIXELS,
+                &|_| false,
+                &Default::default(),
+                &mut self.text,
+                &mut out,
+            );
         }
         out
     }

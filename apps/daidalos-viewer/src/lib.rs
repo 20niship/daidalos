@@ -80,6 +80,8 @@ pub struct App {
     pub layout: Layout,
     pub plan: Option<Drawing>,
     pub sheet: Option<Xform2>,
+    /// 2D 図面の配色(シェルがテーマから入れる)
+    pub palette: daidalos_render::DrawingPalette,
     pub size: (u32, u32),
     mouse: Mouse,
     pending_pick: Option<([f64; 2], bool)>,
@@ -120,6 +122,7 @@ impl App {
             layout: Layout::ThreeD,
             plan: None,
             sheet: None,
+            palette: Default::default(),
             size,
             mouse: Mouse::default(),
             pending_pick: None,
@@ -516,7 +519,12 @@ impl App {
             sheet: r2
                 .zip(self.plan.as_ref())
                 .zip(self.sheet)
-                .map(|((rect, drawing), xform)| Sheet { drawing, rect, xform }),
+                .map(|((rect, drawing), xform)| Sheet {
+                    drawing,
+                    rect,
+                    xform,
+                    palette: self.palette,
+                }),
             overlay: overlay.as_ref(),
         };
         r.render(target, self.size, &f);

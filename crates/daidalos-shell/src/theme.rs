@@ -167,6 +167,26 @@ impl Theme {
         }
     }
 
+    /// 2D 図面の配色。紙が明るいテーマはモックの白い紙(既定)のまま、暗いテーマは暗い紙に明るい線
+    pub fn drawing_palette(&self) -> daidalos_render::DrawingPalette {
+        let f = |r: Rgb| [r.0, r.1, r.2, 255].map(|v| v as f32 / 255.0);
+        let hex = |h: u32| f(Rgb((h >> 16) as u8, (h >> 8) as u8, h as u8));
+        let lum = self.plan.0 as u32 + self.plan.1 as u32 + self.plan.2 as u32;
+        if lum > 3 * 128 {
+            return Default::default();
+        }
+        daidalos_render::DrawingPalette {
+            paper: f(self.plan),
+            ink: hex(0xe6e9ed),
+            poche: f(self.poche),
+            grid: hex(0x9aa3ad),
+            equip_fill: hex(0x2f3b4b),
+            equip_hatch: hex(0x4c6280),
+            equip_line: hex(0x8fb4e3),
+            ..Default::default()
+        }
+    }
+
     /// 全トークン (名前, 色)。検査用
     #[cfg(test)]
     pub fn tokens(&self) -> [(&'static str, Rgb); 32] {
