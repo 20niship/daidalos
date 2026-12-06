@@ -131,7 +131,7 @@ def test_optimizer_job_review_then_apply(open_doc):
     assert isinstance(job, dd.Job)
     job.wait()
     review = job.changes()  # 適用前に確認できる
-    assert review["label"] == "梁断面最適化" and len(review["changes"]) == 76
+    assert review["label"] == "梁断面最適化" and len(review["changes"]) == 152  # 断面 76 + 最適化結果 76
     assert doc.undo_len == undo0  # まだ変わっていない
     assert job.apply()
     assert doc.undo_len == undo0 + 1  # 1 つの Undo

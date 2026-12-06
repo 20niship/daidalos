@@ -106,6 +106,9 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_io::COMMANDS.contains(&id)
         || daidalos_arch::COMMANDS.contains(&id)
         || daidalos_factory::COMMANDS.contains(&id)
+        || daidalos_struct::COMMANDS.contains(&id)
+        || daidalos_qto::COMMANDS.contains(&id)
+        || id == "struct.view"
         || daidalos_civil::COMMANDS.contains(&id)
         || daidalos_pointcloud::COMMANDS.contains(&id)
         || daidalos_construct::COMMANDS.contains(&id)
@@ -281,6 +284,10 @@ impl Shell {
                 | "arch.room"
                 | "fac.des"
                 | "fac.clear"
+                | "struct.frame"
+                | "struct.check"
+                | "acme.beam-opt.run"
+                | "qto.compare"
                 | "civil.volume"
                 | "pc.compare"
                 | "pc.fit"
@@ -413,6 +420,7 @@ impl eframe::App for Shell {
         ) {
             ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
+        self.app.pump_jobs();
         self.drive(&ctx);
         if let Some(id) = self.app.take_dialog() {
             self.run(&id);

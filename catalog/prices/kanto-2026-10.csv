@@ -1,0 +1,13 @@
+# 関東 2026年10月版(概算の単価。モックの数値に合わせた架空の値)
+key,work,name,unit,price
+steel.column,鉄骨,柱,t,380000
+steel.beam,鉄骨,大梁 H形鋼,t,360000
+steel.brace,鉄骨,ブレース,t,380000
+steel.joint,鉄骨,接合部・ボルト,t,520000
+ext.wall,外装,ALC 外壁 t100,m²,9800
+ext.shutter,外装,シャッター,基,2800000
+roof.main,屋根,折板屋根+断熱,m²,10000
+base.footing,躯体,独立基礎,箇所,650000
+base.slab,躯体,土間コンクリート t200,m³,28000
+pipe.冷却水,設備,冷却水配管,m,58000
+pipe.圧縮空気,設備,圧縮空気配管,m,38000

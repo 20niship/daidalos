@@ -1,0 +1,19 @@
+[package]
+name = "daidalos-qto"
+description = "積算 dd.qto: 数量ルール・単価マスタ・工事費・版の比較・xlsx 出力"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-testkit = { workspace = true }
+daidalos-struct = { workspace = true }
+serde_json = { workspace = true }
+rust_xlsxwriter = "0.105.0"

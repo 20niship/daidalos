@@ -137,7 +137,7 @@ def test_errors(doc):
     with pytest.raises(dd.UnknownCommand):
         doc.run("nothing.here")
     with pytest.raises(dd.NotImplementedCommand):
-        doc.run("struct.column")  # plugin.toml だけで実装のないコマンド
+        doc.run("cfd.run")  # plugin.toml だけで実装のないコマンド
     assert issubclass(dd.PermissionError, dd.DaidalosError)
     with pytest.raises(dd.DaidalosError):
         dd.open("/nonexistent/x.dai")

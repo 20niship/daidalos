@@ -275,6 +275,25 @@ fn domain_groups(doc: &Document, ids: &[ElementId]) -> Vec<Group> {
                 ],
             }]
         }
+        Kind::Beam | Kind::Column | Kind::Brace => {
+            let one = ids.first().filter(|_| ids.len() == 1).copied();
+            let mut v = Vec::new();
+            if let Some(rows) = one.and_then(|i| daidalos_struct::describe(doc, i)) {
+                v.push(Group {
+                    title: "構造",
+                    plugin: "dd.struct",
+                    fields: rows.into_iter().map(|(l, x)| ro(l, x)).collect(),
+                });
+            }
+            if let Some(rows) = one.and_then(|i| daidalos_struct::describe_opt(doc, i)) {
+                v.push(Group {
+                    title: "最適化結果",
+                    plugin: "acme.beam-opt",
+                    fields: rows.into_iter().map(|(l, x)| ro(l, x)).collect(),
+                });
+            }
+            v
+        }
         Kind::Equipment => ids
             .first()
             .filter(|_| ids.len() == 1)

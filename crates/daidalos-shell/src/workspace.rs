@@ -53,7 +53,7 @@ pub struct Ws {
 pub fn default_layout(id: &str) -> Layout {
     match id {
         "arch" | "mep" | "elec" | "civil" | "qto" | "pc" | "construct" | "factory" | "dev" => Layout::Plan,
-        "struct" => Layout::Split,
+        "struct" => Layout::Frame,
         _ => Layout::ThreeD,
     }
 }
@@ -99,6 +99,6 @@ mod tests {
     fn ビューの種類は_3d_平面_分割の_3_通り() {
         let ws = list(&test_host());
         let n = |l: Layout| ws.iter().filter(|w| w.layout == l).count();
-        assert!(n(Layout::ThreeD) > 0 && n(Layout::Plan) > 0 && n(Layout::Split) > 0);
+        assert!(n(Layout::ThreeD) > 0 && n(Layout::Plan) > 0 && n(Layout::Frame) > 0);
     }
 }

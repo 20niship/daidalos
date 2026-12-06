@@ -1,4 +1,4 @@
-# 構造。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 構造。実装は domains/struct(daidalos-struct)。struct.steel(鉄骨詳細・接合部)は未実装
 id = "dd.struct"
 name = "構造"
 version = "0.1.0"
@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:struct", "onCommand:struct.*"]
 
 [permissions]
-read = ["Kind", "Line", "Level"]
-write = ["Section", "rep:Load", "Check"]
+read = ["Kind", "Line", "Level", "Section", "Load", "BeamLoad", "EndCond", "SteelGrade", "MemberResult", "Check"]
+write = ["Line", "Section", "Load", "EndCond", "SteelGrade", "BeamLoad", "MemberResult", "Check"]
 net = false
 fs = []
 
@@ -27,6 +27,53 @@ yomi = "はしら"
 group = "部材"
 workspaces = ["struct"]
 
+[[contributes.commands.args]]
+name = "at"
+type = "string"
+title = "位置"
+description = "通り芯の交点(例: X2/YB)"
+required = true
+
+[[contributes.commands.args]]
+name = "base"
+type = "string"
+title = "下端のレベル"
+description = "省略すると最も低いレベル"
+
+[[contributes.commands.args]]
+name = "top"
+type = "string"
+title = "上端のレベル"
+description = "省略すると最も高いレベル"
+
+[[contributes.commands.args]]
+name = "section"
+type = "string"
+title = "断面"
+description = "例: H-400×200・□-400×400×19・○-165.2×5.0"
+
+[[contributes.commands.args]]
+name = "material"
+type = "string"
+title = "材料"
+description = "省略すると断面の種類で決める"
+enum = ["SS400", "SN400B", "SN490B", "BCR295", "STK400", "STKR400"]
+
+[[contributes.commands.args]]
+name = "pin_i"
+type = "boolean"
+title = "始端ピン"
+description = ""
+default = false
+
+[[contributes.commands.args]]
+name = "pin_j"
+type = "boolean"
+title = "終端ピン"
+description = ""
+default = false
+
+
 [[contributes.commands]]
 id = "struct.beam"
 title = "梁"
@@ -34,12 +81,108 @@ yomi = "はり"
 group = "部材"
 workspaces = ["struct"]
 
+[[contributes.commands.args]]
+name = "start"
+type = "string"
+title = "始点"
+description = "通り芯の交点(例: X1/YB)。X1/YB@RFL でレベルも指定"
+required = true
+
+[[contributes.commands.args]]
+name = "end"
+type = "string"
+title = "終点"
+description = ""
+required = true
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "レベル"
+description = "省略すると最も高いレベル"
+
+[[contributes.commands.args]]
+name = "section"
+type = "string"
+title = "断面"
+description = "例: H-400×200・□-400×400×19・○-165.2×5.0"
+
+[[contributes.commands.args]]
+name = "material"
+type = "string"
+title = "材料"
+description = "省略すると断面の種類で決める"
+enum = ["SS400", "SN400B", "SN490B", "BCR295", "STK400", "STKR400"]
+
+[[contributes.commands.args]]
+name = "pin_i"
+type = "boolean"
+title = "始端ピン"
+description = ""
+default = false
+
+[[contributes.commands.args]]
+name = "pin_j"
+type = "boolean"
+title = "終端ピン"
+description = ""
+default = false
+
+
 [[contributes.commands]]
 id = "struct.brace"
 title = "ブレース"
 yomi = "ぶれーす"
 group = "部材"
 workspaces = ["struct"]
+
+[[contributes.commands.args]]
+name = "start"
+type = "string"
+title = "始点"
+description = "X1/YB@1FL の形(レベルつき)"
+required = true
+
+[[contributes.commands.args]]
+name = "end"
+type = "string"
+title = "終点"
+description = "X2/YB@RFL"
+required = true
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "レベル"
+description = ""
+
+[[contributes.commands.args]]
+name = "section"
+type = "string"
+title = "断面"
+description = "例: H-400×200・□-400×400×19・○-165.2×5.0"
+
+[[contributes.commands.args]]
+name = "material"
+type = "string"
+title = "材料"
+description = "省略すると断面の種類で決める"
+enum = ["SS400", "SN400B", "SN490B", "BCR295", "STK400", "STKR400"]
+
+[[contributes.commands.args]]
+name = "pin_i"
+type = "boolean"
+title = "始端ピン"
+description = ""
+default = false
+
+[[contributes.commands.args]]
+name = "pin_j"
+type = "boolean"
+title = "終端ピン"
+description = ""
+default = false
+
 
 [[contributes.commands]]
 id = "struct.section"
@@ -63,6 +206,28 @@ yomi = "かじゅうをすいてい"
 group = "解析"
 workspaces = ["struct"]
 
+[[contributes.commands.args]]
+name = "dead"
+type = "number"
+title = "固定荷重"
+description = "kN/m²"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "live"
+type = "number"
+title = "積載荷重"
+description = "kN/m²"
+default = 0.4
+
+[[contributes.commands.args]]
+name = "crane"
+type = "number"
+title = "クレーン荷重"
+description = "kN/m。選択した梁に足す"
+default = 0.0
+
+
 [[contributes.commands]]
 id = "struct.check"
 title = "断面検定"
@@ -73,10 +238,62 @@ ctx = true
 
 [[contributes.commands]]
 id = "struct.frame"
+job = true
 title = "骨組解析"
 yomi = "ほねぐみかいせき"
 group = "解析"
 workspaces = ["struct"]
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "地域係数 Z"
+description = ""
+default = 1.0
+minimum = 0.7
+maximum = 1.0
+
+[[contributes.commands.args]]
+name = "c0"
+type = "number"
+title = "標準せん断力係数 C0"
+description = ""
+default = 0.2
+
+[[contributes.commands.args]]
+name = "tc"
+type = "number"
+title = "地盤の周期 Tc"
+description = "s。第 1 種 0.4・第 2 種 0.6・第 3 種 0.8"
+default = 0.4
+
+[[contributes.commands.args]]
+name = "pin_base"
+type = "boolean"
+title = "柱脚をピンにする"
+description = ""
+default = false
+
+
+[[contributes.commands]]
+id = "struct.view"
+title = "結果の表示を切替"
+yomi = "けっかのひょうじをきりかえ"
+group = "解析"
+workspaces = ["struct"]
+undo = false
+
+[[contributes.commands.args]]
+name = "case"
+type = "string"
+title = "荷重ケース"
+description = "0〜2 の番号か名前(長期 G+P / 短期 G+P+K(X+) / 短期 G+P+K(X−))"
+
+[[contributes.commands.args]]
+name = "grid"
+type = "string"
+title = "軸組図の通り芯"
+description = "YB など(横の通り芯ならその Y の面、縦ならその X の面)"
 
 [[contributes.commands]]
 id = "struct.steel"
@@ -115,5 +332,14 @@ command = "struct.frame"
 at = "ribbon/struct/解析"
 
 [[contributes.menus]]
+command = "struct.view"
+at = "ribbon/struct/解析"
+
+[[contributes.menus]]
 command = "struct.steel"
 at = "ribbon/struct/詳細"
+
+[[contributes.panels]]
+id = "struct.analysis"
+title = "構造解析"
+workspaces = ["struct"]

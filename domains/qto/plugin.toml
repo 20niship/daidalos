@@ -1,4 +1,4 @@
-# 積算。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 積算。実装は domains/qto(daidalos-qto)
 id = "dd.qto"
 name = "積算"
 version = "0.1.0"
@@ -9,7 +9,7 @@ requires = []
 activation = ["onWorkspace:qto", "onCommand:qto.*"]
 
 [permissions]
-read = ["Kind", "Section", "Finish"]
+read = ["Kind", "Section", "Finish", "Line", "Size"]
 write = ["Quantity", "Price"]
 net = false
 fs = ["$project/qto"]
@@ -25,6 +25,7 @@ title = "数量を拾う"
 yomi = "すうりょうをひろう"
 group = "数量"
 workspaces = ["qto"]
+undo = false
 
 [[contributes.commands]]
 id = "qto.price"
@@ -32,6 +33,23 @@ title = "単価を適用"
 yomi = "たんかをてきよう"
 group = "単価"
 workspaces = ["qto"]
+undo = false
+
+[[contributes.commands.args]]
+name = "master"
+type = "string"
+title = "単価マスタ(CSV)"
+description = "省略すると組み込みの関東 2026年10月版"
+format = "path-open"
+
+[[contributes.commands.args]]
+name = "overhead"
+type = "number"
+title = "諸経費率"
+description = "0.12 = 12%"
+minimum = 0.0
+maximum = 1.0
+
 
 [[contributes.commands]]
 id = "qto.compare"
@@ -39,6 +57,16 @@ title = "前回と比較"
 yomi = "ぜんかいとひかく"
 group = "比較"
 workspaces = ["qto"]
+undo = false
+
+[[contributes.commands.args]]
+name = "overhead"
+type = "number"
+title = "諸経費率"
+description = "0.12 = 12%"
+minimum = 0.0
+maximum = 1.0
+
 
 [[contributes.commands]]
 id = "qto.excel"
@@ -46,6 +74,15 @@ title = "内訳書を出力(Excel)"
 yomi = "うちわけしょをしゅつりょく"
 group = "出力"
 workspaces = ["qto"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先"
+description = "xlsx ファイル"
+format = "path-save"
+
 
 [[contributes.menus]]
 command = "qto.take"
@@ -62,3 +99,8 @@ at = "ribbon/qto/比較"
 [[contributes.menus]]
 command = "qto.excel"
 at = "ribbon/qto/出力"
+
+[[contributes.panels]]
+id = "qto.summary"
+title = "積算"
+workspaces = ["qto"]

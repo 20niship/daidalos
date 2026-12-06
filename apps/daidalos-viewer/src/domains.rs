@@ -15,6 +15,7 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     }
     daidalos_arch::register(&mut doc);
     daidalos_factory::register(&mut doc);
+    daidalos_struct::register(&mut doc);
     daidalos_civil::register(&mut doc);
     daidalos_pointcloud::register(&mut doc);
     daidalos_construct::register(&mut doc);
@@ -57,6 +58,7 @@ pub fn open(path: &std::path::Path) -> Result<(Document, Dag, Geom), String> {
     daidalos_civil::register(&mut doc);
     daidalos_pointcloud::register(&mut doc);
     daidalos_construct::register(&mut doc);
+    daidalos_struct::register(&mut doc);
     daidalos_io::register_components(&mut doc);
     let mut store = daidalos_store::Store::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     store.load(&mut doc).map_err(|e| format!("{}: {e}", path.display()))?;

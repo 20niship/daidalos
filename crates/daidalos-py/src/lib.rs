@@ -33,6 +33,7 @@ pub fn register(host: &mut Host) {
 fn blank() -> daidalos_core::Document {
     let mut doc = daidalos_core::Document::new();
     daidalos_testkit::register(&mut doc);
+    daidalos_struct::register(&mut doc);
     doc
 }
 

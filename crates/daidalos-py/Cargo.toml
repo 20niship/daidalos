@@ -27,5 +27,6 @@ daidalos-contrib = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-store = { workspace = true }
 daidalos-testkit = { workspace = true }
+daidalos-struct = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

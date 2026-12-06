@@ -1,0 +1,2 @@
+# M9 の画面確認用(DAIDALOS_SHOTS_STEPS の run:<このファイル>)
+select 大梁 YB 3-4

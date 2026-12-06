@@ -49,12 +49,17 @@ pub enum Layout {
     Plan,
     /// 上 60% が 3D、下 40% が平面図
     Split,
+    /// 構造: 上 60% が軸組図(応力図)、下 40% が伏図
+    Frame,
 }
 
 /// カテゴリの表示切替(Shift + 1〜6)
 pub const CATEGORIES: [&str; 6] = ["構造柱", "構造フレーム", "外壁", "生産設備", "配管", "通り芯"];
 
 pub const SCALE: f64 = 200.0;
+
+/// 梁断面最適化のプラグイン ID(結果は確認してから適用する)
+pub const OPT_PLUGIN: &str = "acme.beam-opt";
 
 #[derive(Default)]
 struct Mouse {
@@ -83,6 +88,14 @@ pub struct App {
     pub layout: Layout,
     pub plan: Option<Drawing>,
     pub sheet: Option<Xform2>,
+    /// 構造の軸組図(`Layout::Frame` の上の図面)と、その座標変換
+    pub elev: Option<Drawing>,
+    pub elev_sheet: Option<Xform2>,
+    /// 構造の結果の表示(荷重ケース・軸組図の通り芯。`struct.view` が変える)
+    pub struct_view: Arc<Mutex<daidalos_struct::View>>,
+    pub qto: daidalos_qto::Qto,
+    /// 梁断面最適化の提案(確認待ち。「最適化結果を適用」で 1 つの Undo として適用する)
+    pub opt_pending: Option<daidalos_core::ChangeSet>,
     /// 2D 図面の配色(シェルがテーマから入れる)
     pub palette: daidalos_render::DrawingPalette,
     pub size: (u32, u32),
@@ -134,11 +147,15 @@ impl App {
         let selection = Arc::new(Mutex::new(Vec::new()));
         let geom_handle = Arc::new(Mutex::new(geom.clone()));
         let mut host = Host::load(&[repo().join("domains"), repo().join("plugins")]);
+        let struct_view = Arc::new(Mutex::new(daidalos_struct::View::default()));
+        let qto = daidalos_qto::Qto::default();
         host.set_loader(
             daidalos_command::Tier::Native,
             Arc::new(plugins::Builtin {
                 selection: selection.clone(),
                 geom: geom_handle.clone(),
+                view: struct_view.clone(),
+                qto: qto.clone(),
             }),
         );
         daidalos_py::register(&mut host);
@@ -161,6 +178,11 @@ impl App {
             layout: Layout::ThreeD,
             plan: None,
             sheet: None,
+            elev: None,
+            elev_sheet: None,
+            struct_view,
+            qto,
+            opt_pending: None,
             palette: Default::default(),
             size,
             mouse: Mouse::default(),
@@ -181,9 +203,8 @@ impl App {
         .with_jobs()
     }
 
-    /// DES などのジョブの結果は確認なしでそのまま適用する(適用は 1 つの Undo)
+    /// DES・骨組解析などのジョブの結果は確認なしでそのまま適用する(適用は 1 つの Undo)。最適化の提案だけは確認待ちに残す
     fn with_jobs(mut self) -> App {
-        self.host.jobs().set_auto_apply(true);
         // 土木・点群・施工のコマンドは要素を作るのでジョブにできない(ChangeSet は要素の追加に未対応)。予算超過でジョブに回さない
         self.host.set_budget(std::time::Duration::from_secs(120));
         self
@@ -297,7 +318,18 @@ impl App {
             Layout::ThreeD => (Some(r(0.0, h)), None),
             Layout::Plan => (None, Some(r(0.0, h))),
             Layout::Split => (Some(r(0.0, (h * 0.6).round())), Some(r((h * 0.6).round(), h))),
+            Layout::Frame => (None, Some(r((h * 0.6).round(), h))),
         }
+    }
+
+    /// 軸組図の範囲(`Layout::Frame` のときだけ)
+    pub fn elev_rect(&self) -> Option<Rect> {
+        (self.layout == Layout::Frame).then(|| Rect {
+            x: 0.0,
+            y: 0.0,
+            w: self.size.0 as f32,
+            h: (self.size.1 as f32 * 0.6).round(),
+        })
     }
 
     fn aspect3d(&self) -> f64 {
@@ -323,6 +355,7 @@ impl App {
             self.layout = l;
             self.plan = None;
             self.sheet = None;
+            self.elev_sheet = None;
         }
     }
 
@@ -584,9 +617,21 @@ impl App {
             return;
         }
         let before = self.doc.oplog().len();
-        match self.host.jobs().poll(&mut self.doc) {
+        let jobs = self.host.jobs();
+        match jobs.poll(&mut self.doc) {
             Ok(_) => {}
             Err(e) => self.status = format!("ジョブの結果を適用できません: {e}"),
+        }
+        let ready: Vec<_> = jobs
+            .pending()
+            .map(|p| (p.job, p.plugin.clone(), p.changes.clone()))
+            .collect();
+        for (id, plugin, cs) in ready {
+            if plugin == OPT_PLUGIN {
+                self.opt_pending = Some(cs);
+            } else if let Err(e) = jobs.confirm(&mut self.doc, id, |_, _| true) {
+                self.status = format!("ジョブの結果を適用できません: {e}");
+            }
         }
         let jobs = self.host.jobs();
         let mut failed = None;
@@ -605,6 +650,44 @@ impl App {
             }
         } else if let Some(m) = failed {
             self.status = format!("ジョブが失敗: {m}");
+        } else if let Some(cs) = &self.opt_pending {
+            let n = cs.entries.iter().filter(|e| e.component == "Opt").count();
+            self.status = format!("梁断面最適化の提案: {n} 本(「最適化結果を適用」で適用、Undo で戻せる)");
+        }
+    }
+
+    /// 最適化の提案を適用する(1 つの Undo)
+    fn apply_opt(&mut self) {
+        let Some(cs) = self.opt_pending.take() else {
+            self.status = "適用する最適化結果がありません(先に梁断面最適化を実行)".into();
+            return;
+        };
+        let n = cs.entries.iter().filter(|e| e.component == "Opt").count();
+        let r = self.doc.apply(
+            &cs,
+            daidalos_core::Op::new("acme.beam-opt.apply", Source::Ui),
+            |_, _| true,
+        );
+        match r {
+            Ok(()) => {
+                // 確認待ちのジョブを片付ける
+                let ids: Vec<_> = self
+                    .host
+                    .jobs()
+                    .pending()
+                    .filter(|p| p.plugin == OPT_PLUGIN)
+                    .map(|p| p.job)
+                    .collect();
+                for j in ids {
+                    self.host.jobs().discard(j);
+                }
+                self.model_changed();
+                self.status = format!("最適化結果を適用: {n} 本の断面を変更(1 つの Undo)");
+            }
+            Err(e) => {
+                self.opt_pending = Some(cs);
+                self.status = format!("最適化結果を適用できません: {e}");
+            }
         }
     }
 
@@ -639,12 +722,14 @@ impl App {
                     Layout::ThreeD => Layout::Plan,
                     Layout::Plan => Layout::Split,
                     Layout::Split => Layout::ThreeD,
+                    Layout::Frame => Layout::ThreeD,
                 };
                 self.sheet = None;
                 self.status = match self.layout {
                     Layout::ThreeD => "3D",
                     Layout::Plan => "平面図 1FL(1 : 200)",
                     Layout::Split => "分割表示: 上 3D / 下 平面図",
+                    Layout::Frame => "軸組図 + 伏図",
                 }
                 .into();
             }
@@ -721,6 +806,10 @@ impl App {
         }
         cx.sync(&self.doc);
         cx.flags.insert(
+            "opt.has_result".into(),
+            daidalos_command::Value::Bool(self.opt_pending.is_some()),
+        );
+        cx.flags.insert(
             "undo.available".into(),
             daidalos_command::Value::Bool(self.doc.undo_len() > self.base_undo),
         );
@@ -778,6 +867,10 @@ impl App {
             }
             return;
         }
+        if id == "acme.beam-opt.apply" {
+            self.apply_opt();
+            return;
+        }
         self.note_selection();
         let cx = self.context();
         let args_n = args.clone();
@@ -821,6 +914,9 @@ impl App {
                 }
             }
             Ok(Dispatch::Job(j)) => {
+                if id == "acme.beam-opt.run" {
+                    self.opt_pending = None;
+                }
                 self.jobs.push(j);
                 self.status = format!("{id} はジョブ {j} で実行中");
             }
@@ -893,9 +989,36 @@ impl App {
         self.status = format!("選択にズーム({} 要素)", self.view.selection.len());
     }
 
+    /// 図面が収まる拡大率と原点(矩形の中央に置く)
+    fn fit_sheet(d: &Drawing, r: Rect, top: f64) -> Xform2 {
+        let (lo, hi) = d.bounds();
+        let (w, h) = (r.w as f64 - 32.0, r.h as f64 - top - 44.0);
+        let s = (w / (hi[0] - lo[0]).max(1e-9)).min(h / (hi[1] - lo[1]).max(1e-9));
+        let c = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+        Xform2 {
+            origin: [
+                r.x as f64 + r.w as f64 / 2.0 - c[0] * s,
+                r.y as f64 + top + h / 2.0 + c[1] * s,
+            ],
+            scale: s,
+            flip_y: true,
+        }
+    }
+
     fn ensure_plan(&mut self) {
         let (_, r2) = self.rects();
         let Some(r) = r2 else { return };
+        if let Some(re) = self.elev_rect() {
+            if self.elev.is_none() || self.plan.is_none() {
+                let view = self.struct_view.lock().expect("lock").clone();
+                self.elev = Some(daidalos_struct::elevation(&self.doc, &view, SCALE));
+                self.elev_sheet = None;
+            }
+            if self.elev_sheet.is_none() {
+                let top = if self.overlay { 165.0 } else { 16.0 };
+                self.elev_sheet = Some(Self::fit_sheet(self.elev.as_ref().expect("作った"), re, top));
+            }
+        }
         if self.plan.is_none() {
             self.plan = Some(match self.section_cut {
                 Some((a, b)) => daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE),
@@ -903,12 +1026,24 @@ impl App {
                     items: daidalos_civil::sheet(&self.doc).expect("確認済み"),
                 },
                 None => {
-                    let mut d = daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, 0.0, SCALE);
+                    // 構造の伏図は最も高いレベル(屋根)で切る
+                    let cut = if self.layout == Layout::Frame {
+                        self.doc
+                            .query::<(&Kind, &daidalos_core::components::Elevation)>()
+                            .iter()
+                            .filter(|(k, _)| **k == Kind::Level)
+                            .map(|(_, e)| e.0)
+                            .fold(0.0, f64::max)
+                    } else {
+                        0.0
+                    };
+                    let mut d = daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, cut, SCALE);
                     // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
                     let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE);
                     let (f_under, f_over) = daidalos_factory::plan_items(&self.doc, SCALE);
                     d.items.splice(0..0, a_under.into_iter().chain(f_under));
                     d.items.extend(a_over.into_iter().chain(f_over));
+                    d.items.extend(daidalos_struct::plan_items(&self.doc, SCALE).1);
                     match self.workspace.as_str() {
                         "pc" => d.items.extend(daidalos_pointcloud::plan_items(&self.doc, SCALE)),
                         "construct" => d
@@ -919,6 +1054,9 @@ impl App {
                     d
                 }
             });
+        }
+        if self.sheet.is_none() && self.layout == Layout::Frame {
+            self.sheet = Some(Self::fit_sheet(self.plan.as_ref().expect("作った"), r, 8.0));
         }
         if self.sheet.is_none() {
             let (lo, hi) = self.plan.as_ref().expect("作った").bounds();
@@ -984,6 +1122,7 @@ impl App {
                 view: &self.view,
                 view3d: r3,
                 sheet: None,
+                sheet2: None,
                 overlay: None,
             };
             let id = r.pick(&f, self.size, p[0] as u32, p[1] as u32);
@@ -994,22 +1133,30 @@ impl App {
             }
         }
         let overlay = self.overlay.then(|| self.overlay_drawing(r));
-        let f = Frame {
-            scene: &self.scene,
-            library: &self.geom.library,
-            view: &self.view,
-            view3d: r3,
-            sheet: r2
-                .zip(preview.as_ref().or(self.plan.as_ref()))
-                .zip(self.sheet)
-                .map(|((rect, drawing), xform)| Sheet {
-                    drawing,
-                    rect,
-                    xform,
-                    palette: self.palette,
-                }),
-            overlay: overlay.as_ref(),
-        };
+        let f =
+            Frame {
+                scene: &self.scene,
+                library: &self.geom.library,
+                view: &self.view,
+                view3d: r3,
+                sheet2: self.elev_rect().zip(self.elev.as_ref()).zip(self.elev_sheet).map(
+                    |((rect, drawing), xform)| Sheet {
+                        drawing,
+                        rect,
+                        xform,
+                        palette: self.palette,
+                    },
+                ),
+                sheet: r2.zip(preview.as_ref().or(self.plan.as_ref())).zip(self.sheet).map(
+                    |((rect, drawing), xform)| Sheet {
+                        drawing,
+                        rect,
+                        xform,
+                        palette: self.palette,
+                    },
+                ),
+                overlay: overlay.as_ref(),
+            };
         r.render(target, self.size, &f);
         r.wait();
         self.frame_ms = t.elapsed().as_secs_f64() * 1e3;
