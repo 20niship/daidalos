@@ -556,7 +556,7 @@ pub fn parse_path(d: &str) -> Vec<Poly> {
                 cur.push((x, y, true));
             }
             b'C' | b'S' => {
-                let (x1, y1) = if cmd.to_ascii_uppercase() == b'C' {
+                let (x1, y1) = if cmd.eq_ignore_ascii_case(&b'C') {
                     (ox + r.num(), oy + r.num())
                 } else {
                     last_c.map_or((x, y), |(cx, cy)| (2.0 * x - cx, 2.0 * y - cy))
@@ -575,7 +575,7 @@ pub fn parse_path(d: &str) -> Vec<Poly> {
                 y = y3;
             }
             b'Q' | b'T' => {
-                let (x1, y1) = if cmd.to_ascii_uppercase() == b'Q' {
+                let (x1, y1) = if cmd.eq_ignore_ascii_case(&b'Q') {
                     (ox + r.num(), oy + r.num())
                 } else {
                     last_q.map_or((x, y), |(cx, cy)| (2.0 * x - cx, 2.0 * y - cy))
