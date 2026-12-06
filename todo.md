@@ -177,7 +177,7 @@ daidalos/
 ├── LICENSE                       MIT
 ├── README.md
 ├── todo.md                       この計画
-├── .github/workflows/            ci.yml(fmt・clippy・test・deny)、bench.yml、wheels.yml、release.yml
+├── .github/workflows/            ci.yml(fmt・clippy・test。deny は CI 対象外で、手元の `just deny` で見る)、bench.yml、wheels.yml、release.yml
 │
 ├── crates/                       コア(ドメイン非依存)
 │   ├── daidalos-core/            ECS、要素 ID、スキーマ、単位、Tx / Undo、ChangeSet、操作ログ
