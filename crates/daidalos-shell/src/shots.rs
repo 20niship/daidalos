@@ -105,12 +105,20 @@ impl Shell {
             eprintln!("台本 {path} を読めません");
             return;
         };
-        for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        for line in text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        {
             match line.strip_prefix("cmd ") {
                 // コマンドはシェルの経路(ログ・下ペインの切替)を通す
                 Some(rest) => {
                     let (id, a) = rest.split_once(' ').unwrap_or((rest, ""));
-                    let args = if a.trim().is_empty() { serde_json::Value::Null } else { serde_json::from_str(a).unwrap_or_default() };
+                    let args = if a.trim().is_empty() {
+                        serde_json::Value::Null
+                    } else {
+                        serde_json::from_str(a).unwrap_or_default()
+                    };
                     self.run_args(id, args);
                 }
                 None => {
@@ -128,9 +136,9 @@ impl Shell {
         ctx.request_repaint();
         let got = s.got.lock().expect("lock").take();
         if let Some(img) = got {
-            let name =
-                s.i.checked_sub(1)
-                    .map_or("start".to_string(), |j| s.steps[j].rsplit('/').next().unwrap_or("").replace([':', '/'], "-"));
+            let name = s.i.checked_sub(1).map_or("start".to_string(), |j| {
+                s.steps[j].rsplit('/').next().unwrap_or("").replace([':', '/'], "-")
+            });
             save(&s.dir.join(format!("{:02}-{name}.png", s.i)), &img);
             s.i += 1;
             s.asked = false;

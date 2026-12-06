@@ -141,7 +141,9 @@ pub fn rules(dag: &mut Dag, doc: &Document) -> Result<(), DagError> {
         Some(Zone(zone(e, t).to_vec()))
     })?;
     dag.derive(doc, "des_tint", PLUGIN, &["DesResult"], |d, id| {
-        Some(daidalos_core::components::Tint(util_color(d.get::<DesResult>(id)?.util)))
+        Some(daidalos_core::components::Tint(util_color(
+            d.get::<DesResult>(id)?.util,
+        )))
     })
 }
 
@@ -149,8 +151,17 @@ pub fn rules(dag: &mut Dag, doc: &Document) -> Result<(), DagError> {
 pub fn util_color(u: f64) -> [f32; 4] {
     let u = u.clamp(0.0, 1.0) as f32;
     let (g, y, r) = ([0.20, 0.68, 0.36], [0.96, 0.80, 0.18], [0.86, 0.20, 0.16]);
-    let (a, b, t) = if u < 0.5 { (g, y, u * 2.0) } else { (y, r, (u - 0.5) * 2.0) };
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 1.0]
+    let (a, b, t) = if u < 0.5 {
+        (g, y, u * 2.0)
+    } else {
+        (y, r, (u - 0.5) * 2.0)
+    };
+    [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+        1.0,
+    ]
 }
 
 /// 形状が読む component
@@ -192,16 +203,30 @@ fn place(t: &Transform, local: &[P]) -> Vec<P> {
 /// 設備の底面の 4 隅(反時計回り)
 pub fn footprint(e: &Equipment, t: &Transform) -> [P; 4] {
     let (w, d) = (e.size[0] / 2.0, e.size[1] / 2.0);
-    place(t, &[[-w, -d], [w, -d], [w, d], [-w, d]]).try_into().expect("4 点")
+    place(t, &[[-w, -d], [w, -d], [w, d], [-w, d]])
+        .try_into()
+        .expect("4 点")
 }
 
 /// 保守エリア(機械の底面に前・後・側の余白を足した矩形。前面は局所 -Y)
 pub fn zone(e: &Equipment, t: &Transform) -> [P; 4] {
-    let c = catalog_item(&e.catalog_id).map_or(&Clear { front: 1.0, back: 0.5, side: 0.5 }, |c| &c.clearance).clone();
+    let c = catalog_item(&e.catalog_id)
+        .map_or(
+            &Clear {
+                front: 1.0,
+                back: 0.5,
+                side: 0.5,
+            },
+            |c| &c.clearance,
+        )
+        .clone();
     let (w, d) = (e.size[0] / 2.0 + c.side, e.size[1] / 2.0);
-    place(t, &[[-w, -d - c.front], [w, -d - c.front], [w, d + c.back], [-w, d + c.back]])
-        .try_into()
-        .expect("4 点")
+    place(
+        t,
+        &[[-w, -d - c.front], [w, -d - c.front], [w, d + c.back], [-w, d + c.back]],
+    )
+    .try_into()
+    .expect("4 点")
 }
 
 /// 外接箱 (min, max)

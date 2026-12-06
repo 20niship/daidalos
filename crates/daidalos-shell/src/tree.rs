@@ -64,7 +64,10 @@ pub fn arch_browser(doc: &Document) -> Vec<Node> {
         })
         .collect();
     let mut out = vec![node("レベル", levels)];
-    let views: Vec<Node> = daidalos_view::views(doc).into_iter().map(|(_, n, _)| node(n, vec![])).collect();
+    let views: Vec<Node> = daidalos_view::views(doc)
+        .into_iter()
+        .map(|(_, n, _)| node(n, vec![]))
+        .collect();
     out.push(node("ビュー", views));
     out.push(node("集計", vec![node("建具表", vec![])]));
     out.push(node(

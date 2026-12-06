@@ -61,7 +61,13 @@ fn world() -> W {
     let mut host = Host::load(&[PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../domains")]);
     let sel = Arc::new(Mutex::new(Vec::new()));
     host.set_loader(daidalos_command::Tier::Native, Arc::new(L(sel.clone())));
-    let mut w = W { doc, dag, geom, host, sel };
+    let mut w = W {
+        doc,
+        dag,
+        geom,
+        host,
+        sel,
+    };
     w.refresh();
     w
 }
@@ -98,7 +104,9 @@ impl W {
     }
 
     fn place(&mut self, cat: &str, x: f64, y: f64) -> ElementId {
-        let v = self.run("fac.place", json!({"catalog": cat, "x": x, "y": y, "snap": false})).unwrap();
+        let v = self
+            .run("fac.place", json!({"catalog": cat, "x": x, "y": y, "snap": false}))
+            .unwrap();
         ElementId(v["id"].as_u64().unwrap())
     }
 
@@ -117,8 +125,15 @@ fn カタログは_8_種類で寸法と保守エリアと接続を持つ() {
     }
     let n = catalog_item("nc-lathe").unwrap();
     assert_eq!(n.name, "NC 旋盤");
-    assert_eq!(n.connections.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(), ["electric", "cooling", "air"]);
-    assert_eq!(catalog().iter().filter(|c| c.cycle.mean > 0.0).count(), 6, "工程になるのは加工する 6 種");
+    assert_eq!(
+        n.connections.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(),
+        ["electric", "cooling", "air"]
+    );
+    assert_eq!(
+        catalog().iter().filter(|c| c.cycle.mean > 0.0).count(),
+        6,
+        "工程になるのは加工する 6 種"
+    );
 }
 
 #[test]
@@ -126,12 +141,21 @@ fn 配置は_undo_で戻り_形状と保守エリアが導出される() {
     let mut w = world();
     let id = w.place("nc-lathe", 5.0, 5.0);
     let g = w.doc.get::<Geometry>(id).unwrap();
-    assert_eq!((g.bounds.max[2] - g.bounds.min[2] - 2.2).abs() < 1e-9, true);
-    assert!((g.bounds.min[0] - 3.2).abs() < 1e-9 && (g.bounds.max[0] - 6.8).abs() < 1e-9, "幅 3.6");
+    assert!((g.bounds.max[2] - g.bounds.min[2] - 2.2).abs() < 1e-9);
+    assert!(
+        (g.bounds.min[0] - 3.2).abs() < 1e-9 && (g.bounds.max[0] - 6.8).abs() < 1e-9,
+        "幅 3.6"
+    );
     // 保守エリア: 前 1.5・後 0.8・側 0.6 → x 3.2-0.6 〜 6.8+0.6、y 3.8-1.5 〜 6.2+0.8
     let z = &w.doc.get::<daidalos_core::components::Zone>(id).unwrap().0;
     let b = bbox(z);
-    assert!((b.0[0] - 2.6).abs() < 1e-9 && (b.1[0] - 7.4).abs() < 1e-9 && (b.0[1] - 2.3).abs() < 1e-9 && (b.1[1] - 7.0).abs() < 1e-9, "{b:?}");
+    assert!(
+        (b.0[0] - 2.6).abs() < 1e-9
+            && (b.1[0] - 7.4).abs() < 1e-9
+            && (b.0[1] - 2.3).abs() < 1e-9
+            && (b.1[1] - 7.0).abs() < 1e-9,
+        "{b:?}"
+    );
     assert!(w.doc.undo());
     w.refresh();
     assert!(w.doc.get::<Equipment>(id).is_none());
@@ -140,25 +164,39 @@ fn 配置は_undo_で戻り_形状と保守エリアが導出される() {
     w.refresh();
     assert!(w.doc.get::<Geometry>(id).is_some());
     // 未知のカタログは拒否
-    assert!(w.run("fac.place", json!({"catalog": "nc-lathe", "x": 1.0, "y": 1.0, "w": 0.0})).is_err());
+    assert!(
+        w.run(
+            "fac.place",
+            json!({"catalog": "nc-lathe", "x": 1.0, "y": 1.0, "w": 0.0})
+        )
+        .is_err()
+    );
 }
 
 #[test]
 fn 配置のスナップは通り芯と他の設備の辺と保守エリアの縁にそろう() {
     let mut w = world();
     // 通り芯 X1(x = 0) に左辺をそろえる: 幅 3.6 → 中心 x = 1.8
-    let v = w.run("fac.place", json!({"catalog": "nc-lathe", "x": 1.95, "y": 9.0})).unwrap();
+    let v = w
+        .run("fac.place", json!({"catalog": "nc-lathe", "x": 1.95, "y": 9.0}))
+        .unwrap();
     let a = ElementId(v["id"].as_u64().unwrap());
     assert!((w.pos(a)[0] - 1.8).abs() < 1e-9, "{:?}", w.pos(a));
     // 通り芯 YA(y = 0)に中心をそろえる
-    let v = w.run("fac.place", json!({"catalog": "washer", "x": 25.0, "y": 0.1})).unwrap();
+    let v = w
+        .run("fac.place", json!({"catalog": "washer", "x": 25.0, "y": 0.1}))
+        .unwrap();
     assert!(w.pos(ElementId(v["id"].as_u64().unwrap()))[1].abs() < 1e-9);
     // a の保守エリアの右縁(x = 1.8 + 1.8 + 0.6 = 4.2)に洗浄機(幅 2.8)の左辺をそろえる → 中心 5.6
-    let v = w.run("fac.place", json!({"catalog": "washer", "x": 5.5, "y": 20.0})).unwrap();
+    let v = w
+        .run("fac.place", json!({"catalog": "washer", "x": 5.5, "y": 20.0}))
+        .unwrap();
     let b = ElementId(v["id"].as_u64().unwrap());
     assert!((w.pos(b)[0] - 5.6).abs() < 1e-9, "{:?}", w.pos(b));
     // 許容外はそのまま
-    let v = w.run("fac.place", json!({"catalog": "washer", "x": 33.3, "y": 20.0})).unwrap();
+    let v = w
+        .run("fac.place", json!({"catalog": "washer", "x": 33.3, "y": 20.0}))
+        .unwrap();
     assert_eq!(w.pos(ElementId(v["id"].as_u64().unwrap()))[0], 33.3);
     // snap_center の単体
     assert_eq!(snap_center([1.0, 1.0], [0.5, 0.5], [&[0.6], &[]], 0.3), [1.1, 1.0]);
@@ -167,12 +205,19 @@ fn 配置のスナップは通り芯と他の設備の辺と保守エリアの�
 #[test]
 fn 整列は座標がそろい_等間隔にもできる() {
     let mut w = world();
-    let ids = [w.place("washer", 3.0, 4.0), w.place("washer", 12.0, 10.0), w.place("inspection", 26.0, 20.0)];
+    let ids = [
+        w.place("washer", 3.0, 4.0),
+        w.place("washer", 12.0, 10.0),
+        w.place("inspection", 26.0, 20.0),
+    ];
     *w.sel.lock().unwrap() = ids.to_vec();
     let edges = |w: &W| -> Vec<(f64, f64, f64, f64)> {
         ids.iter()
             .map(|i| {
-                let b = bbox(&footprint(w.doc.get::<Equipment>(*i).unwrap(), w.doc.get::<Transform>(*i).unwrap()));
+                let b = bbox(&footprint(
+                    w.doc.get::<Equipment>(*i).unwrap(),
+                    w.doc.get::<Transform>(*i).unwrap(),
+                ));
                 (b.0[0], b.1[0], b.0[1], b.1[1])
             })
             .collect()
@@ -187,12 +232,19 @@ fn 整列は座標がそろい_等間隔にもできる() {
     assert!((e[0].3 - 20.9).abs() < 1e-9);
     // 等間隔: 左をそろえた後でもう一度、x を散らしてから
     let mut w = world();
-    let ids = [w.place("washer", 3.0, 4.0), w.place("washer", 9.0, 4.0), w.place("washer", 30.0, 4.0)];
+    let ids = [
+        w.place("washer", 3.0, 4.0),
+        w.place("washer", 9.0, 4.0),
+        w.place("washer", 30.0, 4.0),
+    ];
     *w.sel.lock().unwrap() = ids.to_vec();
     w.run("fac.align", json!({"mode": "distribute_x"})).unwrap();
     let xs: Vec<f64> = ids.iter().map(|i| w.pos(*i)[0]).collect();
     // 両端は動かず、すき間が等しい: 3.0, 16.5, 30.0
-    assert!((xs[0] - 3.0).abs() < 1e-9 && (xs[2] - 30.0).abs() < 1e-9 && (xs[1] - 16.5).abs() < 1e-9, "{xs:?}");
+    assert!(
+        (xs[0] - 3.0).abs() < 1e-9 && (xs[2] - 30.0).abs() < 1e-9 && (xs[1] - 16.5).abs() < 1e-9,
+        "{xs:?}"
+    );
     // 台数が足りなければ拒否
     *w.sel.lock().unwrap() = ids[..1].to_vec();
     assert!(w.run("fac.align", json!({"mode": "left"})).is_err());
@@ -221,7 +273,12 @@ fn 保守エリアの干渉を検出する() {
     let a = w.place("nc-lathe", 5.0, 5.0);
     assert!(issues(&w.doc, None).is_empty());
     // 保守エリアどうしが重なる位置(本体どうしは重ならない)
-    let v = w.run("fac.place", json!({"catalog": "nc-lathe", "x": 9.5, "y": 5.0, "snap": false})).unwrap();
+    let v = w
+        .run(
+            "fac.place",
+            json!({"catalog": "nc-lathe", "x": 9.5, "y": 5.0, "snap": false}),
+        )
+        .unwrap();
     let b = ElementId(v["id"].as_u64().unwrap());
     assert_eq!(v["warnings"].as_array().unwrap().len(), 1, "{v}");
     let r = w.run("fac.clear", json!({})).unwrap();
@@ -247,12 +304,30 @@ fn 保守エリアの干渉を検出する() {
     tx.set(id, Kind::Equipment).unwrap();
     tx.set(id, Name("検査".into())).unwrap();
     let cat = catalog_item("inspection").unwrap();
-    tx.set(id, Equipment { catalog_id: cat.id.clone(), tag: "検査".into(), size: cat.size }).unwrap();
+    tx.set(
+        id,
+        Equipment {
+            catalog_id: cat.id.clone(),
+            tag: "検査".into(),
+            size: cat.size,
+        },
+    )
+    .unwrap();
     // 柱の左 0.3 m に置く(保守エリアは柱にかかる)
-    tx.set(id, Transform { translation: [cb.min[0] - 0.3 - cat.size[0] / 2.0, cb.min[1], 0.0], rotation_z: 0.0 }).unwrap();
+    tx.set(
+        id,
+        Transform {
+            translation: [cb.min[0] - 0.3 - cat.size[0] / 2.0, cb.min[1], 0.0],
+            rotation_z: 0.0,
+        },
+    )
+    .unwrap();
     tx.commit(Op::new("test", Source::Api));
     let v = issues(&doc, Some(id));
-    assert!(v.iter().any(|i| i.kind == "zone-struct" && i.text.contains("柱 X5-YC")), "{v:?}");
+    assert!(
+        v.iter().any(|i| i.kind == "zone-struct" && i.text.contains("柱 X5-YC")),
+        "{v:?}"
+    );
 }
 
 /// 工程 4 台の直列ライン(投入 60 s 間隔、ボトルネックはマシニングセンタの平均 150 s)
@@ -282,7 +357,10 @@ fn des_は同じシードで同じ結果になり_稼働率とスループット
     assert_ne!(a, c, "シードが違えば結果も違う");
     assert_eq!(a.iter().map(|x| x.0).collect::<Vec<_>>(), ids);
     for (_, r) in &a {
-        assert!((0.0..=1.0).contains(&r.util) && (0.0..=1.0).contains(&r.blocked), "{r:?}");
+        assert!(
+            (0.0..=1.0).contains(&r.util) && (0.0..=1.0).contains(&r.blocked),
+            "{r:?}"
+        );
         assert!(r.wait >= 0.0 && r.wip >= 0.0);
     }
     // ライン全体のスループットはボトルネック(マシニングセンタ 3600 / 150 = 24 個/h)を超えない
@@ -295,7 +373,16 @@ fn des_は同じシードで同じ結果になり_稼働率とスループット
     // 流れの保存: 下流の処理数は上流以下
     assert!(a.windows(2).all(|p| p[1].1.processed <= p[0].1.processed));
     // 投入間隔がボトルネックより長ければ、投入に律速される(60 → 200 s で 3600/200 = 18 個/h)
-    let slow = simulate(&w.doc, &Params { interval: 200.0, duration: 8.0 * 3600.0, ..Params::default() }, &|_| true).unwrap();
+    let slow = simulate(
+        &w.doc,
+        &Params {
+            interval: 200.0,
+            duration: 8.0 * 3600.0,
+            ..Params::default()
+        },
+        &|_| true,
+    )
+    .unwrap();
     assert!((slow[0].1.line_tph - 18.0).abs() < 0.6, "{}", slow[0].1.line_tph);
     // 1 分の稼働が 1 秒以内に回る(8 時間でも)
     let t = std::time::Instant::now();
@@ -303,7 +390,17 @@ fn des_は同じシードで同じ結果になり_稼働率とスループット
     assert!(t.elapsed().as_secs_f64() < 1.0);
     // 中断・入力エラー
     assert!(simulate(&w.doc, &p, &|_| false).is_err());
-    assert!(simulate(&w.doc, &Params { order: vec!["なし".into()], ..Params::default() }, &|_| true).is_err());
+    assert!(
+        simulate(
+            &w.doc,
+            &Params {
+                order: vec!["なし".into()],
+                ..Params::default()
+            },
+            &|_| true
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -313,7 +410,10 @@ fn fac_des_はジョブで走り_結果が設備の色になり_undo_で戻る()
     let n = w.doc.undo_len();
     w.run("fac.des", json!({"duration": 3600.0, "seed": 3})).unwrap();
     assert_eq!(w.doc.undo_len(), n + 1, "結果の適用は 1 つの Tx");
-    let r: Vec<DesResult> = ids.iter().map(|i| w.doc.get::<DesResult>(*i).unwrap().clone()).collect();
+    let r: Vec<DesResult> = ids
+        .iter()
+        .map(|i| w.doc.get::<DesResult>(*i).unwrap().clone())
+        .collect();
     assert!(r.iter().all(|x| x.seed == 3));
     // 稼働率が高いほど赤い(Tint は導出)
     let tint = |i: ElementId| w.doc.get::<Tint>(i).unwrap().0;
@@ -322,7 +422,16 @@ fn fac_des_はジョブで走り_結果が設備の色になり_undo_で戻る()
     assert!(util_color(0.0)[1] > util_color(0.0)[0], "低 = 緑");
     assert!(util_color(1.0)[0] > util_color(1.0)[1], "高 = 赤");
     // 同期の実行(Host を通さず execute)と同じ結果
-    let direct = simulate(&w.doc, &Params { duration: 3600.0, seed: 3, ..Params::default() }, &|_| true).unwrap();
+    let direct = simulate(
+        &w.doc,
+        &Params {
+            duration: 3600.0,
+            seed: 3,
+            ..Params::default()
+        },
+        &|_| true,
+    )
+    .unwrap();
     assert_eq!(direct.iter().map(|d| d.1.clone()).collect::<Vec<_>>(), r);
     assert!(w.doc.undo());
     w.refresh();
@@ -358,14 +467,32 @@ fn factory2_の設備_14_台をコマンドで再現できる() {
     };
     let mut w = world();
     for (_, n, p, s) in &rows {
-        w.run("fac.place", json!({"catalog": cat(n), "x": p[0], "y": p[1], "w": s[0], "d": s[1], "h": s[2], "name": n, "snap": false})).unwrap();
+        w.run(
+            "fac.place",
+            json!({"catalog": cat(n), "x": p[0], "y": p[1], "w": s[0], "d": s[1], "h": s[2], "name": n, "snap": false}),
+        )
+        .unwrap();
     }
     assert_eq!(equipment(&w.doc).len(), 14);
     for (id, n, ..) in &rows {
-        let mine = w.doc.query::<(&ElementId, &Name)>().iter().find(|(_, m)| &m.0 == n).map(|x| *x.0).unwrap();
-        let (a, b) = (w.doc.get::<Geometry>(mine).unwrap(), ref_doc.get::<Geometry>(*id).unwrap());
+        let mine = w
+            .doc
+            .query::<(&ElementId, &Name)>()
+            .iter()
+            .find(|(_, m)| &m.0 == n)
+            .map(|x| *x.0)
+            .unwrap();
+        let (a, b) = (
+            w.doc.get::<Geometry>(mine).unwrap(),
+            ref_doc.get::<Geometry>(*id).unwrap(),
+        );
         for k in 0..3 {
-            assert!((a.bounds.min[k] - b.bounds.min[k]).abs() < 1e-9 && (a.bounds.max[k] - b.bounds.max[k]).abs() < 1e-9, "{n}: {:?} {:?}", a.bounds, b.bounds);
+            assert!(
+                (a.bounds.min[k] - b.bounds.min[k]).abs() < 1e-9 && (a.bounds.max[k] - b.bounds.max[k]).abs() < 1e-9,
+                "{n}: {:?} {:?}",
+                a.bounds,
+                b.bounds
+            );
         }
     }
 }

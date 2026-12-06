@@ -8,6 +8,9 @@ use crate::snap::intersect;
 type P = [f64; 2];
 
 /// 座標を 1 µm に丸めた節点の鍵
+/// 量子化した節点の鍵
+type Key = (i64, i64);
+
 fn key(p: P) -> (i64, i64) {
     ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64)
 }
@@ -54,11 +57,13 @@ pub fn detect(walls: &[(P, P)], min_area: f64) -> Vec<Vec<P>> {
         }
     }
     // 3. 節点ごとに出る辺を角度順に並べ、半辺をたどって面を作る
-    let mut out: BTreeMap<(i64, i64), Vec<(f64, (i64, i64))>> = BTreeMap::new();
+    let mut out: BTreeMap<Key, Vec<(f64, Key)>> = BTreeMap::new();
     for (a, b) in &edges {
         for (u, v) in [(*a, *b), (*b, *a)] {
             let (pu, pv) = (pos[&u], pos[&v]);
-            out.entry(u).or_default().push(((pv[1] - pu[1]).atan2(pv[0] - pu[0]), v));
+            out.entry(u)
+                .or_default()
+                .push(((pv[1] - pu[1]).atan2(pv[0] - pu[0]), v));
         }
     }
     for v in out.values_mut() {

@@ -68,7 +68,13 @@ fn world() -> W {
     let mut host = Host::load(&[root().join("domains")]);
     let sel = Arc::new(Mutex::new(Vec::new()));
     host.set_loader(daidalos_command::Tier::Native, Arc::new(L(sel.clone())));
-    let mut w = W { doc, dag, geom, host, sel };
+    let mut w = W {
+        doc,
+        dag,
+        geom,
+        host,
+        sel,
+    };
     w.refresh();
     w
 }
@@ -94,7 +100,9 @@ impl W {
     }
 
     fn wall(&mut self, a: [f64; 2], b: [f64; 2]) -> ElementId {
-        let v = self.run("arch.wall", json!({"x0": a[0], "y0": a[1], "x1": b[0], "y1": b[1]})).unwrap();
+        let v = self
+            .run("arch.wall", json!({"x0": a[0], "y0": a[1], "x1": b[0], "y1": b[1]}))
+            .unwrap();
         ElementId(v["id"].as_u64().unwrap())
     }
 
@@ -152,7 +160,12 @@ fn 壁の端点は通り芯の交点にスナップする() {
     let d = w.doc.get::<WallDef>(id).unwrap();
     assert_eq!((d.start, d.end), ([0.0, 0.0], [10.0, 8.0]));
     // snap = false なら入力のまま
-    let r = w.run("arch.wall", json!({"x0": 1.0, "y0": 1.0, "x1": 3.0, "y1": 1.0, "snap": false})).unwrap();
+    let r = w
+        .run(
+            "arch.wall",
+            json!({"x0": 1.0, "y0": 1.0, "x1": 3.0, "y1": 1.0, "snap": false}),
+        )
+        .unwrap();
     let d = w.doc.get::<WallDef>(ElementId(r["id"].as_u64().unwrap())).unwrap();
     assert_eq!(d.start, [1.0, 1.0]);
 }
@@ -194,19 +207,45 @@ fn 開口は壁の体積を減らし範囲外は拒否される() {
     w.run("arch.door", json!({"offset": 3.0})).unwrap();
     assert!((w.volume(a) - (6.0 - 0.9 * 2.1 * 0.2)).abs() < 1e-5, "ドア 0.9 × 2.1");
     w.run("arch.opening", json!({"offset": 7.0})).unwrap();
-    assert!((w.volume(a) - (6.0 - 0.9 * 2.1 * 0.2 - 1.8 * 1.2 * 0.2)).abs() < 1e-5, "窓 1.8 × 1.2 腰高 0.9");
+    assert!(
+        (w.volume(a) - (6.0 - 0.9 * 2.1 * 0.2 - 1.8 * 1.2 * 0.2)).abs() < 1e-5,
+        "窓 1.8 × 1.2 腰高 0.9"
+    );
     // 範囲外・高さ超過・重なりは拒否され、モデルは変わらない
     let n = w.doc.undo_len();
-    assert!(w.run("arch.door", json!({"offset": 9.8})).unwrap_err().contains("範囲外"));
-    assert!(w.run("arch.opening", json!({"offset": 5.0, "sill": 2.5})).unwrap_err().contains("高さ"));
-    assert!(w.run("arch.door", json!({"offset": 3.5})).unwrap_err().contains("重なり"));
+    assert!(
+        w.run("arch.door", json!({"offset": 9.8}))
+            .unwrap_err()
+            .contains("範囲外")
+    );
+    assert!(
+        w.run("arch.opening", json!({"offset": 5.0, "sill": 2.5}))
+            .unwrap_err()
+            .contains("高さ")
+    );
+    assert!(
+        w.run("arch.door", json!({"offset": 3.5}))
+            .unwrap_err()
+            .contains("重なり")
+    );
     assert_eq!(w.doc.undo_len(), n);
     // シャッターの既定は 4.0 × 4.5 だが、壁の高さ 3.0 を超えるので拒否。高い壁なら通る
     assert!(w.run("arch.door", json!({"kind": "Shutter", "offset": 5.0})).is_err());
-    let b = w.run("arch.wall", json!({"x0": 0.0, "y0": 8.0, "x1": 10.0, "y1": 8.0, "height": 6.0})).unwrap();
+    let b = w
+        .run(
+            "arch.wall",
+            json!({"x0": 0.0, "y0": 8.0, "x1": 10.0, "y1": 8.0, "height": 6.0}),
+        )
+        .unwrap();
     *w.sel.lock().unwrap() = vec![ElementId(b["id"].as_u64().unwrap())];
     w.run("arch.door", json!({"kind": "Shutter"})).unwrap();
-    let o = w.doc.query::<&OpeningDef>().iter().find(|o| o.kind == OpeningKind::Shutter).unwrap().clone();
+    let o = w
+        .doc
+        .query::<&OpeningDef>()
+        .iter()
+        .find(|o| o.kind == OpeningKind::Shutter)
+        .unwrap()
+        .clone();
     assert_eq!((o.width, o.height, o.mark.as_str()), (4.0, 4.5, "SD1"));
 }
 
@@ -237,7 +276,11 @@ fn 四枚の壁で囲むと室が一つで面積は_80_平方メートル() {
 
 #[test]
 fn 室の検出は開いた輪と行き止まりを除く() {
-    let walls = [([0.0, 0.0], [10.0, 0.0]), ([10.0, 0.0], [10.0, 8.0]), ([10.0, 8.0], [0.0, 8.0])];
+    let walls = [
+        ([0.0, 0.0], [10.0, 0.0]),
+        ([10.0, 0.0], [10.0, 8.0]),
+        ([10.0, 8.0], [0.0, 8.0]),
+    ];
     assert!(detect_rooms(&walls, 0.5).is_empty(), "開いた輪は室にならない");
     let mut w = walls.to_vec();
     w.push(([0.0, 8.0], [0.0, 0.0]));
@@ -266,7 +309,10 @@ fn 壁の_undo_redo_で形状_室_建具表が戻る() {
     assert!(w.doc.undo());
     w.refresh();
     assert!(schedule_table(&w.doc).1.is_empty());
-    assert!((w.volume(ids[0]) - 10.2 * 0.2 * 3.0).abs() < 1e-5, "開口がなくなり壁が元の体積");
+    assert!(
+        (w.volume(ids[0]) - 10.2 * 0.2 * 3.0).abs() < 1e-5,
+        "開口がなくなり壁が元の体積"
+    );
     assert!(w.doc.undo());
     w.refresh();
     assert_eq!(w.count(Kind::Room), 0);
@@ -301,7 +347,13 @@ fn 建具表は壁と建具の編集に追従する() {
     assert_eq!(rows[0], ["D1,D2,D3", "ドア", "900×2100", "3"]);
     assert_eq!(rows[1], ["W1", "窓", "1000×1200", "1"]);
     // 開口の高さを変えると建具表が変わる
-    let ids: Vec<_> = w.doc.query::<(&ElementId, &OpeningDef)>().iter().filter(|(_, o)| o.mark == "D2").map(|x| *x.0).collect();
+    let ids: Vec<_> = w
+        .doc
+        .query::<(&ElementId, &OpeningDef)>()
+        .iter()
+        .filter(|(_, o)| o.mark == "D2")
+        .map(|x| *x.0)
+        .collect();
     *w.sel.lock().unwrap() = ids;
     w.run("arch.edit", json!({"height": "2.4"})).unwrap();
     let rows = schedule_table(&w.doc).1;
@@ -319,26 +371,47 @@ fn 床と屋根と仕上げ() {
     let ids = w.rect();
     // 閉じた壁の輪から床の境界を自動で作る
     w.run("arch.slab", json!({})).unwrap();
-    let s = w.doc.query::<(&ElementId, &SlabDef)>().iter().next().map(|(i, s)| (*i, s.clone())).unwrap();
+    let s = w
+        .doc
+        .query::<(&ElementId, &SlabDef)>()
+        .iter()
+        .next()
+        .map(|(i, s)| (*i, s.clone()))
+        .unwrap();
     assert!((signed_area(&s.1.outline).abs() - 80.0).abs() < 1e-9);
     assert!((w.volume(s.0) - 80.0 * 0.2).abs() < 1e-5);
     // オフセットで壁の外面まで広げる
     w.run("arch.slab", json!({"offset": 0.1})).unwrap();
-    let big = w.doc.query::<&SlabDef>().iter().map(|s| signed_area(&s.outline).abs()).fold(0.0, f64::max);
+    let big = w
+        .doc
+        .query::<&SlabDef>()
+        .iter()
+        .map(|s| signed_area(&s.outline).abs())
+        .fold(0.0, f64::max);
     assert!((big - 10.2 * 8.2).abs() < 1e-9);
     // 屋根: 切妻は棟の高さ = 勾配 × 幅 / 2
-    for (k, top) in [("Gable", 3.0 + 0.2 * 9.0 / 2.0), ("Shed", 3.0 + 0.2 * 9.0), ("Flat", 3.0), ("Folded", 3.2)] {
+    for (k, top) in [
+        ("Gable", 3.0 + 0.2 * 9.0 / 2.0),
+        ("Shed", 3.0 + 0.2 * 9.0),
+        ("Flat", 3.0),
+        ("Folded", 3.2),
+    ] {
         let r = w.run("arch.roof", json!({"kind": k, "name": k})).unwrap();
         let id = ElementId(r["id"].as_u64().unwrap());
         let g = w.doc.get::<Geometry>(id).unwrap();
         assert!((g.bounds.max[2] - top).abs() < 1e-9, "{k}: {}", g.bounds.max[2]);
         // 軒の出 0.5 m ぶん外形より大きい(棟は長辺 = x 方向)
-        assert!((g.bounds.min[0] + 0.5).abs() < 1e-9 && (g.bounds.max[0] - 10.5).abs() < 1e-9, "{k}: {:?}", g.bounds);
+        assert!(
+            (g.bounds.min[0] + 0.5).abs() < 1e-9 && (g.bounds.max[0] - 10.5).abs() < 1e-9,
+            "{k}: {:?}",
+            g.bounds
+        );
         assert!(w.volume(id) > 0.0);
     }
     // 仕上げ: 選択した壁に内外を設定する
     *w.sel.lock().unwrap() = ids[..2].to_vec();
-    w.run("arch.finish", json!({"inner": "クロス", "outer": "吹付タイル"})).unwrap();
+    w.run("arch.finish", json!({"inner": "クロス", "outer": "吹付タイル"}))
+        .unwrap();
     let f = w.doc.get::<Finish>(ids[1]).unwrap();
     assert_eq!((f.inner.as_str(), f.outer.as_str()), ("クロス", "吹付タイル"));
     assert!(w.doc.get::<Finish>(ids[2]).is_none());
@@ -352,7 +425,8 @@ fn 平面図と断面図のビューを保存し_建具表と平面の描画が�
     *w.sel.lock().unwrap() = vec![ids[0]];
     w.run("arch.door", json!({"offset": 3.0, "swing": "右"})).unwrap();
     w.run("arch.plan", json!({"scale": 100})).unwrap();
-    w.run("arch.sectionview", json!({"x0": 5.0, "y0": -1.0, "x1": 5.0, "y1": 9.0})).unwrap();
+    w.run("arch.sectionview", json!({"x0": 5.0, "y0": -1.0, "x1": 5.0, "y1": 9.0}))
+        .unwrap();
     let vs = daidalos_view::views(&w.doc);
     assert_eq!(vs.len(), 2);
     assert!(matches!(vs[0].2.kind, daidalos_view::ViewKind::Plan { elevation } if elevation == 0.0));
@@ -361,7 +435,10 @@ fn 平面図と断面図のビューを保存し_建具表と平面の描画が�
     w.run("arch.plan", json!({"scale": 50})).unwrap();
     assert_eq!(daidalos_view::views(&w.doc).len(), 2);
     let (under, over) = plan_items(&w.doc, 100.0);
-    assert!(!under.is_empty() && over.len() > 10, "室の塗りと、ドアの弧・符号・室名・面積");
+    assert!(
+        !under.is_empty() && over.len() > 10,
+        "室の塗りと、ドアの弧・符号・室名・面積"
+    );
     let texts: Vec<String> = over
         .iter()
         .filter_map(|i| match &i.shape {
@@ -369,7 +446,10 @@ fn 平面図と断面図のビューを保存し_建具表と平面の描画が�
             _ => None,
         })
         .collect();
-    assert!(texts.iter().any(|t| t == "80.0 m²") && texts.iter().any(|t| t == "D1"), "{texts:?}");
+    assert!(
+        texts.iter().any(|t| t == "80.0 m²") && texts.iter().any(|t| t == "D1"),
+        "{texts:?}"
+    );
     let sec = section_drawing(&w.doc, &w.geom, [5.0, -1.0], [5.0, 9.0], 100.0);
     assert!(sec.items.len() > 4, "壁の切り口が描かれる");
 }
@@ -403,7 +483,11 @@ fn factory2_の外壁と開口はコマンドの列で再現できる() {
     for (i, n) in [(2, "シャッター 1"), (5, "シャッター 2")] {
         let host = daidalos_arch::by_name(&w.doc, &format!("外壁 南 {}", i + 1)).unwrap();
         *w.sel.lock().unwrap() = vec![host];
-        w.run("arch.door", json!({"kind": "Shutter", "offset": 5.0, "width": 6.0, "height": 5.0, "name": n})).unwrap();
+        w.run(
+            "arch.door",
+            json!({"kind": "Shutter", "offset": 5.0, "width": 6.0, "height": 5.0, "name": n}),
+        )
+        .unwrap();
     }
     assert_eq!(w.count(Kind::Wall), 24);
     assert_eq!(w.count(Kind::Opening), 2);
@@ -413,13 +497,18 @@ fn factory2_の外壁と開口はコマンドの列で再現できる() {
         (geom.library.get(g.mesh).unwrap().volume(), g.bounds)
     };
     for (n, ..) in &walls {
-        let (a, b) = (daidalos_arch::by_name(&w.doc, n).unwrap(), daidalos_arch::by_name(&ref_doc, n).unwrap());
+        let (a, b) = (
+            daidalos_arch::by_name(&w.doc, n).unwrap(),
+            daidalos_arch::by_name(&ref_doc, n).unwrap(),
+        );
         let (va, ba) = vol(&w.doc, &w.geom, a);
         let (vb, bb) = vol(&ref_doc, &ref_geom, b);
         assert!((va - vb).abs() < 1e-6, "{n}: {va} {vb}");
         for k in 0..3 {
-            assert!((ba.min[k] - bb.min[k]).abs() < 1e-9 && (ba.max[k] - bb.max[k]).abs() < 1e-9, "{n}: {ba:?} {bb:?}");
+            assert!(
+                (ba.min[k] - bb.min[k]).abs() < 1e-9 && (ba.max[k] - bb.max[k]).abs() < 1e-9,
+                "{n}: {ba:?} {bb:?}"
+            );
         }
     }
-    let _ = (Name(String::new()), Elevation(0.0));
 }

@@ -49,7 +49,15 @@ fn tree_icon(label: &str, leaf: bool) -> &'static str {
 }
 
 /// プロジェクトブラウザの 1 行ずつ(20px)。開閉は egui の記憶領域に持つ
-fn tree_ui(ui: &mut Ui, t: &Theme, nodes: &[Node], depth: usize, cur: &str, sel: &[ElementId], clicked: &mut Option<ElementId>) {
+fn tree_ui(
+    ui: &mut Ui,
+    t: &Theme,
+    nodes: &[Node],
+    depth: usize,
+    cur: &str,
+    sel: &[ElementId],
+    clicked: &mut Option<ElementId>,
+) {
     for n in nodes {
         let (r, resp) = st::row(ui, 20.0, Sense::click());
         let id = ui.scope_id().with(("tree", depth, &n.label));
@@ -400,7 +408,11 @@ impl Shell {
             p.rect_filled(r, 0.0, t.panel2.color());
             st::hline(&p, r, r.bottom() - 0.5, t.line.color());
             let mut x = r.left();
-            for (b, label) in [(Bottom::Log, "ジョブ・ログ"), (Bottom::Table, "表・結果"), (Bottom::Python, "Python コンソール")] {
+            for (b, label) in [
+                (Bottom::Log, "ジョブ・ログ"),
+                (Bottom::Table, "表・結果"),
+                (Bottom::Python, "Python コンソール"),
+            ] {
                 let on = self.bottom == b;
                 let f = if on { bold(st::F_BODY) } else { body(st::F_BODY) };
                 let w = text_w(&p, label, f.clone()) + 24.0;
@@ -463,7 +475,9 @@ impl Shell {
                 Bottom::Table => {
                     let j = self.domain_panel().unwrap_or(serde_json::json!({"type": "kv", "rows": [["表", "意匠・工場ワークスペースで建具表・DES の結果が出ます"]]}));
                     let mut acts = Vec::new();
-                    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.declui(ui, t, &j, &mut acts));
+                    ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.declui(ui, t, &j, &mut acts));
                     self.declui_actions(acts);
                 }
                 Bottom::Python => self.python_pane(ui, t),
@@ -627,7 +641,9 @@ impl Shell {
     }
 
     fn declui(&mut self, ui: &mut Ui, t: &Theme, j: &serde_json::Value, acts: &mut Vec<daidalos_declui::Action>) {
-        let Ok(n) = serde_json::from_value::<daidalos_declui::Node>(j.clone()) else { return };
+        let Ok(n) = serde_json::from_value::<daidalos_declui::Node>(j.clone()) else {
+            return;
+        };
         let skin = daidalos_declui::Skin {
             accent: t.accent.color(),
             ink: t.ink.color(),

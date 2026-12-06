@@ -764,7 +764,10 @@ impl Renderer {
             for i in 0..n {
                 let (a, b) = (ring[i], ring[(i + 1) % n]);
                 for p in [a, b] {
-                    out.push(LineVertex { pos: [p[0] as f32, p[1] as f32, z], color: zc });
+                    out.push(LineVertex {
+                        pos: [p[0] as f32, p[1] as f32, z],
+                        color: zc,
+                    });
                 }
                 lo = lo.min(a[0] - a[1]);
                 hi = hi.max(a[0] - a[1]);
@@ -783,7 +786,10 @@ impl Renderer {
                 }
                 if let [p, q] = pts[..] {
                     for p in [p, q] {
-                        out.push(LineVertex { pos: [p[0] as f32, p[1] as f32, z], color: zc });
+                        out.push(LineVertex {
+                            pos: [p[0] as f32, p[1] as f32, z],
+                            color: zc,
+                        });
                     }
                 }
                 c += 0.5;

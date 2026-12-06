@@ -403,7 +403,10 @@ impl App {
 
     /// 壁ツールのスナップ(端点・交点・通り芯・直角)。純関数 `daidalos_arch::snap` をドキュメントの線で呼ぶ
     fn snap_at(&self, w: [f64; 2], prev: Option<[f64; 2]>) -> daidalos_arch::Snap {
-        let walls: Vec<_> = daidalos_arch::walls(&self.doc).iter().map(|x| (x.1.start, x.1.end)).collect();
+        let walls: Vec<_> = daidalos_arch::walls(&self.doc)
+            .iter()
+            .map(|x| (x.1.start, x.1.end))
+            .collect();
         daidalos_arch::snap(prev, &[], &daidalos_arch::grid_lines(&self.doc), &walls, w, 0.3)
     }
 
@@ -461,11 +464,23 @@ impl App {
             let r = 2.2 * mm;
             d.circle(None, col, h.point, r, 0.4 * mm);
             if h.kind != daidalos_arch::SnapKind::None {
-                d.text(col, [h.point[0] + r * 1.4, h.point[1] + r * 1.4], 2.8 * mm, h.kind.label(), Anchor::Left);
+                d.text(
+                    col,
+                    [h.point[0] + r * 1.4, h.point[1] + r * 1.4],
+                    2.8 * mm,
+                    h.kind.label(),
+                    Anchor::Left,
+                );
             }
             if let (ToolKind::Wall, Some(a)) = (&t.kind, t.from) {
                 d.line(None, col, a, h.point, 0.5 * mm);
-                d.text(col, [h.point[0] + r * 1.4, h.point[1] - r * 2.4], 2.8 * mm, &format!("{:.2} m", (h.point[0] - a[0]).hypot(h.point[1] - a[1])), Anchor::Left);
+                d.text(
+                    col,
+                    [h.point[0] + r * 1.4, h.point[1] - r * 2.4],
+                    2.8 * mm,
+                    &format!("{:.2} m", (h.point[0] - a[0]).hypot(h.point[1] - a[1])),
+                    Anchor::Left,
+                );
             }
         }
         if let Some(a) = t.from {
@@ -639,7 +654,10 @@ impl App {
         let has = |k: &str| args.get(k).is_some();
         let tool = match id {
             "arch.wall" if !has("x1") => Some(ToolKind::Wall),
-            "fac.place" if !has("x") => args.get("catalog").and_then(|c| c.as_str()).map(|c| ToolKind::Place(c.into())),
+            "fac.place" if !has("x") => args
+                .get("catalog")
+                .and_then(|c| c.as_str())
+                .map(|c| ToolKind::Place(c.into())),
             _ => None,
         };
         if let Some(kind) = tool {
@@ -791,10 +809,14 @@ impl App {
         }
         self.ensure_plan();
         // 作図ツールのプレビューは平面図の複製に足して描く(保存する図面は汚さない)
-        let preview = self.tool_preview().filter(|p| !p.is_empty()).zip(self.plan.clone()).map(|(p, mut d)| {
-            d.items.extend(p);
-            d
-        });
+        let preview = self
+            .tool_preview()
+            .filter(|p| !p.is_empty())
+            .zip(self.plan.clone())
+            .map(|(p, mut d)| {
+                d.items.extend(p);
+                d
+            });
         let (r3, r2) = self.rects();
         if let Some((p, add)) = self.pending_pick.take() {
             let f = Frame {

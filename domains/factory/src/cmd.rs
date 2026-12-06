@@ -39,7 +39,11 @@ fn num(cx: &Exec, k: &str) -> Option<f64> {
 }
 
 fn text(cx: &Exec, k: &str) -> Option<String> {
-    cx.args().get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from)
+    cx.args()
+        .get(k)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
 }
 
 /// 干渉・警告の 1 件
@@ -82,11 +86,20 @@ pub fn issues(doc: &Document, only: Option<ElementId>) -> Vec<Issue> {
             let (kind, text) = if overlap(&body[i], &body[j]) {
                 ("body", format!("{} と {} が重なっています", nm(i), nm(j)))
             } else if overlap(&zones[i], &body[j]) {
-                ("zone-body", format!("{} の保守エリアに {} が入っています", nm(i), nm(j)))
+                (
+                    "zone-body",
+                    format!("{} の保守エリアに {} が入っています", nm(i), nm(j)),
+                )
             } else if overlap(&zones[j], &body[i]) {
-                ("zone-body", format!("{} の保守エリアに {} が入っています", nm(j), nm(i)))
+                (
+                    "zone-body",
+                    format!("{} の保守エリアに {} が入っています", nm(j), nm(i)),
+                )
             } else if overlap(&zones[i], &zones[j]) {
-                ("zone-zone", format!("{} と {} の保守エリアが重なっています", nm(i), nm(j)))
+                (
+                    "zone-zone",
+                    format!("{} と {} の保守エリアが重なっています", nm(i), nm(j)),
+                )
             } else {
                 continue;
             };
@@ -153,7 +166,10 @@ pub fn flow_stats(doc: &Document, points: &[P], skip: Option<ElementId>) -> (f64
         .filter(|(i, _)| Some(**i) != skip)
         .map(|(_, f)| {
             let other: Vec<(P, P)> = f.points.windows(2).map(|w| (w[0], w[1])).collect();
-            segs.iter().flat_map(|s| other.iter().map(move |o| (*s, *o))).filter(|(s, o)| seg_cross(*s, *o)).count()
+            segs.iter()
+                .flat_map(|s| other.iter().map(move |o| (*s, *o)))
+                .filter(|(s, o)| seg_cross(*s, *o))
+                .count()
         })
         .sum();
     let zones = equipment(doc)
@@ -176,8 +192,16 @@ fn lowest_level(doc: &Document, name: Option<String>) -> Result<(ElementId, f64)
         .collect();
     ls.sort_by(|a, b| a.2.total_cmp(&b.2));
     match name {
-        Some(n) => ls.into_iter().find(|l| l.1 == n).map(|l| (l.0, l.2)).ok_or_else(|| CommandError::Failed(format!("レベル {n} がありません"))),
-        None => ls.into_iter().next().map(|l| (l.0, l.2)).ok_or_else(|| CommandError::Failed("レベルがありません".into())),
+        Some(n) => ls
+            .into_iter()
+            .find(|l| l.1 == n)
+            .map(|l| (l.0, l.2))
+            .ok_or_else(|| CommandError::Failed(format!("レベル {n} がありません"))),
+        None => ls
+            .into_iter()
+            .next()
+            .map(|l| (l.0, l.2))
+            .ok_or_else(|| CommandError::Failed("レベルがありません".into())),
     }
 }
 
@@ -210,14 +234,22 @@ fn des_params(args: &Value) -> Params {
         order: args
             .get("order")
             .and_then(Value::as_str)
-            .map(|s| s.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect())
+            .map(|s| {
+                s.split(',')
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .collect()
+            })
             .unwrap_or_default(),
     }
 }
 
 /// 結果の 1 行説明(ステータス・ジョブの適用ログ用)
 fn summary(doc: &Document, res: &[(ElementId, DesResult)]) -> String {
-    let top = res.iter().max_by(|a, b| a.1.util.total_cmp(&b.1.util)).expect("1 台以上");
+    let top = res
+        .iter()
+        .max_by(|a, b| a.1.util.total_cmp(&b.1.util))
+        .expect("1 台以上");
     format!(
         "DES 完了: スループット {:.1} 個/h、仕掛り {:.1}、稼働率最大 {} {:.0}%(ボトルネック)",
         top.1.line_tph,
@@ -261,9 +293,16 @@ impl NativePlugin for Factory {
             return Err(JobError::Failed(format!("{command} はジョブに対応していません")));
         }
         let p = des_params(args);
-        cx.log(format!("DES 開始: {:.0} s、シード {}、投入間隔 {:.0} s", p.duration, p.seed, p.interval));
+        cx.log(format!(
+            "DES 開始: {:.0} s、シード {}、投入間隔 {:.0} s",
+            p.duration, p.seed, p.interval
+        ));
         let res = simulate(snap, &p, &|v| cx.progress(v).is_ok()).map_err(|m| {
-            if cx.is_cancelled() { JobError::Cancelled } else { JobError::Failed(m) }
+            if cx.is_cancelled() {
+                JobError::Cancelled
+            } else {
+                JobError::Failed(m)
+            }
         })?;
         let mut cs = ChangeSet::new(&summary(snap, &res));
         for (id, r) in &res {
@@ -279,8 +318,13 @@ impl Factory {
         let Some(cid) = text(cx, "catalog") else {
             return fail("catalog が必要です");
         };
-        let cat = catalog_item(&cid).ok_or_else(|| CommandError::Failed(format!("カタログ {cid} がありません({})", CATALOG_IDS.join(" / "))))?;
-        let size = [num(cx, "w").unwrap_or(cat.size[0]), num(cx, "d").unwrap_or(cat.size[1]), num(cx, "h").unwrap_or(cat.size[2])];
+        let cat = catalog_item(&cid)
+            .ok_or_else(|| CommandError::Failed(format!("カタログ {cid} がありません({})", CATALOG_IDS.join(" / "))))?;
+        let size = [
+            num(cx, "w").unwrap_or(cat.size[0]),
+            num(cx, "d").unwrap_or(cat.size[1]),
+            num(cx, "h").unwrap_or(cat.size[2]),
+        ];
         let rot = num(cx, "rot").unwrap_or(0.0).to_radians();
         let hf = half(size, rot);
         let doc = cx.doc();
@@ -291,7 +335,10 @@ impl Factory {
             _ => match eq.last() {
                 None => [0.0, 0.0],
                 Some(l) => {
-                    let right = eq.iter().map(|(_, e, t)| bbox(&zone(e, t)).1[0]).fold(f64::NEG_INFINITY, f64::max);
+                    let right = eq
+                        .iter()
+                        .map(|(_, e, t)| bbox(&zone(e, t)).1[0])
+                        .fold(f64::NEG_INFINITY, f64::max);
                     [right + cat.clearance.side + hf[0] + 0.5, l.2.translation[1]]
                 }
             },
@@ -342,7 +389,11 @@ impl Factory {
         let warns = issues(cx.doc(), Some(id));
         let mut m = format!("{tag} を配置({:.2}, {:.2})", c[0], c[1]);
         if !warns.is_empty() {
-            m += &format!("。警告 {} 件: {}", warns.len(), warns.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" / "));
+            m += &format!(
+                "。警告 {} 件: {}",
+                warns.len(),
+                warns.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" / ")
+            );
         }
         Ok(json!({ "message": m, "id": id.0, "warnings": warns.iter().map(|w| w.text.clone()).collect::<Vec<_>>() }))
     }
@@ -365,7 +416,11 @@ impl Factory {
         let ax = match mode.as_str() {
             "left" | "right" | "center_x" | "distribute_x" => 0,
             "top" | "bottom" | "center_y" | "distribute_y" => 1,
-            m => return fail(format!("mode {m} は left / right / top / bottom / center_x / center_y / distribute_x / distribute_y のどれかです")),
+            m => {
+                return fail(format!(
+                    "mode {m} は left / right / top / bottom / center_x / center_y / distribute_x / distribute_y のどれかです"
+                ));
+            }
         };
         let lo = items.iter().map(|i| i.2[ax]).fold(f64::INFINITY, f64::min);
         let hi = items.iter().map(|i| i.3[ax]).fold(f64::NEG_INFINITY, f64::max);
@@ -373,7 +428,9 @@ impl Factory {
         match mode.as_str() {
             "left" | "bottom" => delta.extend(items.iter().map(|i| (i.0, lo - i.2[ax]))),
             "right" | "top" => delta.extend(items.iter().map(|i| (i.0, hi - i.3[ax]))),
-            "center_x" | "center_y" => delta.extend(items.iter().map(|i| (i.0, (lo + hi) / 2.0 - (i.2[ax] + i.3[ax]) / 2.0))),
+            "center_x" | "center_y" => {
+                delta.extend(items.iter().map(|i| (i.0, (lo + hi) / 2.0 - (i.2[ax] + i.3[ax]) / 2.0)))
+            }
             _ => {
                 // 等間隔: 両端は動かさず、すき間をそろえる
                 items.sort_by(|a, b| a.2[ax].total_cmp(&b.2[ax]));
@@ -392,7 +449,10 @@ impl Factory {
             cx.set(*id, t)?;
         }
         let warns = issues(cx.doc(), None).len();
-        Ok(json!(format!("{} 台を整列({mode})。保守エリアの問題 {warns} 件", delta.len())))
+        Ok(json!(format!(
+            "{} 台を整列({mode})。保守エリアの問題 {warns} 件",
+            delta.len()
+        )))
     }
 
     fn flow(&self, cx: &mut Exec) -> R {

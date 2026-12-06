@@ -64,13 +64,24 @@ pub fn intersect(a: (P, P), b: (P, P)) -> Option<P> {
 /// `cursor` に最も合うスナップ点。`points` は既存の点、`grids`・`walls` は線分(始点・終点)、
 /// `prev` は連続入力の直前の点(直角の基準)、`tol` は許容距離(m)
 pub fn snap(prev: Option<P>, points: &[P], grids: &[(P, P)], walls: &[(P, P)], cursor: P, tol: f64) -> Snap {
-    let best = |c: Vec<P>| c.into_iter().filter(|p| dist(*p, cursor) <= tol).min_by(|a, b| dist(*a, cursor).total_cmp(&dist(*b, cursor)));
+    let best = |c: Vec<P>| {
+        c.into_iter()
+            .filter(|p| dist(*p, cursor) <= tol)
+            .min_by(|a, b| dist(*a, cursor).total_cmp(&dist(*b, cursor)))
+    };
     let lines: Vec<(P, P)> = grids.iter().chain(walls).copied().collect();
 
     // 端点: 既存の点と壁の両端
-    let ends: Vec<P> = points.iter().copied().chain(walls.iter().flat_map(|w| [w.0, w.1])).collect();
+    let ends: Vec<P> = points
+        .iter()
+        .copied()
+        .chain(walls.iter().flat_map(|w| [w.0, w.1]))
+        .collect();
     if let Some(p) = best(ends) {
-        return Snap { point: p, kind: SnapKind::Endpoint };
+        return Snap {
+            point: p,
+            kind: SnapKind::Endpoint,
+        };
     }
     // 交点: 通り芯と壁をあわせた全線分の組
     let mut xs = Vec::new();
@@ -80,7 +91,10 @@ pub fn snap(prev: Option<P>, points: &[P], grids: &[(P, P)], walls: &[(P, P)], c
         }
     }
     if let Some(p) = best(xs) {
-        return Snap { point: p, kind: SnapKind::Intersection };
+        return Snap {
+            point: p,
+            kind: SnapKind::Intersection,
+        };
     }
     // 直角: 直前の点から線へ下ろした垂線の足
     if let Some(q) = prev {
@@ -91,12 +105,21 @@ pub fn snap(prev: Option<P>, points: &[P], grids: &[(P, P)], walls: &[(P, P)], c
             .filter(|f| dist(*f, q) > 1e-6)
             .collect();
         if let Some(p) = best(feet) {
-            return Snap { point: p, kind: SnapKind::Perpendicular };
+            return Snap {
+                point: p,
+                kind: SnapKind::Perpendicular,
+            };
         }
     }
     // 線上: 通り芯・壁の最寄り点
     if let Some(p) = best(lines.iter().map(|l| nearest(cursor, l.0, l.1)).collect()) {
-        return Snap { point: p, kind: SnapKind::Line };
+        return Snap {
+            point: p,
+            kind: SnapKind::Line,
+        };
     }
-    Snap { point: cursor, kind: SnapKind::None }
+    Snap {
+        point: cursor,
+        kind: SnapKind::None,
+    }
 }

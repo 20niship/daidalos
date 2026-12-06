@@ -16,7 +16,15 @@ pub fn rooms(doc: &Document) -> Vec<(ElementId, String, f64, f64, f64)> {
     let mut v: Vec<_> = doc
         .query::<(&ElementId, &Name, &RoomDef)>()
         .iter()
-        .map(|(i, n, r)| (*i, n.0.clone(), signed_area(&r.boundary).abs(), perimeter(&r.boundary), r.ceiling_h))
+        .map(|(i, n, r)| {
+            (
+                *i,
+                n.0.clone(),
+                signed_area(&r.boundary).abs(),
+                perimeter(&r.boundary),
+                r.ceiling_h,
+            )
+        })
         .collect();
     v.sort_by_key(|r| r.0);
     v
@@ -27,14 +35,29 @@ pub fn schedule_table(doc: &Document) -> (Vec<String>, Vec<Vec<String>>) {
     let mut v: Vec<(usize, i64, i64, String)> = doc
         .query::<&OpeningDef>()
         .iter()
-        .map(|o| (o.kind as usize, (o.width * 1e3).round() as i64, (o.height * 1e3).round() as i64, o.mark.clone()))
+        .map(|o| {
+            (
+                o.kind as usize,
+                (o.width * 1e3).round() as i64,
+                (o.height * 1e3).round() as i64,
+                o.mark.clone(),
+            )
+        })
         .collect();
     v.sort();
-    let kinds = [OpeningKind::Door, OpeningKind::Window, OpeningKind::Shutter, OpeningKind::Void];
+    let kinds = [
+        OpeningKind::Door,
+        OpeningKind::Window,
+        OpeningKind::Shutter,
+        OpeningKind::Void,
+    ];
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut i = 0;
     while i < v.len() {
-        let j = v[i..].iter().position(|x| x.0 != v[i].0 || x.1 != v[i].1 || x.2 != v[i].2).map_or(v.len(), |p| i + p);
+        let j = v[i..]
+            .iter()
+            .position(|x| x.0 != v[i].0 || x.1 != v[i].1 || x.2 != v[i].2)
+            .map_or(v.len(), |p| i + p);
         let marks: Vec<&str> = v[i..j].iter().map(|x| x.3.as_str()).collect();
         rows.push(vec![
             marks.join(","),
@@ -58,9 +81,18 @@ pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
         let Some(r) = doc.get::<RoomDef>(id) else { continue };
         under.fill(Some(id), ROOM, vec![r.boundary.clone()]);
         let n = r.boundary.len() as f64;
-        let c = [r.boundary.iter().map(|p| p[0]).sum::<f64>() / n, r.boundary.iter().map(|p| p[1]).sum::<f64>() / n];
+        let c = [
+            r.boundary.iter().map(|p| p[0]).sum::<f64>() / n,
+            r.boundary.iter().map(|p| p[1]).sum::<f64>() / n,
+        ];
         over.text(INK, [c[0], c[1] + 2.0 * mm], 3.5 * mm, &name, Anchor::Center);
-        over.text([0.2, 0.25, 0.3, 1.0], [c[0], c[1] - 2.5 * mm], 3.0 * mm, &format!("{area:.1} m²"), Anchor::Center);
+        over.text(
+            [0.2, 0.25, 0.3, 1.0],
+            [c[0], c[1] - 2.5 * mm],
+            3.0 * mm,
+            &format!("{area:.1} m²"),
+            Anchor::Center,
+        );
     }
     for (id, o) in doc.query::<(&ElementId, &OpeningDef)>().iter() {
         let Some(w) = doc.get::<WallDef>(o.host) else { continue };
@@ -98,7 +130,13 @@ pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
             OpeningKind::Shutter => over.dashed(Some(*id), INK, at(a, 0.0), at(b, 0.0), lw),
             OpeningKind::Void => {}
         }
-        over.text(INK, at(o.offset, w.thickness / 2.0 + 2.2 * mm), 2.6 * mm, &o.mark, Anchor::Center);
+        over.text(
+            INK,
+            at(o.offset, w.thickness / 2.0 + 2.2 * mm),
+            2.6 * mm,
+            &o.mark,
+            Anchor::Center,
+        );
     }
     (under.items, over.items)
 }
@@ -108,9 +146,16 @@ pub fn section_drawing(doc: &Document, geom: &Geom, a: P, b: P, scale: f64) -> D
     let mm = scale / 1000.0;
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let len = dx.hypot(dy).max(1e-9);
-    let cut = Cut::Vertical { origin: a, dir: [dx, dy] };
+    let cut = Cut::Vertical {
+        origin: a,
+        dir: [dx, dy],
+    };
     let mut d = Drawing::default();
-    let mut ids: Vec<ElementId> = doc.query::<(&ElementId, &daidalos_geom::Geometry)>().iter().map(|x| *x.0).collect();
+    let mut ids: Vec<ElementId> = doc
+        .query::<(&ElementId, &daidalos_geom::Geometry)>()
+        .iter()
+        .map(|x| *x.0)
+        .collect();
     ids.sort();
     for id in ids {
         match geom.section(doc, id, &cut) {
@@ -137,7 +182,13 @@ pub fn section_drawing(doc: &Document, geom: &Geom, a: P, b: P, scale: f64) -> D
         }
     }
     d.text(INK, [0.0, -4.0 * mm], 5.0 * mm, "断面図 A-A'", Anchor::Left);
-    d.text(INK, [0.0, -8.5 * mm], 3.0 * mm, &format!("S = 1 : {scale}"), Anchor::Left);
+    d.text(
+        INK,
+        [0.0, -8.5 * mm],
+        3.0 * mm,
+        &format!("S = 1 : {scale}"),
+        Anchor::Left,
+    );
     d
 }
 
@@ -151,13 +202,15 @@ pub fn panel(doc: &Document) -> Value {
     let mut ch = vec![json!({"type": "kv", "rows": [
         ["壁", format!("{walls} 枚 / 延べ {total:.1} m")],
         ["開口・建具", format!("{n_open} 箇所")],
-        ["室", format!("{} 室 / 計 {:.1} m²", rs.len(), rs.iter().map(|r| r.2).sum::<f64>())],
+        ["室", format!("{} 室 / 計 {:.1} m²", rs.len(), rs.iter().map(|r| r.2).sum::<f64>() + 0.0)],
     ]})];
     if !rs.is_empty() {
         ch.push(json!({"type": "section", "title": "室", "children": [{"type": "table",
             "columns": ["室名", "面積 m²", "周長 m", "天井高 m"],
             "rows": rs.iter().map(|r| vec![r.1.clone(), format!("{:.2}", r.2), format!("{:.1}", r.3), format!("{:.1}", r.4)]).collect::<Vec<_>>()}]}));
     }
-    ch.push(json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows}]}));
+    ch.push(
+        json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows}]}),
+    );
     json!({"type": "section", "title": "意匠", "children": ch})
 }

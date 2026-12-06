@@ -31,12 +31,19 @@ fn 平面図のクリックで壁を描き_通り芯の交点にスナップす�
     let ws = walls(&app);
     assert_eq!(ws.len(), 4, "{}", app.status);
     assert_eq!((ws[0].start, ws[0].end), ([0.0, 0.0], [10.0, 0.0]));
-    assert_eq!((ws[1].start, ws[1].end), ([10.0, 0.0], [10.0, 8.0]), "連続入力: 前の終点が次の始点");
+    assert_eq!(
+        (ws[1].start, ws[1].end),
+        ([10.0, 0.0], [10.0, 8.0]),
+        "連続入力: 前の終点が次の始点"
+    );
     assert_eq!((ws[3].start, ws[3].end), ([0.0, 8.0], [0.0, 0.0]));
     assert_eq!(app.undo_count(), 4, "壁 1 枚が 1 つの Undo");
     // ホバーでスナップの記号が出る
     app.run_line("whover 5.1 0.05").unwrap();
-    assert_eq!(app.tool.as_ref().unwrap().hover.unwrap().kind, daidalos_arch::SnapKind::Line);
+    assert_eq!(
+        app.tool.as_ref().unwrap().hover.unwrap().kind,
+        daidalos_arch::SnapKind::Line
+    );
     // Esc でツールを終える
     app.run_line("key Esc").unwrap();
     assert!(app.tool.is_none());
@@ -56,7 +63,8 @@ fn 平面図のクリックで壁を描き_通り芯の交点にスナップす�
     app.run_line("key Ctrl Y").unwrap();
     app.run_line("select 壁 1").unwrap();
     app.run_line(r#"cmd arch.door {"offset": 3.0}"#).unwrap();
-    app.run_line(r#"cmd arch.sectionview {"x0": 5.0, "y0": -2.0, "x1": 5.0, "y1": 10.0}"#).unwrap();
+    app.run_line(r#"cmd arch.sectionview {"x0": 5.0, "y0": -2.0, "x1": 5.0, "y1": 10.0}"#)
+        .unwrap();
     assert!(app.section_cut.is_some());
     app.run_line("cmd arch.plan").unwrap();
     assert!(app.section_cut.is_none());
@@ -78,7 +86,8 @@ fn カタログの設備を平面図に置き_des_はジョブで走って色が
     let eq = |app: &App| app.doc.query::<(&Kind, &Equipment)>().iter().count();
     assert_eq!(eq(&app), 4, "{}", app.status);
     let before = app.undo_count();
-    app.run_line(r#"cmd fac.des {"duration": 3600, "seed": 5, "interval": 90}"#).unwrap();
+    app.run_line(r#"cmd fac.des {"duration": 3600, "seed": 5, "interval": 90}"#)
+        .unwrap();
     assert!(app.busy(), "ジョブで実行中: {}", app.status);
     let t = Instant::now();
     while app.busy() && t.elapsed() < Duration::from_secs(10) {

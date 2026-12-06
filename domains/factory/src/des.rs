@@ -13,7 +13,11 @@ use crate::model::{DesResult, Equipment, FlowPath, catalog_item, equipment, zone
 /// 設備 a の保守エリアで始まり b の保守エリアで終わる動線の長さ
 fn flow_between(doc: &Document, a: (&Equipment, &Transform), b: (&Equipment, &Transform)) -> Option<f64> {
     let (za, zb) = (zone(a.0, a.1), zone(b.0, b.1));
-    let mut v: Vec<_> = doc.query::<(&ElementId, &FlowPath)>().iter().map(|(i, f)| (*i, f.points.clone())).collect();
+    let mut v: Vec<_> = doc
+        .query::<(&ElementId, &FlowPath)>()
+        .iter()
+        .map(|(i, f)| (*i, f.points.clone()))
+        .collect();
     v.sort_by_key(|x| x.0);
     v.into_iter()
         .find(|(_, p)| inside(p[0], &za) && inside(*p.last().expect("2 点以上"), &zb))
@@ -222,7 +226,12 @@ pub fn simulate(
     } else {
         p.order
             .iter()
-            .map(|tag| all.iter().find(|(_, e, _)| &e.tag == tag).cloned().ok_or(format!("工程の設備 {tag} がありません")))
+            .map(|tag| {
+                all.iter()
+                    .find(|(_, e, _)| &e.tag == tag)
+                    .cloned()
+                    .ok_or(format!("工程の設備 {tag} がありません"))
+            })
             .collect::<Result<_, _>>()?
     };
     if line.len() < 2 {
@@ -238,9 +247,12 @@ pub fn simulate(
             let c = catalog_item(&e.catalog_id).expect("上で確認");
             let next: &Transform = line.get(i + 1).map_or(t, |n| &n.2);
             // 搬送: 設備 i の保守エリアから i+1 の保守エリアへ描いた動線があればその長さ、なければ直交する通路(マンハッタン距離)
-            let d = line.get(i + 1).and_then(|n| flow_between(doc, (&e, t), (&n.1, &n.2))).unwrap_or(
-                (next.translation[0] - t.translation[0]).abs() + (next.translation[1] - t.translation[1]).abs(),
-            );
+            let d = line
+                .get(i + 1)
+                .and_then(|n| flow_between(doc, (e, t), (&n.1, &n.2)))
+                .unwrap_or(
+                    (next.translation[0] - t.translation[0]).abs() + (next.translation[1] - t.translation[1]).abs(),
+                );
             Station {
                 mean: c.cycle.mean,
                 sd: c.cycle.sd,
@@ -274,7 +286,7 @@ pub fn simulate(
         }
         s.event(t, e);
         n += 1;
-        if n % 256 == 0 && !progress((t / p.duration) as f32) {
+        if n.is_multiple_of(256) && !progress((t / p.duration) as f32) {
             return Err("中断されました".into());
         }
     }
@@ -283,7 +295,11 @@ pub fn simulate(
     let (tph, wip, lead) = (
         s.finished as f64 / h,
         s.wip_area / p.duration,
-        if s.finished > 0 { s.lead_sum / s.finished as f64 } else { 0.0 },
+        if s.finished > 0 {
+            s.lead_sum / s.finished as f64
+        } else {
+            0.0
+        },
     );
     Ok(line
         .iter()
@@ -293,7 +309,11 @@ pub fn simulate(
                 *id,
                 DesResult {
                     util: (x.busy_time / p.duration).min(1.0),
-                    wait: if x.wait_n > 0 { x.wait_sum / x.wait_n as f64 } else { 0.0 },
+                    wait: if x.wait_n > 0 {
+                        x.wait_sum / x.wait_n as f64
+                    } else {
+                        0.0
+                    },
                     throughput: x.done as f64 / h,
                     blocked: (x.blocked_time / p.duration).min(1.0),
                     processed: x.done,

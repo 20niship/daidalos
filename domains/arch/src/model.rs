@@ -305,7 +305,12 @@ fn roof_spec(r: &RoofDef) -> Option<Spec> {
             // 山の幅 0.6 m、高さ 0.2 m の折板
             let n = (w / 0.6).round().max(1.0) as usize;
             (0..=2 * n)
-                .map(|i| [c0 + w * i as f64 / (2 * n) as f64, b + if i % 2 == 1 { 0.2 } else { 0.0 }])
+                .map(|i| {
+                    [
+                        c0 + w * i as f64 / (2 * n) as f64,
+                        b + if i % 2 == 1 { 0.2 } else { 0.0 },
+                    ]
+                })
                 .collect()
         }
     };

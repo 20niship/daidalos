@@ -47,7 +47,10 @@ impl Arch {
 
     fn selected(&self, doc: &Document, kind: Kind) -> Vec<ElementId> {
         let s = self.selection.lock().expect("lock");
-        s.iter().copied().filter(|i| doc.get::<Kind>(*i) == Some(&kind)).collect()
+        s.iter()
+            .copied()
+            .filter(|i| doc.get::<Kind>(*i) == Some(&kind))
+            .collect()
     }
 }
 
@@ -56,7 +59,11 @@ fn num(cx: &Exec, k: &str) -> Option<f64> {
 }
 
 fn text(cx: &Exec, k: &str) -> Option<String> {
-    cx.args().get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from)
+    cx.args()
+        .get(k)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
 }
 
 fn flag(cx: &Exec, k: &str, default: bool) -> bool {
@@ -76,7 +83,10 @@ pub fn parse_points(s: &str) -> Result<Vec<P>, CommandError> {
 }
 
 pub fn by_name(doc: &Document, name: &str) -> Option<ElementId> {
-    doc.query::<(&ElementId, &Name)>().iter().find(|(_, n)| n.0 == name).map(|(i, _)| *i)
+    doc.query::<(&ElementId, &Name)>()
+        .iter()
+        .find(|(_, n)| n.0 == name)
+        .map(|(i, _)| *i)
 }
 
 /// 高さ順のレベル
@@ -94,14 +104,24 @@ pub fn levels(doc: &Document) -> Vec<(ElementId, String, f64)> {
 fn level_arg(cx: &Exec) -> Result<(ElementId, String, f64), CommandError> {
     let ls = levels(cx.doc());
     match text(cx, "level") {
-        Some(n) => ls.into_iter().find(|l| l.1 == n).ok_or_else(|| CommandError::Failed(format!("レベル {n} がありません"))),
-        None => ls.into_iter().next().ok_or_else(|| CommandError::Failed("レベルがありません".into())),
+        Some(n) => ls
+            .into_iter()
+            .find(|l| l.1 == n)
+            .ok_or_else(|| CommandError::Failed(format!("レベル {n} がありません"))),
+        None => ls
+            .into_iter()
+            .next()
+            .ok_or_else(|| CommandError::Failed("レベルがありません".into())),
     }
 }
 
 /// 壁の一覧(ID 順)
 pub fn walls(doc: &Document) -> Vec<(ElementId, WallDef)> {
-    let mut v: Vec<_> = doc.query::<(&ElementId, &WallDef)>().iter().map(|(i, w)| (*i, *w)).collect();
+    let mut v: Vec<_> = doc
+        .query::<(&ElementId, &WallDef)>()
+        .iter()
+        .map(|(i, w)| (*i, *w))
+        .collect();
     v.sort_by_key(|x| x.0);
     v
 }
@@ -127,7 +147,10 @@ fn ensure_wall_type(cx: &mut Exec, name: &str) -> Result<(ElementId, WallType), 
         return Ok(f);
     }
     let Some((_, t, layers)) = WALL_TYPES.iter().find(|w| w.0 == name) else {
-        return fail(format!("壁タイプ {name} がありません({})", WALL_TYPES.map(|w| w.0).join(" / ")));
+        return fail(format!(
+            "壁タイプ {name} がありません({})",
+            WALL_TYPES.map(|w| w.0).join(" / ")
+        ));
     };
     let wt = WallType {
         thickness: *t,
@@ -180,14 +203,23 @@ impl Arch {
         let lines: Vec<(P, P)> = ws.iter().map(|w| (w.1.start, w.1.end)).collect();
         let grids = grid_lines(doc);
         let (snap_on, tol) = (flag(cx, "snap", true), num(cx, "tol").unwrap_or(0.25));
-        let sn = |p: P, prev: Option<P>| if snap_on { snap(prev, &[], &grids, &lines, p, tol).point } else { p };
+        let sn = |p: P, prev: Option<P>| {
+            if snap_on {
+                snap(prev, &[], &grids, &lines, p, tol).point
+            } else {
+                p
+            }
+        };
         let (Some(x1), Some(y1)) = (num(cx, "x1"), num(cx, "y1")) else {
             return fail("終点 x1・y1 が必要です(画面では始点と終点をクリック)");
         };
         // 連続入力: 始点を省くと、直前に作った壁の終点から続ける
         let start = match (num(cx, "x0"), num(cx, "y0")) {
             (Some(x), Some(y)) => [x, y],
-            _ => ws.last().map(|w| w.1.end).ok_or_else(|| CommandError::Failed("始点 x0・y0 が必要です".into()))?,
+            _ => ws
+                .last()
+                .map(|w| w.1.end)
+                .ok_or_else(|| CommandError::Failed("始点 x0・y0 が必要です".into()))?,
         };
         let start = sn(start, None);
         let end = sn([x1, y1], Some(start));
@@ -212,7 +244,14 @@ impl Arch {
         let id = cx.create(Some(Kind::Wall), &name, &cat, Some(lv))?;
         cx.set(id, w)?;
         cx.set(id, TypeRef(tid))?;
-        msg(format!("{name} を作成({:.2} m、厚 {:.0} mm、{tname})", w.length(), w.thickness * 1e3), id)
+        msg(
+            format!(
+                "{name} を作成({:.2} m、厚 {:.0} mm、{tname})",
+                w.length(),
+                w.thickness * 1e3
+            ),
+            id,
+        )
     }
 
     /// 壁の基準線で囲まれた最大の閉領域(選択した壁、なければ全部の壁)
@@ -231,9 +270,9 @@ impl Arch {
     fn slab(&self, cx: &mut Exec) -> R {
         let outline = match text(cx, "points") {
             Some(s) => parse_points(&s)?,
-            None => self
-                .outline_from_walls(cx.doc())
-                .ok_or_else(|| CommandError::Failed("壁が閉じていません。points を渡すか、閉じた壁を選んでください".into()))?,
+            None => self.outline_from_walls(cx.doc()).ok_or_else(|| {
+                CommandError::Failed("壁が閉じていません。points を渡すか、閉じた壁を選んでください".into())
+            })?,
         };
         let outline = offset(&outline, num(cx, "offset").unwrap_or(0.0));
         let (lv, lname, z) = level_arg(cx)?;
@@ -268,8 +307,13 @@ impl Arch {
                 vec![lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]]
             }
         };
-        let kind = text(cx, "kind").and_then(|k| RoofKind::parse(&k)).unwrap_or(RoofKind::Gable);
-        let top = walls(cx.doc()).iter().map(|w| w.1.base + w.1.height).fold(f64::NEG_INFINITY, f64::max);
+        let kind = text(cx, "kind")
+            .and_then(|k| RoofKind::parse(&k))
+            .unwrap_or(RoofKind::Gable);
+        let top = walls(cx.doc())
+            .iter()
+            .map(|w| w.1.base + w.1.height)
+            .fold(f64::NEG_INFINITY, f64::max);
         let (lv, ..) = level_arg(cx)?;
         let (xs, ys) = (extent(&outline, 0), extent(&outline, 1));
         let r = RoofDef {
@@ -288,7 +332,12 @@ impl Arch {
         };
         let name = text(cx, "name").unwrap_or_else(|| format!("屋根 {}", count_kind(cx.doc(), Kind::Roof) + 1));
         let id = cx.create(Some(Kind::Roof), &name, "屋根", Some(lv))?;
-        let m = format!("{name} を作成({}、勾配 {:.0}/100、軒の出 {:.1} m)", kind.label(), r.slope * 100.0, r.eave);
+        let m = format!(
+            "{name} を作成({}、勾配 {:.0}/100、軒の出 {:.1} m)",
+            kind.label(),
+            r.slope * 100.0,
+            r.eave
+        );
         cx.set(id, r)?;
         msg(m, id)
     }
@@ -302,7 +351,9 @@ impl Arch {
                 .first()
                 .ok_or_else(|| CommandError::Failed("壁を選ぶか host を渡してください".into()))?,
         };
-        let w = *doc.get::<WallDef>(host).ok_or_else(|| CommandError::Failed("host は壁ではありません".into()))?;
+        let w = *doc
+            .get::<WallDef>(host)
+            .ok_or_else(|| CommandError::Failed("host は壁ではありません".into()))?;
         let (dw, dh, dsill) = match kind {
             OpeningKind::Door => (0.9, 2.1, 0.0),
             OpeningKind::Shutter => (4.0, 4.5, 0.0),
@@ -317,20 +368,33 @@ impl Arch {
             return fail("開口の幅・高さは正、腰高は 0 以上にしてください");
         }
         if offset - width / 2.0 < -1e-9 || offset + width / 2.0 > w.length() + 1e-9 {
-            return fail(format!("開口が壁の範囲外です(壁の長さ {:.2} m、開口 {:.2}〜{:.2} m)", w.length(), offset - width / 2.0, offset + width / 2.0));
+            return fail(format!(
+                "開口が壁の範囲外です(壁の長さ {:.2} m、開口 {:.2}〜{:.2} m)",
+                w.length(),
+                offset - width / 2.0,
+                offset + width / 2.0
+            ));
         }
         if sill + height > w.height + 1e-9 {
             return fail(format!("開口が壁の高さ {:.2} m を超えます", w.height));
         }
         let mut n = 1;
-        for (_, o) in doc.query::<(&ElementId, &OpeningDef)>().iter().filter(|(_, o)| o.host == host) {
+        for (_, o) in doc
+            .query::<(&ElementId, &OpeningDef)>()
+            .iter()
+            .filter(|(_, o)| o.host == host)
+        {
             if (o.offset - offset).abs() < (o.width + width) / 2.0 - 1e-9 {
                 return fail(format!("{} と重なります", o.mark));
             }
         }
         n += doc.query::<&OpeningDef>().iter().filter(|o| o.kind == kind).count();
         let mark = format!("{}{n}", kind.prefix());
-        let swing = if kind == OpeningKind::Door { text(cx, "swing").unwrap_or_else(|| "左".into()) } else { String::new() };
+        let swing = if kind == OpeningKind::Door {
+            text(cx, "swing").unwrap_or_else(|| "左".into())
+        } else {
+            String::new()
+        };
         let lv = doc.get::<daidalos_core::components::Level>(host).map(|l| l.0);
         let name = text(cx, "name").unwrap_or_else(|| format!("{} {mark}", kind.label()));
         let cat = if kind == OpeningKind::Window { "窓" } else { "ドア" };
@@ -357,14 +421,22 @@ impl Arch {
             targets.push(by_name(cx.doc(), &n).ok_or_else(|| CommandError::Failed(format!("要素 {n} がありません")))?);
         } else {
             let sel = self.selection.lock().expect("lock").clone();
-            targets.extend(sel.into_iter().filter(|i| matches!(cx.doc().get::<Kind>(*i), Some(Kind::Wall | Kind::Slab | Kind::Room))));
+            targets.extend(
+                sel.into_iter()
+                    .filter(|i| matches!(cx.doc().get::<Kind>(*i), Some(Kind::Wall | Kind::Slab | Kind::Room))),
+            );
         }
         if targets.is_empty() {
             return fail("壁・床・室を選ぶか target を渡してください");
         }
         for id in &targets {
             let mut f = cx.doc().get::<Finish>(*id).cloned().unwrap_or_default();
-            for (k, slot) in [("inner", &mut f.inner), ("outer", &mut f.outer), ("floor", &mut f.floor), ("ceiling", &mut f.ceiling)] {
+            for (k, slot) in [
+                ("inner", &mut f.inner),
+                ("outer", &mut f.outer),
+                ("floor", &mut f.floor),
+                ("ceiling", &mut f.ceiling),
+            ] {
                 if let Some(v) = text(cx, k) {
                     *slot = v;
                 }
@@ -382,7 +454,12 @@ impl Arch {
         }
         let ceiling = num(cx, "ceiling_h").unwrap_or(3.0);
         let (lv, ..) = level_arg(cx)?;
-        let centroid = |p: &[P]| [p.iter().map(|q| q[0]).sum::<f64>() / p.len() as f64, p.iter().map(|q| q[1]).sum::<f64>() / p.len() as f64];
+        let centroid = |p: &[P]| {
+            [
+                p.iter().map(|q| q[0]).sum::<f64>() / p.len() as f64,
+                p.iter().map(|q| q[1]).sum::<f64>() / p.len() as f64,
+            ]
+        };
         let existing: Vec<(ElementId, P)> = cx
             .doc()
             .query::<(&ElementId, &RoomDef)>()
@@ -393,7 +470,10 @@ impl Arch {
         for (k, f) in faces.into_iter().enumerate() {
             let c = centroid(&f);
             // 重心が同じ室は名前を残して外形だけ更新する
-            let old = existing.iter().find(|(_, e)| (e[0] - c[0]).hypot(e[1] - c[1]) < 1e-3).map(|e| e.0);
+            let old = existing
+                .iter()
+                .find(|(_, e)| (e[0] - c[0]).hypot(e[1] - c[1]) < 1e-3)
+                .map(|e| e.0);
             let id = match old {
                 Some(id) => {
                     kept += 1;
@@ -410,7 +490,13 @@ impl Arch {
                 }
             };
             let h = cx.doc().get::<RoomDef>(id).map_or(ceiling, |r| r.ceiling_h);
-            cx.set(id, RoomDef { boundary: f, ceiling_h: if old.is_some() { h } else { ceiling } })?;
+            cx.set(
+                id,
+                RoomDef {
+                    boundary: f,
+                    ceiling_h: if old.is_some() { h } else { ceiling },
+                },
+            )?;
         }
         Ok(json!(format!("室を {made} 件作成、{kept} 件を更新")))
     }
@@ -419,13 +505,27 @@ impl Arch {
     fn view(&self, cx: &mut Exec, section: bool) -> R {
         let (_, lname, z) = level_arg(cx)?;
         let (kind, name) = if section {
-            let (Some(x0), Some(y0), Some(x1), Some(y1)) = (num(cx, "x0"), num(cx, "y0"), num(cx, "x1"), num(cx, "y1")) else {
+            let (Some(x0), Some(y0), Some(x1), Some(y1)) = (num(cx, "x0"), num(cx, "y0"), num(cx, "x1"), num(cx, "y1"))
+            else {
                 return fail("切断線 x0・y0・x1・y1 が必要です");
             };
-            let n = daidalos_view::views(cx.doc()).iter().filter(|v| matches!(v.2.kind, ViewKind::Section { .. })).count() + 1;
-            (ViewKind::Section { a: [x0, y0], b: [x1, y1] }, text(cx, "name").unwrap_or_else(|| format!("断面図 {n}")))
+            let n = daidalos_view::views(cx.doc())
+                .iter()
+                .filter(|v| matches!(v.2.kind, ViewKind::Section { .. }))
+                .count()
+                + 1;
+            (
+                ViewKind::Section {
+                    a: [x0, y0],
+                    b: [x1, y1],
+                },
+                text(cx, "name").unwrap_or_else(|| format!("断面図 {n}")),
+            )
         } else {
-            (ViewKind::Plan { elevation: z }, text(cx, "name").unwrap_or_else(|| format!("平面図: {lname}")))
+            (
+                ViewKind::Plan { elevation: z },
+                text(cx, "name").unwrap_or_else(|| format!("平面図: {lname}")),
+            )
         };
         let def = ViewDef {
             kind,
@@ -438,11 +538,7 @@ impl Arch {
         let msg_ = format!("{name} を作成(1 : {})", def.scale);
         let id = match daidalos_view::views(cx.doc()).into_iter().find(|v| v.1 == name) {
             Some(v) => v.0,
-            None => cx.create(Some(Kind::Level), &name, "ビュー", None).and_then(|id| {
-                // ビュー要素は Kind を持たない(レベルと区別する)
-                cx.set_value(id, "Kind", None).ok();
-                Ok(id)
-            })?,
+            None => cx.create(None, &name, "ビュー", None)?,
         };
         cx.set(id, def)?;
         msg(msg_, id)
@@ -452,15 +548,30 @@ impl Arch {
     fn edit(&self, cx: &mut Exec) -> R {
         let sel = self.selection.lock().expect("lock").clone();
         let get = |k: &str| -> Result<Option<f64>, CommandError> {
-            text(cx, k).map(|s| s.trim_end_matches(" m").parse::<f64>().map_err(|_| CommandError::Failed(format!("{k} = {s:?} は数値ではありません")))).transpose()
+            text(cx, k)
+                .map(|s| {
+                    s.trim_end_matches(" m")
+                        .parse::<f64>()
+                        .map_err(|_| CommandError::Failed(format!("{k} = {s:?} は数値ではありません")))
+                })
+                .transpose()
         };
-        let (thickness, height, width, sill, ceiling) = (get("thickness")?, get("height")?, get("width")?, get("sill")?, get("ceiling_h")?);
+        let (thickness, height, width, sill, ceiling) = (
+            get("thickness")?,
+            get("height")?,
+            get("width")?,
+            get("sill")?,
+            get("ceiling_h")?,
+        );
         let tname = text(cx, "type");
         let mut n = 0;
         for id in sel {
             match cx.doc().get::<Kind>(id).copied() {
                 Some(Kind::Wall) => {
-                    let mut w = *cx.doc().get::<WallDef>(id).ok_or_else(|| CommandError::Failed("壁の定義がありません".into()))?;
+                    let mut w = *cx
+                        .doc()
+                        .get::<WallDef>(id)
+                        .ok_or_else(|| CommandError::Failed("壁の定義がありません".into()))?;
                     if let Some(t) = &tname {
                         let (tid, wt) = ensure_wall_type(cx, t)?;
                         w.thickness = wt.thickness;
@@ -471,18 +582,32 @@ impl Arch {
                     cx.set(id, w)?;
                 }
                 Some(Kind::Opening) => {
-                    let mut o = cx.doc().get::<OpeningDef>(id).cloned().ok_or_else(|| CommandError::Failed("開口の定義がありません".into()))?;
-                    let host = *cx.doc().get::<WallDef>(o.host).ok_or_else(|| CommandError::Failed("壁がありません".into()))?;
+                    let mut o = cx
+                        .doc()
+                        .get::<OpeningDef>(id)
+                        .cloned()
+                        .ok_or_else(|| CommandError::Failed("開口の定義がありません".into()))?;
+                    let host = *cx
+                        .doc()
+                        .get::<WallDef>(o.host)
+                        .ok_or_else(|| CommandError::Failed("壁がありません".into()))?;
                     o.width = width.unwrap_or(o.width);
                     o.height = height.unwrap_or(o.height);
                     o.sill = sill.unwrap_or(o.sill);
-                    if o.offset - o.width / 2.0 < -1e-9 || o.offset + o.width / 2.0 > host.length() + 1e-9 || o.sill + o.height > host.height + 1e-9 {
+                    if o.offset - o.width / 2.0 < -1e-9
+                        || o.offset + o.width / 2.0 > host.length() + 1e-9
+                        || o.sill + o.height > host.height + 1e-9
+                    {
                         return fail("開口が壁の範囲外になります");
                     }
                     cx.set(id, o)?;
                 }
                 Some(Kind::Room) => {
-                    let mut r = cx.doc().get::<RoomDef>(id).cloned().ok_or_else(|| CommandError::Failed("室の定義がありません".into()))?;
+                    let mut r = cx
+                        .doc()
+                        .get::<RoomDef>(id)
+                        .cloned()
+                        .ok_or_else(|| CommandError::Failed("室の定義がありません".into()))?;
                     r.ceiling_h = ceiling.unwrap_or(r.ceiling_h);
                     cx.set(id, r)?;
                 }

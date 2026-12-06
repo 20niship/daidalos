@@ -77,7 +77,11 @@ impl Scene {
             .map(|(i, g)| (*i, *g))
             .collect();
         s.grids.sort_by_key(|g| g.0);
-        let mut z: Vec<_> = doc.query::<(&ElementId, &daidalos_core::components::Zone)>().iter().map(|(i, z)| (*i, z.0.clone())).collect();
+        let mut z: Vec<_> = doc
+            .query::<(&ElementId, &daidalos_core::components::Zone)>()
+            .iter()
+            .map(|(i, z)| (*i, z.0.clone()))
+            .collect();
         z.sort_by_key(|z| z.0);
         s.zones = z.into_iter().map(|z| z.1).collect();
         s

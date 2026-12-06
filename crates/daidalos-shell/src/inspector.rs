@@ -162,10 +162,15 @@ fn edit(label: &'static str, vals: impl Iterator<Item = f64>, choices: &[f64], a
 fn domain_groups(doc: &Document, ids: &[ElementId]) -> Vec<Group> {
     use daidalos_arch::{OpeningDef, RoomDef, WALL_TYPES, WallDef};
     let kinds: Vec<Kind> = ids.iter().filter_map(|i| doc.get::<Kind>(*i).copied()).collect();
-    let Some(&k) = kinds.first().filter(|k| kinds.iter().all(|x| x == *k)) else { return vec![] };
+    let Some(&k) = kinds.first().filter(|k| kinds.iter().all(|x| x == *k)) else {
+        return vec![];
+    };
     match k {
         Kind::Wall => {
-            let ws: Vec<(ElementId, WallDef)> = ids.iter().filter_map(|i| Some((*i, *doc.get::<WallDef>(*i)?))).collect();
+            let ws: Vec<(ElementId, WallDef)> = ids
+                .iter()
+                .filter_map(|i| Some((*i, *doc.get::<WallDef>(*i)?)))
+                .collect();
             if ws.len() != ids.len() {
                 return vec![];
             }
@@ -174,22 +179,50 @@ fn domain_groups(doc: &Document, ids: &[ElementId]) -> Vec<Group> {
                     .and_then(|t| doc.get::<Name>(t.0))
                     .map_or(String::new(), |n| n.0.clone())
             };
-            let fin = |f: fn(&daidalos_arch::Finish) -> &String| common(ws.iter().map(|w| doc.get::<daidalos_arch::Finish>(w.0).map_or(String::new(), |x| f(x).clone())));
+            let fin = |f: fn(&daidalos_arch::Finish) -> &String| {
+                common(ws.iter().map(|w| {
+                    doc.get::<daidalos_arch::Finish>(w.0)
+                        .map_or(String::new(), |x| f(x).clone())
+                }))
+            };
             vec![Group {
                 title: "壁",
                 plugin: "dd.arch",
                 fields: vec![
-                    edit("厚さ m", ws.iter().map(|w| w.1.thickness), &[0.1, 0.15, 0.2, 0.25, 0.3], "thickness"),
-                    edit("高さ m", ws.iter().map(|w| w.1.height), &[2.7, 3.0, 3.6, 4.0, 5.0, 6.0, 12.0], "height"),
+                    edit(
+                        "厚さ m",
+                        ws.iter().map(|w| w.1.thickness),
+                        &[0.1, 0.15, 0.2, 0.25, 0.3],
+                        "thickness",
+                    ),
+                    edit(
+                        "高さ m",
+                        ws.iter().map(|w| w.1.height),
+                        &[2.7, 3.0, 3.6, 4.0, 5.0, 6.0, 12.0],
+                        "height",
+                    ),
                     Field {
                         label: "壁タイプ",
                         value: common(ws.iter().map(|w| ty(&w.0))),
                         choices: WALL_TYPES.iter().map(|t| t.0.to_string()).collect(),
                         apply: Some(("arch.edit", "type")),
                     },
-                    ro("長さ m", common(ws.iter().map(|w| format!("{:.2}", w.1.length()))).text()),
-                    Field { label: "仕上げ(内)", value: fin(|f| &f.inner), choices: vec![], apply: None },
-                    Field { label: "仕上げ(外)", value: fin(|f| &f.outer), choices: vec![], apply: None },
+                    ro(
+                        "長さ m",
+                        common(ws.iter().map(|w| format!("{:.2}", w.1.length()))).text(),
+                    ),
+                    Field {
+                        label: "仕上げ(内)",
+                        value: fin(|f| &f.inner),
+                        choices: vec![],
+                        apply: None,
+                    },
+                    Field {
+                        label: "仕上げ(外)",
+                        value: fin(|f| &f.outer),
+                        choices: vec![],
+                        apply: None,
+                    },
                 ],
             }]
         }
@@ -202,8 +235,18 @@ fn domain_groups(doc: &Document, ids: &[ElementId]) -> Vec<Group> {
                 title: "開口・建具",
                 plugin: "dd.arch",
                 fields: vec![
-                    edit("幅 m", os.iter().map(|o| o.width), &[0.8, 0.9, 1.2, 1.8, 2.4, 4.0, 6.0], "width"),
-                    edit("高さ m", os.iter().map(|o| o.height), &[1.2, 2.1, 2.4, 4.5, 5.0], "height"),
+                    edit(
+                        "幅 m",
+                        os.iter().map(|o| o.width),
+                        &[0.8, 0.9, 1.2, 1.8, 2.4, 4.0, 6.0],
+                        "width",
+                    ),
+                    edit(
+                        "高さ m",
+                        os.iter().map(|o| o.height),
+                        &[1.2, 2.1, 2.4, 4.5, 5.0],
+                        "height",
+                    ),
                     edit("腰高 m", os.iter().map(|o| o.sill), &[0.0, 0.9, 1.1], "sill"),
                     ro("種類", common(os.iter().map(|o| o.kind.label().to_string())).text()),
                     ro("符号", common(os.iter().map(|o| o.mark.clone())).text()),
@@ -223,7 +266,12 @@ fn domain_groups(doc: &Document, ids: &[ElementId]) -> Vec<Group> {
                 fields: vec![
                     ro("面積 m²", m(|r| daidalos_arch::signed_area(&r.boundary).abs()).text()),
                     ro("周長 m", m(|r| daidalos_arch::perimeter(&r.boundary)).text()),
-                    edit("天井高 m", rs.iter().map(|r| r.ceiling_h), &[2.4, 2.7, 3.0, 3.5, 4.0], "ceiling_h"),
+                    edit(
+                        "天井高 m",
+                        rs.iter().map(|r| r.ceiling_h),
+                        &[2.4, 2.7, 3.0, 3.5, 4.0],
+                        "ceiling_h",
+                    ),
                 ],
             }]
         }
