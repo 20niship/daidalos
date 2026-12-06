@@ -15,6 +15,7 @@ daidalos-contrib = { workspace = true }
 daidalos-core = { workspace = true }
 daidalos-declui = { workspace = true }
 daidalos-job = { workspace = true }
+daidalos-py = { workspace = true }
 daidalos-render = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }

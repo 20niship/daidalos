@@ -26,9 +26,11 @@ from ._core import (
     run,
 )
 from ._model import DaidalosError, Element, Query
+from . import macro, stubs
+from .macro import record
 
 __all__ = [
     "ArgsError", "ChangeSet", "CommandDisabled", "DaidalosError", "Document", "Element", "Job",
     "NotImplementedCommand", "PermissionError", "Query", "Transaction", "UnknownCommand",
-    "active", "command", "current", "new", "open", "optimizer", "panel", "run",
+    "active", "command", "current", "new", "open", "optimizer", "panel", "record", "run",
 ]

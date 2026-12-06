@@ -1100,7 +1100,6 @@ dependencies = [
 name = "daidalos-py"
 version = "0.1.0"
 dependencies = [
- "arrow-array",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
@@ -1112,7 +1111,6 @@ dependencies = [
  "pyo3-arrow",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1141,6 +1139,7 @@ dependencies = [
  "daidalos-core",
  "daidalos-declui",
  "daidalos-job",
+ "daidalos-py",
  "daidalos-render",
  "daidalos-testkit",
  "daidalos-view",
@@ -1208,6 +1207,7 @@ dependencies = [
  "daidalos-core",
  "daidalos-dag",
  "daidalos-geom",
+ "daidalos-py",
  "daidalos-render",
  "daidalos-testkit",
  "daidalos-view",

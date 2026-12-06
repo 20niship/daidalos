@@ -84,6 +84,12 @@ pub(crate) struct Shell {
     pub detail: usize,
     pub sun: bool,
     pub py_code: String,
+    /// アプリ内の Python コンソール(最初の実行で CPython を起動する)
+    pub py: daidalos_py::Console,
+    /// コンソールの出力(新しいものが後ろ)
+    pub py_out: Vec<daidalos_py::Line>,
+    /// マクロ記録中か(`py.record`)
+    pub recording: bool,
     pub settings_open: bool,
     pub shots: Option<crate::shots::Shots>,
     pub rb: crate::ribbon::Ribbon,
@@ -92,7 +98,7 @@ pub(crate) struct Shell {
 }
 
 pub(crate) fn implemented(id: &str) -> bool {
-    IMPLEMENTED.contains(&id)
+    IMPLEMENTED.contains(&id) || matches!(id, "py.console" | "py.record" | "py.stubs")
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {
@@ -158,7 +164,10 @@ impl Shell {
             cursor: None,
             detail: 1,
             sun: false,
-            py_code: "import dd\n\ndoc = dd.active()\nprint(len(doc.query('Beam')))\n".into(),
+            py_code: crate::panels::PY_SAMPLES[0].1.into(),
+            py: daidalos_py::Console::new(),
+            py_out: Vec::new(),
+            recording: false,
             settings_open: false,
             shots: crate::shots::Shots::from_env(),
             rb: Default::default(),
@@ -223,13 +232,47 @@ impl Shell {
             .registry()
             .get(id)
             .map_or((id.to_string(), String::new()), |c| (c.title.clone(), c.plugin.clone()));
-        if !implemented(id) {
+        if let Some(msg) = self.run_python_command(id) {
+            self.app.status = msg;
+        } else if !implemented(id)
+            && self
+                .app
+                .host()
+                .registry()
+                .get(id)
+                .is_none_or(|c| c.tier != daidalos_command::Tier::Python)
+        {
             self.app.status = format!("{title} は未実装です");
         } else {
             self.app.command_args(id, args);
         }
         let msg = format!("{id}: {}", self.app.status);
         self.push_log(&plugin, msg);
+    }
+
+    /// `py.*` コマンド(コンソールの操作)。該当すれば状態の文を返す
+    fn run_python_command(&mut self, id: &str) -> Option<String> {
+        let (code, msg) = match id {
+            "py.console" => ("", "Python コンソールを開きました(実行で CPython を起動します)"),
+            "py.record" if !self.recording => ("_rec = dd.record()", "マクロ記録を開始しました"),
+            "py.record" => (
+                "print(_rec.stop('scripts/macro.py'))",
+                "マクロ記録を終了しました(scripts/macro.py に保存、コードはコンソールに出力)",
+            ),
+            "py.stubs" => (
+                "print(*dd.stubs.generate(doc, '.daidalos/stubs'), sep='\\n')",
+                "型スタブを .daidalos/stubs に生成します",
+            ),
+            _ => return None,
+        };
+        self.bottom = Bottom::Python;
+        if id == "py.record" {
+            self.recording = !self.recording;
+        }
+        if !code.is_empty() {
+            self.py.run(code);
+        }
+        Some(msg.into())
     }
 
     pub fn push_log(&mut self, plugin: &str, msg: String) {
@@ -318,6 +361,14 @@ impl eframe::App for Shell {
             self.set_ws(&id);
         }
         self.pump_logs();
+        self.app.pump_python(&self.py);
+        self.py_out.extend(self.py.poll());
+        if matches!(
+            self.py.state(),
+            daidalos_py::State::Starting | daidalos_py::State::Running
+        ) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
         self.drive(&ctx);
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
             self.palette = match self.palette {

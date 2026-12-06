@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 daidalos-core = { workspace = true }
+daidalos-py = { workspace = true }
 daidalos-dag = { workspace = true }
 daidalos-geom = { workspace = true }
 daidalos-command = { workspace = true }

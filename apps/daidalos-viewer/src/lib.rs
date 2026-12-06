@@ -104,6 +104,7 @@ impl App {
                 selection: selection.clone(),
             }),
         );
+        daidalos_py::register(&mut host);
         let scene = Scene::build(&doc);
         let doc_undo = doc.undo_len();
         let mut view = ViewState::default();
@@ -419,6 +420,21 @@ impl App {
             }
             Ok(Dispatch::Job(j)) => self.status = format!("{id} はジョブ {j:?} で実行中"),
             Err(e) => self.status = e.to_string(),
+        }
+    }
+
+    /// Python コンソールからの操作を処理する(毎フレーム)。モデルが変わったら導出・形状・選択を反映する
+    pub fn pump_python(&mut self, py: &daidalos_py::Console) {
+        let cx = self.context();
+        let mut sel: Vec<u64> = self.view.selection.iter().map(|i| i.0).collect();
+        let before = sel.clone();
+        let changed = py.pump(&mut self.doc, &mut self.host, &cx, &mut sel);
+        if sel != before {
+            self.view.selection = sel.into_iter().map(ElementId).collect();
+            self.note_selection();
+        }
+        if changed {
+            self.model_changed();
         }
     }
 

@@ -4,6 +4,23 @@ use egui::{Align2, Color32, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 use serde_json::json;
 
 use crate::app::{Bottom, Shell, implemented};
+
+/// モックの Python サンプル 4 本(`examples/scripts/`)。コンソールには `dd` と `doc`(= `dd.active()`)が入っている
+pub(crate) const PY_SAMPLES: [(&str, &str); 4] = [
+    ("1 クエリと集計", include_str!("../../../examples/scripts/01_query.py")),
+    (
+        "2 トランザクションで変更",
+        include_str!("../../../examples/scripts/02_transaction.py"),
+    ),
+    (
+        "3 コマンドを登録",
+        include_str!("../../../examples/scripts/03_command.py"),
+    ),
+    (
+        "4 選択への処理",
+        include_str!("../../../examples/scripts/04_selection.py"),
+    ),
+];
 use crate::icons;
 use crate::inspector::{self, Chip, Val};
 use crate::palette;
@@ -446,8 +463,9 @@ impl Shell {
         });
     }
 
-    /// ponytail: 枠だけ。実行は M6(daidalos-py)で配線する
+    /// Python コンソール。実行は `daidalos_py::Console`(専用スレッドの CPython)。出力は行単位で右に流す
     fn python_pane(&mut self, ui: &mut Ui, t: &Theme) {
+        use daidalos_py::State;
         let full = ui.available_rect_before_wrap();
         let split = full.left() + (full.width() * 1.2 / 2.2).round();
         let left = Rect::from_min_max(full.min, pos2(split, full.bottom()));
@@ -467,28 +485,48 @@ impl Shell {
         bui.spacing_mut().item_spacing = vec2(4.0, 0.0);
         let (pr, _) = bui.allocate_exact_size(vec2(150.0, 22.0), Sense::hover());
         st::dropdown(&mut bui, t, "py-sample", pr, "サンプルを選ぶ", |ui| {
-            for (name, code) in [
-                ("梁の本数", "import dd\nprint(len(dd.active().query('Beam')))\n"),
-                (
-                    "断面を変更",
-                    "with doc.transaction('断面') as tx:\n    tx.set(e, section='H-300×150')\n",
-                ),
-            ] {
+            for (name, code) in PY_SAMPLES {
                 if st::menu_item(ui, t, name, false) {
                     self.py_code = code.into();
                     egui::Popup::close_all(ui.ctx());
                 }
             }
         });
-        st::button(&mut bui, t, "実行(Ctrl Enter)", false, true).on_hover_text("Python の実行は M6 で入る");
+        let state = self.py.state();
+        let running = state == State::Running || state == State::Starting;
+        let ctrl_enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
+        if (st::button(&mut bui, t, "実行(Ctrl Enter)", false, !running).clicked() || ctrl_enter) && !running {
+            self.py_out.push(daidalos_py::Line {
+                text: ">>> 実行".into(),
+                err: false,
+            });
+            self.py.run(&self.py_code);
+        }
+        if st::button(&mut bui, t, "中断", false, state == State::Running).clicked() {
+            self.py.interrupt();
+        }
+        if st::button(&mut bui, t, "出力を消す", false, true).clicked() {
+            self.py_out.clear();
+        }
+        let label = match &state {
+            State::Idle => "未起動(実行すると起動)".to_string(),
+            State::Starting => "起動中…".to_string(),
+            State::Ready => "Python 準備完了".to_string(),
+            State::Running => "実行中…".to_string(),
+            State::Failed(_) => "起動に失敗".to_string(),
+        };
         let rr = bui.max_rect();
         text(
             &p,
             pos2(rr.right() - 4.0, rr.center().y),
             Align2::RIGHT_CENTER,
-            "未起動(M6)",
+            label,
             body(st::F_SM),
-            t.mute.color(),
+            if matches!(state, State::Failed(_)) {
+                t.bad.color()
+            } else {
+                t.mute.color()
+            },
         );
         let code = Rect::from_min_max(pos2(left.left(), bar.bottom()), pos2(left.right() - 1.0, left.bottom()));
         let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(code));
@@ -500,10 +538,37 @@ impl Shell {
             .desired_width(code.width())
             .desired_rows(8)
             .show(&mut cui);
-        let msg =
-            "Python コンソール。サンプルを選んで実行(Ctrl+Enter)。実行は M6 で入る。\n出力: (まだ何も実行していません)";
-        let g = p.layout(msg.to_string(), mono(st::F_BODY), t.mute.color(), right.width() - 20.0);
-        p.galley(right.min + vec2(10.0, 6.0), g, t.mute.color());
+        // 出力は末尾(新しい行)から、入る行数だけ描く
+        let lh = 15.0;
+        let rows = (((right.height() - 12.0) / lh) as usize).max(1);
+        if self.py_out.is_empty() {
+            let msg = "出力: (まだ何も実行していません)";
+            text(
+                &p,
+                right.min + vec2(10.0, 6.0),
+                Align2::LEFT_TOP,
+                msg,
+                mono(st::F_BODY),
+                t.mute.color(),
+            );
+        }
+        let from = self.py_out.len().saturating_sub(rows);
+        let clip = p.with_clip_rect(right.shrink(2.0));
+        for (i, l) in self.py_out[from..].iter().enumerate() {
+            let c = if l.err { t.bad.color() } else { t.ink.color() };
+            let line: String = l.text.chars().take(200).collect();
+            text(
+                &clip,
+                right.min + vec2(10.0, 6.0 + lh * i as f32),
+                Align2::LEFT_TOP,
+                line,
+                mono(st::F_BODY),
+                c,
+            );
+        }
+        if self.py_out.len() > 2000 {
+            self.py_out.drain(..1000);
+        }
     }
 
     pub fn inspector(&mut self, ui: &mut Ui, t: &Theme) {

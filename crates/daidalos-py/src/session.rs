@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use daidalos_command::{Command, Exec, Handler, Source, Tier};
+use daidalos_command::{Arg, ArgSchema, ArgType, Command, Exec, Handler, Source, Tier};
 use daidalos_contrib::{Dispatch, Manifest};
 use daidalos_core::ElementId;
 use pyo3::prelude::*;
@@ -125,9 +125,22 @@ impl Session {
             cmd.tier = Tier::Python;
             // コンソールの既定の権限: 登録されたすべての component を書ける
             cmd.permissions.write = e.doc.components().map(|c| c.name.clone()).collect();
+            // 操作ログ(マクロ記録)に書き込みの中身が残るよう、JSON を文字列の引数にして渡す
+            cmd.args_schema = ArgSchema(vec![Arg {
+                name: "sets".into(),
+                ty: ArgType::String,
+                title: String::new(),
+                description: String::new(),
+                required: true,
+                default: None,
+                minimum: None,
+                maximum: None,
+                choices: Vec::new(),
+            }]);
+            let args = json!({ "sets": serde_json::to_string(&sets).map_err(error::any)? });
             let n = sets.len();
             e.changed = true;
-            daidalos_command::execute(&cmd, &TxHandler(sets), e.doc, e.cx, Value::Null, Source::Python)
+            daidalos_command::execute(&cmd, &TxHandler(sets), e.doc, e.cx, args, Source::Python)
                 .map_err(error::command)?;
             Ok(n)
         })

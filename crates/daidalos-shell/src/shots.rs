@@ -90,6 +90,24 @@ impl Shell {
                     crate::app::Bottom::Log
                 }
             }
+            // Python コンソールのサンプル N を実行して、終わるまで待つ(起動に数秒かかる)
+            "py" => {
+                if let Some((_, code)) = v.parse::<usize>().ok().and_then(|n| crate::panels::PY_SAMPLES.get(n)) {
+                    self.py_code = (*code).into();
+                    self.bottom = crate::app::Bottom::Python;
+                    self.py.run(code);
+                    let t0 = std::time::Instant::now();
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    while self.py.state() != daidalos_py::State::Ready && t0.elapsed().as_secs() < 60 {
+                        self.app.pump_python(&self.py);
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    self.app.pump_python(&self.py);
+                    self.py_out.extend(self.py.poll());
+                }
+            }
+            // 外から画面を撮るために止める(ミリ秒)
+            "hold" => std::thread::sleep(std::time::Duration::from_millis(v.parse().unwrap_or(1000))),
             "icons" => self.gallery = v != "close",
             "cmd" => self.run(v),
             _ => eprintln!("不明な手順: {step}"),
