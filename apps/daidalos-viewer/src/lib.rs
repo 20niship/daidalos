@@ -3,6 +3,8 @@
 mod plugins;
 pub mod script;
 
+pub use plugins::IMPLEMENTED;
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -68,6 +70,8 @@ pub struct App {
     dag: Dag,
     pub geom: Geom,
     host: Host,
+    /// 今のワークスペース(when の `workspace` に入る)
+    pub workspace: String,
     /// struct.section に渡す選択(コマンドの引数に選択はないので共有する)
     selection: Arc<Mutex<Vec<ElementId>>>,
     pub view: ViewState,
@@ -108,6 +112,7 @@ impl App {
             dag,
             geom,
             host,
+            workspace: "struct".into(),
             selection,
             view,
             scene,
@@ -154,6 +159,28 @@ impl App {
 
     fn aspect3d(&self) -> f64 {
         self.rects().0.map_or(1.6, |r| r.w as f64 / r.h as f64)
+    }
+
+    pub fn host(&self) -> &Host {
+        &self.host
+    }
+
+    pub fn host_mut(&mut self) -> &mut Host {
+        &mut self.host
+    }
+
+    /// 開いてから積んだ Undo の数
+    pub fn undo_count(&self) -> usize {
+        self.doc.undo_len() - self.base_undo
+    }
+
+    /// 3D / 平面図 / 分割を切り替える(平面図は作り直す)
+    pub fn set_layout(&mut self, l: Layout) {
+        if self.layout != l {
+            self.layout = l;
+            self.plan = None;
+            self.sheet = None;
+        }
     }
 
     /// 今の修飾キー (Shift, Ctrl)
@@ -342,8 +369,8 @@ impl App {
         }
     }
 
-    fn context(&self) -> Context {
-        let mut cx = Context::new("struct");
+    pub fn context(&self) -> Context {
+        let mut cx = Context::new(&self.workspace);
         for id in &self.view.selection {
             if let Some(k) = self.doc.get::<Kind>(*id) {
                 cx = cx.select(&format!("{k:?}"), 1);
@@ -359,11 +386,16 @@ impl App {
 
     /// コマンドレジストリを通して実行する(ビューの状態だけを変えるものも when を確かめる)
     pub fn command(&mut self, id: &str) {
+        self.command_args(id, serde_json::Value::Null);
+    }
+
+    /// 引数付きで実行する(インスペクタの「適用」など)。経路は [`App::command`] と同じ
+    pub fn command_args(&mut self, id: &str, args: serde_json::Value) {
         self.note_selection();
         let cx = self.context();
         let r = self
             .host
-            .execute(&mut self.doc, &cx, id, serde_json::Value::Null, Source::Ui);
+            .execute(&mut self.doc, &cx, id, args, Source::Ui);
         match r {
             Ok(Dispatch::Done(v)) => {
                 match id {

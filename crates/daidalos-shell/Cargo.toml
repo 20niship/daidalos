@@ -15,10 +15,13 @@ daidalos-contrib = { workspace = true }
 daidalos-core = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-render = { workspace = true }
+daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }
 daidalos-viewer = { path = "../../apps/daidalos-viewer" }
 eframe = { workspace = true }
 egui = { workspace = true }
+glam = { workspace = true }
+png = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }

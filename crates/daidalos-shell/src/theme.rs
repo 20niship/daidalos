@@ -287,6 +287,10 @@ impl Themes {
         self.list.get(name).unwrap_or(&self.list["dark"])
     }
 
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.list.keys().map(String::as_str)
+    }
+
     /// 名前の次のテーマ(キー操作での切り替え用)
     pub fn next(&self, name: &str) -> &str {
         let mut it = self.list.keys().skip_while(|k| *k != name);
