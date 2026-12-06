@@ -124,6 +124,9 @@ pub struct App {
     pub play: Option<i64>,
     /// 平面図の代わりに出している図面(`mep:system`・`elec:sld`・`elec:coord:0`・`elec:light`)。コマンドの結果の `view` で変わる
     pub sheet_kind: Option<String>,
+    /// パストレーサ(`dd.render`)。進捗と画像を持つ
+    pub render: daidalos_rd::Render,
+    render_ver: u64,
 }
 
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
@@ -151,6 +154,7 @@ impl App {
         let mut host = Host::load(&[repo().join("domains"), repo().join("plugins")]);
         let struct_view = Arc::new(Mutex::new(daidalos_struct::View::default()));
         let qto = daidalos_qto::Qto::default();
+        let render = daidalos_rd::Render::new(geom_handle.clone());
         host.set_loader(
             daidalos_command::Tier::Native,
             Arc::new(plugins::Builtin {
@@ -158,6 +162,7 @@ impl App {
                 geom: geom_handle.clone(),
                 view: struct_view.clone(),
                 qto: qto.clone(),
+                render: render.clone(),
             }),
         );
         daidalos_py::register(&mut host);
@@ -202,6 +207,8 @@ impl App {
             jobs: Vec::new(),
             play: None,
             sheet_kind: None,
+            render,
+            render_ver: 0,
         }
         .with_jobs()
     }
@@ -613,11 +620,20 @@ impl App {
 
     /// 実行中のジョブがあるか(画面を定期的に描き直す目印)
     pub fn busy(&self) -> bool {
-        !self.jobs.is_empty()
+        !self.jobs.is_empty() || self.render.running()
     }
 
     /// 終わったジョブの結果を受け取る。ChangeSet は自動で適用される(1 つの Undo)。描画のたびに呼ばれる
     pub fn pump_jobs(&mut self) {
+        // パストレースの画像が更新されたら、パースの図面を作り直す
+        let ver = self.render.progress().version;
+        if ver != self.render_ver {
+            self.render_ver = ver;
+            if self.workspace == "render" {
+                self.plan = None;
+                self.sheet = None;
+            }
+        }
         if self.jobs.is_empty() {
             return;
         }
@@ -887,6 +903,16 @@ impl App {
                         self.section_cut = None;
                         self.sheet = None;
                     }
+                    // 流体・環境・パースは専用の図面が主ビュー(切り替えはせず、種類だけ変える)
+                    _ if v
+                        .get("view")
+                        .and_then(|x| x.as_str())
+                        .is_some_and(|k| k.starts_with("cfd:") || k.starts_with("env:") || k.starts_with("rd:")) =>
+                    {
+                        self.sheet_kind = v["view"].as_str().map(String::from);
+                        self.plan = None;
+                        self.sheet = None;
+                    }
                     _ if v.get("view").and_then(|x| x.as_str()).is_some() => {
                         let k = v["view"].as_str().expect("確認済み");
                         // 同じ系統図をもう一度呼ぶと平面図に戻す
@@ -1030,6 +1056,9 @@ impl App {
     fn domain_sheet(&self) -> Option<Vec<daidalos_view::Item>> {
         let k = self.sheet_kind.as_deref();
         match self.workspace.as_str() {
+            "cfd" => daidalos_cfd::sheet(&self.doc, k.unwrap_or("cfd:contour")),
+            "env" => daidalos_env::sheet(&self.doc, k.unwrap_or("env:isochrone")),
+            "render" => daidalos_rd::sheet(&self.doc, &self.render),
             "elec" => daidalos_elec::sheet(&self.doc, k.and_then(|k| k.strip_prefix("elec:")).unwrap_or("sld")),
             "mep" if k == Some("mep:system") => daidalos_mep::system_sheet(&self.doc),
             "mech" if k == Some("mech:drawing") => daidalos_mech::drawing(&self.doc),

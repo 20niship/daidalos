@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "tools/*", "domains/arch", "domains/factory", "domains/civil", "domains/pointcloud", "domains/construct", "domains/struct", "domains/qto", "domains/elec", "domains/mep", "domains/mech", "domains/cam"]
+members = ["crates/*", "apps/*", "tools/*", "domains/arch", "domains/factory", "domains/civil", "domains/pointcloud", "domains/construct", "domains/struct", "domains/qto", "domains/elec", "domains/mep", "domains/env", "domains/cfd", "domains/render", "domains/mech", "domains/cam"]
 
 [workspace.package]
 version = "0.1.0"
@@ -30,6 +30,9 @@ daidalos-struct = { path = "domains/struct" }
 daidalos-qto = { path = "domains/qto" }
 daidalos-elec = { path = "domains/elec" }
 daidalos-mep = { path = "domains/mep" }
+daidalos-env = { path = "domains/env" }
+daidalos-cfd = { path = "domains/cfd" }
+daidalos-rd = { path = "domains/render" }
 daidalos-civil = { path = "domains/civil" }
 daidalos-pointcloud = { path = "domains/pointcloud" }
 daidalos-construct = { path = "domains/construct" }

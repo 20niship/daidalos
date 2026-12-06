@@ -27,6 +27,7 @@ pub struct Builtin {
     /// 構造の結果の表示(荷重ケース・軸組図の通り芯)
     pub view: Arc<Mutex<daidalos_struct::View>>,
     pub qto: daidalos_qto::Qto,
+    pub render: daidalos_rd::Render,
 }
 
 impl Loader for Builtin {
@@ -47,6 +48,9 @@ impl Loader for Builtin {
             "dd.mep" => Ok(Arc::new(daidalos_mep::Mep)),
             "dd.mech" => Ok(Arc::new(daidalos_mech::Mech)),
             "dd.cam" => Ok(Arc::new(daidalos_cam::Cam)),
+            "dd.cfd" => Ok(Arc::new(daidalos_cfd::Cfd)),
+            "dd.env" => Ok(Arc::new(daidalos_env::Env)),
+            "dd.render" => Ok(Arc::new(self.render.clone())),
             "dd.construct" => Ok(Arc::new(daidalos_construct::Construct::new(self.selection.clone()))),
             id => Err(format!("{id} の実装はビューアにありません")),
         }
