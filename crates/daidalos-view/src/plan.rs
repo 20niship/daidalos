@@ -11,8 +11,12 @@ use crate::drawing::{Anchor, Drawing, P2};
 /// 切断する高さ(レベルから、m)
 pub const CUT_HEIGHT: f64 = 1.0;
 
-const INK: u32 = 0x1d2126;
-const GRID: u32 = 0x8a929c;
+pub const INK: u32 = 0x1d2126;
+pub const GRID: u32 = 0x8a929c;
+/// 設備の塗り・ハッチ・輪郭と文字(表示側が配色を差し替えるときの元の色)
+pub const EQUIP_FILL: u32 = 0xe3ebf5;
+pub const EQUIP_HATCH: u32 = 0xa9bcd4;
+pub const EQUIP_LINE: u32 = 0x4f6f96;
 
 /// 平面図。`scale` は縮尺の分母(1 : 200 なら 200)
 pub fn plan(doc: &Document, geom: &Geom, view: &ViewState, elevation: f64, scale: f64) -> Drawing {
@@ -81,12 +85,12 @@ pub fn plan(doc: &Document, geom: &Geom, view: &ViewState, elevation: f64, scale
             }
             if kind == Some(Kind::Equipment) {
                 // 設備は見えがかりの薄い塗りとハッチ、名前
-                d.fill(Some(id), crate::rgb(0xe3ebf5), r.clone());
-                d.hatch(Some(id), crate::rgb(0xa9bcd4), r, 2.0 * mm, 0.1 * mm);
-                d.outline(Some(id), crate::rgb(0x4f6f96), r, 0.25 * mm);
+                d.fill(Some(id), crate::rgb(EQUIP_FILL), r.clone());
+                d.hatch(Some(id), crate::rgb(EQUIP_HATCH), r, 2.0 * mm, 0.1 * mm);
+                d.outline(Some(id), crate::rgb(EQUIP_LINE), r, 0.25 * mm);
                 if let Some(n) = doc.get::<Name>(id) {
                     let c = centroid(&r[0]);
-                    d.text(crate::rgb(0x4f6f96), c, 2.5 * mm, &n.0, Anchor::Center);
+                    d.text(crate::rgb(EQUIP_LINE), c, 2.5 * mm, &n.0, Anchor::Center);
                 }
             } else {
                 // 切断面は黒く塗る(柱・壁)

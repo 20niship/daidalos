@@ -20,6 +20,8 @@ daidalos-job = { path = "crates/daidalos-job" }
 daidalos-contrib = { path = "crates/daidalos-contrib" }
 daidalos-view = { path = "crates/daidalos-view" }
 daidalos-render = { path = "crates/daidalos-render" }
+daidalos-shell = { path = "crates/daidalos-shell" }
+daidalos-declui = { path = "crates/daidalos-declui" }
 
 # CAD カーネル(SolidCore)。タグ固定。理由は docs/design/architecture.md
 solidcraft-kernel = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.55.0" }
@@ -40,9 +42,12 @@ toml = { version = "1.2.3", default-features = false, features = ["std", "serde"
 semver = { version = "1.0.28", features = ["serde"] }
 rayon = "1.12.0"
 wana_kana = "5.0.0"
-# 描画(M3)。wgpu は webgpu(ブラウザ)以外の既定のバックエンド
-wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12", "gles"] }
+# 描画(M3)。wgpu は egui-wgpu 0.37 と solidcraft v0.55.0 に合わせて 30 に固定
+wgpu = { version = "30.0", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12", "gles"] }
 winit = "0.30.13"
+# UI シェル(M5)。egui 0.37 + egui-wgpu 0.37(wgpu 30)+ egui-winit を eframe 経由で使う
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "x11", "wayland"] }
+egui = "0.37"
 glam = "0.33.12"
 bytemuck = { version = "1.25.2", features = ["derive"] }
 pollster = "1.0.3"
@@ -56,6 +61,9 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 dbg_macro = "warn"
 
-# solidcraft はテストでも最適化しないと遅い
-[profile.dev.package."*"]
+# ビルドの設定は 1 つに固定する。dev / test / run を同じ設定にして、差分ビルドと依存のキャッシュを共有する
+# (--release と切り替えるとビルドが丸ごと 2 つになるので、日常の作業では --release を使わない)
+[profile.dev]
 opt-level = 2
+debug = 0
+incremental = true

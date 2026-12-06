@@ -49,6 +49,63 @@ impl Xform2 {
     }
 }
 
+/// 2D 図面の配色(sRGB の RGBA)。`daidalos-view` が描いた元の色を役割ごとに置き換える。既定は白い紙(light)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawingPalette {
+    pub paper: [f32; 4],
+    /// 線・文字・通り芯記号・寸法
+    pub ink: [f32; 4],
+    /// 切断面(ポシェ)の塗り
+    pub poche: [f32; 4],
+    pub grid: [f32; 4],
+    pub equip_fill: [f32; 4],
+    pub equip_hatch: [f32; 4],
+    pub equip_line: [f32; 4],
+    pub selected: [f32; 4],
+    /// 文字の最小の高さ(物理ピクセル)。画面表示だけの下限で、紙への出力(SVG)は縮尺どおり
+    pub min_text_px: f32,
+}
+
+impl Default for DrawingPalette {
+    fn default() -> Self {
+        use daidalos_view::plan as p;
+        let c = daidalos_view::rgb;
+        DrawingPalette {
+            paper: [1.0; 4],
+            ink: c(p::INK),
+            poche: c(p::INK),
+            grid: c(p::GRID),
+            equip_fill: c(p::EQUIP_FILL),
+            equip_hatch: c(p::EQUIP_HATCH),
+            equip_line: c(p::EQUIP_LINE),
+            selected: c(daidalos_view::SELECTED),
+            min_text_px: MIN_TEXT_PX,
+        }
+    }
+}
+
+impl DrawingPalette {
+    /// 元の(light の)色を、この配色の色にする。カテゴリ色など対応のない色はそのまま
+    fn map(&self, c: [f32; 4], fill: bool) -> [f32; 4] {
+        let d = DrawingPalette::default();
+        if c == d.ink {
+            return if fill { self.poche } else { self.ink };
+        }
+        [
+            (d.grid, self.grid),
+            (d.equip_fill, self.equip_fill),
+            (d.equip_hatch, self.equip_hatch),
+            (d.equip_line, self.equip_line),
+        ]
+        .iter()
+        .find(|(from, _)| *from == c)
+        .map_or(c, |(_, to)| *to)
+    }
+}
+
+/// 画面表示の文字の最小の高さ(ピクセル)。縮尺 1 : 200 でも読めるように、図面の寸法より小さくならない
+pub const MIN_TEXT_PX: f32 = 10.0;
+
 pub fn linear(c: [f32; 4]) -> [f32; 4] {
     let f = |v: f32| {
         if v <= 0.04045 {
@@ -79,8 +136,11 @@ pub struct Text {
     shelf: (u32, u32, u32),
 }
 
+/// フォントのパスを差し替える環境変数
+pub const FONT_ENV: &str = "DAIDALOS_FONT";
+
 /// 日本語を含むフォントの候補。`DAIDALOS_FONT` で差し替えられる
-const FONTS: [&str; 7] = [
+pub const FONTS: [&str; 7] = [
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
@@ -99,7 +159,7 @@ impl Default for Text {
 impl Text {
     // ponytail: フォントはシステムのものを探す。見つからなければ文字を描かない。配布(M15)で同梱を決める
     pub fn new() -> Text {
-        let env = std::env::var("DAIDALOS_FONT").ok();
+        let env = std::env::var(FONT_ENV).ok();
         let font = env
             .iter()
             .map(String::as_str)
@@ -240,15 +300,16 @@ pub fn tessellate(
     d: &Drawing,
     x: &Xform2,
     selected: &dyn Fn(ElementId) -> bool,
+    pal: &DrawingPalette,
     text: &mut Text,
     out: &mut Vec<UiVertex>,
 ) {
-    let sel = linear(daidalos_view::rgb(daidalos_view::SELECTED));
+    let sel = linear(pal.selected);
     for it in &d.items {
         let color = if it.id.is_some_and(selected) {
             sel
         } else {
-            linear(it.color)
+            linear(pal.map(it.color, matches!(it.shape, Shape::Fill { .. })))
         };
         let w = |w: f64| ((w * x.scale) as f32).max(1.0);
         match &it.shape {
@@ -284,7 +345,7 @@ pub fn tessellate(
                     [o[0] + rp * a.cos(), o[1] + rp * a.sin()]
                 };
                 for i in 0..n {
-                    tri(out, [o, p(i), p(i + 1)], [1.0; 4]);
+                    tri(out, [o, p(i), p(i + 1)], linear(pal.paper));
                 }
                 for i in 0..n {
                     seg(out, p(i), p(i + 1), w(*width), color);
@@ -296,10 +357,11 @@ pub fn tessellate(
                 text: s,
                 anchor,
             } => {
-                // 縮小表示でも読めるよう 8 px までは大きくし、それより小さいものは描かない
+                // 縮小表示でも読めるよう MIN_TEXT_PX までは大きくする(紙への出力は SVG なので縮尺どおり)
                 let px = (*size * x.scale) as f32;
-                if px >= 3.5 {
-                    text.layout(s, px.max(8.0), x.px(*at), *anchor, color, out);
+                // 元の大きさが下限の 1/3 に満たない文字は、重なって読めないので描かない
+                if px >= pal.min_text_px / 3.0 {
+                    text.layout(s, px.max(pal.min_text_px), x.px(*at), *anchor, color, out);
                 }
             }
         }

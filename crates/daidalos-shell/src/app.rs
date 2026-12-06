@@ -1,0 +1,401 @@
+//! シェル本体。中央のビューポートは viewer の `App` と `daidalos-render` を流用する。
+
+use std::collections::HashMap;
+use std::sync::mpsc::Receiver;
+
+use daidalos_job::Event;
+use daidalos_render::{Gpu, Renderer};
+use daidalos_view::ViewDef;
+use daidalos_viewer::{App, IMPLEMENTED, Layout as ViewLayout};
+use eframe::egui_wgpu::RenderState;
+use egui::{Frame, Margin, Panel};
+
+use crate::chrome::work_margin;
+use crate::style::GAP;
+
+use crate::theme::{Rgb, Theme, Themes};
+use crate::workspace::{self, SideTab, Ws};
+use crate::{layout, theme};
+
+pub(crate) const TITLE_H: f32 = 34.0;
+pub(crate) const WS_H: f32 = 28.0;
+pub(crate) const STATUS_H: f32 = 22.0;
+pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
+/// ビューポートの描画先。egui には sRGB 変換なしの見え方(Rgba8Unorm)で渡す
+pub(crate) struct Target {
+    pub tex: wgpu::Texture,
+    pub view: wgpu::TextureView,
+    pub id: egui::TextureId,
+    pub size: (u32, u32),
+}
+
+pub(crate) struct DocTab {
+    pub name: String,
+    pub def: ViewDef,
+    pub layout: ViewLayout,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Bottom {
+    Log,
+    Python,
+}
+
+pub(crate) struct PaletteState {
+    pub query: String,
+    pub sel: usize,
+}
+
+pub(crate) struct LogEntry {
+    pub time_ms: u64,
+    pub plugin: String,
+    pub msg: String,
+}
+
+pub(crate) struct Shell {
+    pub rs: RenderState,
+    pub r: Renderer,
+    pub app: App,
+    pub target: Option<Target>,
+    pub dragging: bool,
+    pub mods: (bool, bool),
+    pub settings: layout::Settings,
+    pub saved: layout::Settings,
+    pub themes: Themes,
+    pub theme: Theme,
+    pub wss: Vec<Ws>,
+    pub ws_id: String,
+    pub side: Option<SideTab>,
+    pub ctx_tab: bool,
+    pub palette: Option<PaletteState>,
+    pub cmd_query: String,
+    pub tabs: Vec<DocTab>,
+    pub tab: usize,
+    pub bottom: Bottom,
+    pub kind_filter: Option<String>,
+    pub edits: HashMap<&'static str, String>,
+    pub declui: daidalos_declui::State,
+    pub edits_for: Vec<daidalos_core::ElementId>,
+    pub log: Vec<LogEntry>,
+    pub oplog_seen: usize,
+    pub events: Receiver<Event>,
+    pub cursor: Option<[f64; 2]>,
+    pub detail: usize,
+    pub sun: bool,
+    pub py_code: String,
+    pub settings_open: bool,
+    pub shots: Option<crate::shots::Shots>,
+    pub rb: crate::ribbon::Ribbon,
+    pub ws_x: (f32, f32),
+    pub gallery: bool,
+}
+
+pub(crate) fn implemented(id: &str) -> bool {
+    IMPLEMENTED.contains(&id)
+}
+
+pub(crate) fn fill(c: Rgb) -> Frame {
+    Frame::new().fill(c.color())
+}
+
+impl Shell {
+    fn new(cc: &eframe::CreationContext<'_>) -> Shell {
+        let rs = cc.wgpu_render_state.clone().expect("wgpu で動かす");
+        let gpu = Gpu {
+            instance: rs.instance.clone(),
+            adapter: rs.adapter.clone(),
+            device: rs.device.clone(),
+            queue: rs.queue.clone(),
+        };
+        let r = Renderer::new(&gpu, FORMAT);
+        let mut app = App::factory2((1280, 720));
+        app.overlay = false;
+        let settings = layout::Settings::load(&layout::settings_path());
+        let themes = Themes::load(&layout::config_dir());
+        let theme = themes.get(&settings.theme).clone();
+        theme::install_fonts(&cc.egui_ctx);
+        cc.egui_ctx.set_global_style(theme.style());
+        let events = app.host_mut().jobs().subscribe();
+        let wss = workspace::list(app.host());
+        let first = wss.first().cloned().expect("ワークスペースが 1 つはある");
+        app.workspace = first.id.clone();
+        app.set_layout(first.layout);
+        let def = app
+            .view
+            .to_def(daidalos_view::ViewKind::ThreeD, daidalos_viewer::SCALE as u32);
+        let mut sh = Shell {
+            rs,
+            r,
+            app,
+            target: None,
+            dragging: false,
+            mods: (false, false),
+            saved: settings.clone(),
+            settings,
+            themes,
+            theme,
+            ws_id: first.id.clone(),
+            side: Some(first.panel),
+            wss,
+            ctx_tab: false,
+            palette: None,
+            cmd_query: String::new(),
+            tabs: vec![DocTab {
+                name: first.view.clone(),
+                def,
+                layout: first.layout,
+            }],
+            tab: 0,
+            bottom: Bottom::Log,
+            kind_filter: None,
+            edits: HashMap::new(),
+            declui: Default::default(),
+            edits_for: Vec::new(),
+            log: Vec::new(),
+            oplog_seen: 0,
+            events,
+            cursor: None,
+            detail: 1,
+            sun: false,
+            py_code: "import dd\n\ndoc = dd.active()\nprint(len(doc.query('Beam')))\n".into(),
+            settings_open: false,
+            shots: crate::shots::Shots::from_env(),
+            rb: Default::default(),
+            ws_x: (0.0, 0.0),
+            gallery: false,
+        };
+        sh.oplog_seen = sh.app.doc.oplog().len();
+        sh
+    }
+
+    pub fn ws_index(&self) -> usize {
+        self.wss.iter().position(|w| w.id == self.ws_id).unwrap_or(0)
+    }
+
+    pub fn ws(&self) -> &Ws {
+        &self.wss[self.ws_index()]
+    }
+
+    pub fn save_if_changed(&mut self) {
+        if self.settings != self.saved {
+            if let Err(e) = self.settings.save(&layout::settings_path()) {
+                eprintln!("設定を保存できません: {e}");
+            }
+            self.saved = self.settings.clone();
+        }
+    }
+
+    pub fn set_theme(&mut self, ctx: &egui::Context, name: &str) {
+        self.theme = self.themes.get(name).clone();
+        self.settings.theme = self.theme.name.clone();
+        ctx.set_global_style(self.theme.style());
+        self.save_if_changed();
+    }
+
+    /// ワークスペースを切り替える。ビューの種類・サイドパネル・ドキュメントタブの名前が変わる
+    pub fn set_ws(&mut self, id: &str) {
+        let Some(w) = self.wss.iter().find(|w| w.id == id).cloned() else {
+            return;
+        };
+        self.ws_id = w.id.clone();
+        self.app.workspace = w.id.clone();
+        self.app.set_layout(w.layout);
+        self.side = Some(w.panel);
+        self.ctx_tab = false;
+        self.kind_filter = None;
+        if let Some(t) = self.tabs.get_mut(self.tab) {
+            t.name = w.view.clone();
+            t.layout = w.layout;
+        }
+        self.app.status = format!("ワークスペース: {}({})", w.title, w.view);
+    }
+
+    /// コマンドを実行する。未実装は理由を出すだけで、実装済みは M4 の単一の経路(`App::command`)を通る
+    pub fn run(&mut self, id: &str) {
+        self.run_args(id, serde_json::Value::Null);
+    }
+
+    pub fn run_args(&mut self, id: &str, args: serde_json::Value) {
+        let (title, plugin) = self
+            .app
+            .host()
+            .registry()
+            .get(id)
+            .map_or((id.to_string(), String::new()), |c| (c.title.clone(), c.plugin.clone()));
+        if !implemented(id) {
+            self.app.status = format!("{title} は未実装です");
+        } else {
+            self.app.command_args(id, args);
+        }
+        let msg = format!("{id}: {}", self.app.status);
+        self.push_log(&plugin, msg);
+    }
+
+    pub fn push_log(&mut self, plugin: &str, msg: String) {
+        let time_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        self.log.push(LogEntry {
+            time_ms,
+            plugin: plugin.into(),
+            msg,
+        });
+    }
+
+    /// ジョブのログと、新しく積まれた操作ログをログ欄に流す
+    fn pump_logs(&mut self) {
+        while let Ok(e) = self.events.try_recv() {
+            match e {
+                Event::Log(l) => self.log.push(LogEntry {
+                    time_ms: l.time_ms,
+                    plugin: l.plugin,
+                    msg: l.message,
+                }),
+                Event::Started { name, plugin, .. } => self.push_log(&plugin, format!("ジョブ開始: {name}")),
+                Event::Finished { id, status } => self.push_log("job", format!("ジョブ {id:?} 終了: {status:?}")),
+                Event::Progress { .. } => {}
+            }
+        }
+        let n = self.app.doc.oplog().len();
+        for i in self.oplog_seen.min(n)..n {
+            let r = &self.app.doc.oplog()[i];
+            let e = LogEntry {
+                time_ms: r.time_ms,
+                plugin: "tx".into(),
+                msg: format!("commit: {}", r.label),
+            };
+            self.log.push(e);
+        }
+        self.oplog_seen = n;
+        if self.log.len() > 500 {
+            self.log.drain(..self.log.len() - 500);
+        }
+    }
+
+    /// 物理ピクセルの大きさに合わせて描画先を作り直す
+    pub fn ensure_target(&mut self, size: (u32, u32)) {
+        if self.target.as_ref().is_some_and(|t| t.size == size) {
+            return;
+        }
+        let mut renderer = self.rs.renderer.write();
+        if let Some(old) = self.target.take() {
+            renderer.free_texture(&old.id);
+            old.tex.destroy();
+        }
+        let tex = self.rs.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ビューポート"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[wgpu::TextureFormat::Rgba8Unorm],
+        });
+        let view = tex.create_view(&Default::default());
+        let raw = tex.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(wgpu::TextureFormat::Rgba8Unorm),
+            ..Default::default()
+        });
+        let id = renderer.register_native_texture(&self.rs.device, &raw, wgpu::FilterMode::Linear);
+        self.target = Some(Target { tex, view, id, size });
+        self.app.event(daidalos_viewer::Input::Resize(size.0, size.1));
+    }
+}
+
+impl eframe::App for Shell {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        // ワークスペースはプラグインの有効 / 無効で変わる
+        self.wss = workspace::list(self.app.host());
+        if !self.wss.iter().any(|w| w.id == self.ws_id) {
+            let id = self.wss.first().map(|w| w.id.clone()).unwrap_or_default();
+            self.set_ws(&id);
+        }
+        self.pump_logs();
+        self.drive(&ctx);
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
+            self.palette = match self.palette {
+                Some(_) => None,
+                None => Some(PaletteState {
+                    query: String::new(),
+                    sel: 0,
+                }),
+            };
+        }
+        let t = self.theme.clone();
+
+        let cx = self.app.context();
+        self.rb = crate::ribbon::build(self.app.host(), &cx, &implemented);
+
+        self.title_bar(ui, &t);
+        self.ws_tabs(ui, &t);
+        self.ribbon(ui, &t);
+        self.option_bar(ui, &t);
+        Panel::bottom("status")
+            .exact_size(STATUS_H)
+            .frame(fill(t.rib))
+            .show(ui, |ui| self.status_bar(ui, &t));
+        self.activity_bar(ui, &t);
+        let gap = GAP as f32;
+        let bgf = |l, r| Frame::new().fill(t.bg.color()).inner_margin(work_margin(l, r));
+        let mut side_w = self.settings.layout.side;
+        if let Some(tab) = self.side {
+            let side = Panel::left("side")
+                .default_size(self.settings.layout.side + gap)
+                .size_range(layout::SIDE_RANGE.0 + gap..=layout::SIDE_RANGE.1 + gap)
+                .resizable(true)
+                .frame(bgf(0, GAP))
+                .show(ui, |ui| self.side_panel(ui, &t, tab));
+            side_w = side.response.rect.width() - gap;
+        }
+        let right = Panel::right("props")
+            .default_size(self.settings.layout.right + 2.0 * gap)
+            .size_range(layout::RIGHT_RANGE.0 + 2.0 * gap..=layout::RIGHT_RANGE.1 + 2.0 * gap)
+            .resizable(true)
+            .frame(bgf(GAP, GAP))
+            .show(ui, |ui| self.inspector(ui, &t));
+        let bottom = Panel::bottom("bottom")
+            .default_size(self.settings.layout.bottom + 2.0 * gap)
+            .size_range(layout::BOTTOM_RANGE.0 + 2.0 * gap..=layout::BOTTOM_RANGE.1 + 2.0 * gap)
+            .resizable(true)
+            .frame(bgf(0, 0))
+            .show(ui, |ui| self.bottom_pane(ui, &t));
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(t.bg.color()).inner_margin(Margin {
+                left: 0,
+                right: 0,
+                top: GAP,
+                bottom: 0,
+            }))
+            .show(ui, |ui| self.center(ui, &t));
+        self.palette_window(&ctx, &t);
+        self.icon_gallery(&ctx, &t);
+
+        // 境界をつかんでいる間は保存せず、離したときに 1 回だけ書く
+        self.settings.layout = layout::Layout {
+            side: side_w,
+            right: right.response.rect.width() - 2.0 * gap,
+            bottom: bottom.response.rect.height() - 2.0 * gap,
+        };
+        if !ctx.input(|i| i.pointer.any_down()) {
+            self.save_if_changed();
+        }
+    }
+}
+
+pub fn run() -> eframe::Result {
+    let opts = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1600.0, 1000.0])
+            .with_title("Daidalos"),
+        renderer: eframe::Renderer::Wgpu,
+        ..Default::default()
+    };
+    eframe::run_native("daidalos-desktop", opts, Box::new(|cc| Ok(Box::new(Shell::new(cc)))))
+}

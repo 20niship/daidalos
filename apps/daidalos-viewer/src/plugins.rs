@@ -10,6 +10,16 @@ use daidalos_core::components::Kind;
 use daidalos_testkit::{H_SECTIONS, Section};
 use serde_json::{Value, json};
 
+/// ビューアが実装しているコマンド。これ以外はレジストリに載るだけで「未実装」
+pub const IMPLEMENTED: [&str; 6] = [
+    "core.undo",
+    "core.redo",
+    "core.select.none",
+    "core.isolate",
+    "core.section",
+    "struct.section",
+];
+
 pub struct Builtin {
     pub selection: Arc<Mutex<Vec<ElementId>>>,
 }
