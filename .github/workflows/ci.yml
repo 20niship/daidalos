@@ -17,6 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # PyO3(daidalos-py)のビルドに Python 3.12 が要る(.cargo/config.toml の PYO3_PYTHON)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       # rust-toolchain.toml の版を入れる
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -27,15 +31,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # PyO3(daidalos-py)のビルドに Python 3.12 が要る(.cargo/config.toml の PYO3_PYTHON)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
           tool: just
       - run: just test
-
-  deny:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2

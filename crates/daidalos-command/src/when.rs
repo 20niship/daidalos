@@ -148,6 +148,7 @@ pub fn kind_label(kind: &str) -> &str {
         "Slab" => "床",
         "Roof" => "屋根",
         "Opening" => "開口",
+        "Room" => "室",
         "Equipment" => "設備",
         "Pipe" => "配管",
         "Duct" => "ダクト",

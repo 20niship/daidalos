@@ -1,0 +1,90 @@
+//! ドメインプラグイン(意匠・工場)の component・導出・形状を、ビューアのドキュメントに足す。
+//! 形状の作り方は 意匠 → 工場 → testkit(factory2 の代役)の順に試す。
+
+use std::sync::Arc;
+
+use daidalos_core::components::{Category, Elevation, GridLine, Kind, Name};
+use daidalos_core::{Document, Op, Source};
+use daidalos_dag::Dag;
+use daidalos_geom::Geom;
+
+/// ドメインの component を登録し、導出と形状を張って一度計算する
+pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
+    if doc.component_info("Geometry").is_none() {
+        daidalos_geom::register(&mut doc);
+    }
+    daidalos_arch::register(&mut doc);
+    daidalos_factory::register(&mut doc);
+    let mut dag = Dag::new();
+    daidalos_testkit::rules(&mut dag, &doc).expect("導出は循環しない");
+    daidalos_arch::rules(&mut dag, &doc).expect("導出は循環しない");
+    daidalos_factory::rules(&mut dag, &doc).expect("導出は循環しない");
+    let geom = Geom::new(
+        Arc::new(|d, i| {
+            daidalos_arch::spec(d, i)
+                .or_else(|| daidalos_factory::spec(d, i))
+                .or_else(|| daidalos_testkit::spec(d, i))
+        }),
+        None,
+    );
+    let mut inputs: Vec<&str> = daidalos_testkit::GEOM_INPUTS.to_vec();
+    for i in daidalos_arch::GEOM_INPUTS.iter().chain(&daidalos_factory::GEOM_INPUTS) {
+        if !inputs.contains(i) {
+            inputs.push(i);
+        }
+    }
+    geom.rule(&mut dag, &doc, &inputs).expect("形状の導出は循環しない");
+    dag.recompute(&mut doc);
+    geom.finish(&mut doc);
+    (doc, dag, geom)
+}
+
+/// factory2(第2工場)
+pub fn factory2() -> (Document, Dag, Geom) {
+    attach(daidalos_testkit::factory2())
+}
+
+/// 意匠の新規プロジェクト: レベル 1FL・RFL と、10 m × 8 m の通り芯(X1・X2・YA・YB)だけ
+pub fn arch_blank() -> (Document, Dag, Geom) {
+    let mut doc = Document::new();
+    daidalos_testkit::register(&mut doc);
+    let mut tx = doc.begin("新規プロジェクト");
+    for (n, z) in [("1FL", 0.0), ("RFL", 3.0)] {
+        let id = tx.spawn();
+        tx.set(id, Kind::Level).unwrap();
+        tx.set(id, Name(n.into())).unwrap();
+        tx.set(id, Category("レベル".into())).unwrap();
+        tx.set(id, Elevation(z)).unwrap();
+    }
+    for (n, s, e) in [
+        ("X1", [0.0, -3.0], [0.0, 11.0]),
+        ("X2", [10.0, -3.0], [10.0, 11.0]),
+        ("YA", [-3.0, 0.0], [13.0, 0.0]),
+        ("YB", [-3.0, 8.0], [13.0, 8.0]),
+    ] {
+        let id = tx.spawn();
+        tx.set(id, Kind::Grid).unwrap();
+        tx.set(id, Name(n.into())).unwrap();
+        tx.set(id, Category("通り芯".into())).unwrap();
+        tx.set(id, GridLine { start: s, end: e }).unwrap();
+    }
+    tx.commit(Op::new("新規プロジェクト", Source::Api));
+    attach(doc)
+}
+
+/// 工場の新規プロジェクト: factory2 の柱・梁・外壁・通り芯はそのままで、設備と配管を除いたもの
+pub fn factory_blank() -> (Document, Dag, Geom) {
+    let mut doc = daidalos_testkit::factory2();
+    let gone: Vec<_> = doc
+        .query::<(&daidalos_core::ElementId, &Kind)>()
+        .iter()
+        .filter(|(_, k)| matches!(**k, Kind::Equipment | Kind::Pipe))
+        .map(|(i, _)| *i)
+        .collect();
+    let mut tx = doc.begin("設備を除く");
+    for id in gone {
+        tx.despawn(id).expect("ある");
+    }
+    tx.commit(Op::new("設備を除く", Source::Api));
+    attach(doc)
+}

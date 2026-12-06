@@ -1,0 +1,216 @@
+//! 意匠の表示: 建具表、平面図への重ね描き(室・建具の記号)、断面図、パネルの内容。
+
+use daidalos_core::components::Name;
+use daidalos_core::{Document, ElementId};
+use daidalos_geom::Geom;
+use daidalos_geom::section::{Cut, Section};
+use daidalos_view::{Anchor, Drawing, Item};
+use serde_json::{Value, json};
+
+use crate::model::*;
+
+type P = [f64; 2];
+
+/// 室の一覧(ID 順): 要素・名前・面積・周長・天井高
+pub fn rooms(doc: &Document) -> Vec<(ElementId, String, f64, f64, f64)> {
+    let mut v: Vec<_> = doc
+        .query::<(&ElementId, &Name, &RoomDef)>()
+        .iter()
+        .map(|(i, n, r)| {
+            (
+                *i,
+                n.0.clone(),
+                signed_area(&r.boundary).abs(),
+                perimeter(&r.boundary),
+                r.ceiling_h,
+            )
+        })
+        .collect();
+    v.sort_by_key(|r| r.0);
+    v
+}
+
+/// 建具表: (列見出し, 行)。種類・寸法ごとにまとめ、符号と数量を出す。壁を編集するとドキュメントから毎回作り直す
+pub fn schedule_table(doc: &Document) -> (Vec<String>, Vec<Vec<String>>) {
+    let mut v: Vec<(usize, i64, i64, String)> = doc
+        .query::<&OpeningDef>()
+        .iter()
+        .map(|o| {
+            (
+                o.kind as usize,
+                (o.width * 1e3).round() as i64,
+                (o.height * 1e3).round() as i64,
+                o.mark.clone(),
+            )
+        })
+        .collect();
+    v.sort();
+    let kinds = [
+        OpeningKind::Door,
+        OpeningKind::Window,
+        OpeningKind::Shutter,
+        OpeningKind::Void,
+    ];
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut i = 0;
+    while i < v.len() {
+        let j = v[i..]
+            .iter()
+            .position(|x| x.0 != v[i].0 || x.1 != v[i].1 || x.2 != v[i].2)
+            .map_or(v.len(), |p| i + p);
+        let marks: Vec<&str> = v[i..j].iter().map(|x| x.3.as_str()).collect();
+        rows.push(vec![
+            marks.join(","),
+            kinds[v[i].0].label().to_string(),
+            format!("{}×{}", v[i].1, v[i].2),
+            (j - i).to_string(),
+        ]);
+        i = j;
+    }
+    (["符号", "種類", "寸法 mm", "数量"].map(String::from).to_vec(), rows)
+}
+
+const INK: [f32; 4] = [0.11, 0.13, 0.15, 1.0];
+const ROOM: [f32; 4] = [0.62, 0.78, 0.95, 0.35];
+
+/// 平面図に重ねる項目。室(塗り・名前・面積)を壁の下に、建具の記号(ドアの開き・符号)を壁の上に置く。`scale` は縮尺の分母
+pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
+    let mm = scale / 1000.0;
+    let (mut under, mut over) = (Drawing::default(), Drawing::default());
+    for (id, name, area, _, _) in rooms(doc) {
+        let Some(r) = doc.get::<RoomDef>(id) else { continue };
+        under.fill(Some(id), ROOM, vec![r.boundary.clone()]);
+        let n = r.boundary.len() as f64;
+        let c = [
+            r.boundary.iter().map(|p| p[0]).sum::<f64>() / n,
+            r.boundary.iter().map(|p| p[1]).sum::<f64>() / n,
+        ];
+        over.text(INK, [c[0], c[1] + 2.0 * mm], 3.5 * mm, &name, Anchor::Center);
+        over.text(
+            [0.2, 0.25, 0.3, 1.0],
+            [c[0], c[1] - 2.5 * mm],
+            3.0 * mm,
+            &format!("{area:.1} m²"),
+            Anchor::Center,
+        );
+    }
+    for (id, o) in doc.query::<(&ElementId, &OpeningDef)>().iter() {
+        let Some(w) = doc.get::<WallDef>(o.host) else { continue };
+        let l = w.length().max(1e-9);
+        let d = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
+        let n = [-d[1], d[0]];
+        let at = |t: f64, s: f64| [w.start[0] + d[0] * t + n[0] * s, w.start[1] + d[1] * t + n[1] * s];
+        let (a, b) = (o.offset - o.width / 2.0, o.offset + o.width / 2.0);
+        let lw = 0.25 * mm;
+        match o.kind {
+            OpeningKind::Door => {
+                // ちょうつがいは開き勝手の側。扉は壁の法線側へ 90° 開いた位置、弧が軌跡
+                let (h, dir) = if o.swing == "右" { (b, -1.0) } else { (a, 1.0) };
+                let tip = at(h, o.width);
+                over.line(Some(*id), INK, at(h, 0.0), tip, lw);
+                let pts: Vec<P> = (0..=12)
+                    .map(|i| {
+                        let th = std::f64::consts::FRAC_PI_2 * i as f64 / 12.0;
+                        let (c, s) = (th.cos(), th.sin());
+                        [
+                            w.start[0] + d[0] * (h + dir * o.width * c) + n[0] * o.width * s,
+                            w.start[1] + d[1] * (h + dir * o.width * c) + n[1] * o.width * s,
+                        ]
+                    })
+                    .collect();
+                for p in pts.windows(2) {
+                    over.line(Some(*id), INK, p[0], p[1], lw * 0.7);
+                }
+            }
+            OpeningKind::Window => {
+                for s in [-w.thickness / 4.0, w.thickness / 4.0] {
+                    over.line(Some(*id), INK, at(a, s), at(b, s), lw * 0.7);
+                }
+            }
+            OpeningKind::Shutter => over.dashed(Some(*id), INK, at(a, 0.0), at(b, 0.0), lw),
+            OpeningKind::Void => {}
+        }
+        over.text(
+            INK,
+            at(o.offset, w.thickness / 2.0 + 2.2 * mm),
+            2.6 * mm,
+            &o.mark,
+            Anchor::Center,
+        );
+    }
+    (under.items, over.items)
+}
+
+/// 断面図: 切断線 a→b で全要素を鉛直に切り、切り口を塗る(横軸は a からの距離、縦軸は高さ)
+pub fn section_drawing(doc: &Document, geom: &Geom, a: P, b: P, scale: f64) -> Drawing {
+    let mm = scale / 1000.0;
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len = dx.hypot(dy).max(1e-9);
+    let cut = Cut::Vertical {
+        origin: a,
+        dir: [dx, dy],
+    };
+    let mut d = Drawing::default();
+    let mut ids: Vec<ElementId> = doc
+        .query::<(&ElementId, &daidalos_geom::Geometry)>()
+        .iter()
+        .map(|x| *x.0)
+        .collect();
+    ids.sort();
+    for id in ids {
+        match geom.section(doc, id, &cut) {
+            Some(Section::Polygons(mp)) => {
+                for p in mp.iter() {
+                    let rings: Vec<Vec<P>> = std::iter::once(p.exterior())
+                        .chain(p.interiors())
+                        .map(|r| r.0[..r.0.len().saturating_sub(1)].iter().map(|c| [c.x, c.y]).collect())
+                        .collect();
+                    // 切断線の範囲(a から b まで)だけ描く
+                    let in_range = rings[0].iter().any(|q| q[0] >= -1e-6 && q[0] <= len + 1e-6);
+                    if in_range {
+                        d.fill(Some(id), INK, rings.clone());
+                        d.outline(Some(id), INK, &rings, 0.3 * mm);
+                    }
+                }
+            }
+            Some(Section::Lines(segs)) => {
+                for s in segs.iter().filter(|s| s[0][0] >= -1e-6 && s[0][0] <= len + 1e-6) {
+                    d.line(Some(id), INK, s[0], s[1], 0.5 * mm);
+                }
+            }
+            _ => {}
+        }
+    }
+    d.text(INK, [0.0, -4.0 * mm], 5.0 * mm, "断面図 A-A'", Anchor::Left);
+    d.text(
+        INK,
+        [0.0, -8.5 * mm],
+        3.0 * mm,
+        &format!("S = 1 : {scale}"),
+        Anchor::Left,
+    );
+    d
+}
+
+/// 宣言的 UI のパネル(意匠): 概要・室の一覧・建具表
+pub fn panel(doc: &Document) -> Value {
+    let rs = rooms(doc);
+    let walls = doc.query::<&WallDef>().iter().count();
+    let total: f64 = doc.query::<&WallDef>().iter().map(|w| w.length()).sum();
+    let (cols, rows) = schedule_table(doc);
+    let n_open = doc.query::<&OpeningDef>().iter().count();
+    let mut ch = vec![json!({"type": "kv", "rows": [
+        ["壁", format!("{walls} 枚 / 延べ {total:.1} m")],
+        ["開口・建具", format!("{n_open} 箇所")],
+        ["室", format!("{} 室 / 計 {:.1} m²", rs.len(), rs.iter().map(|r| r.2).sum::<f64>() + 0.0)],
+    ]})];
+    if !rs.is_empty() {
+        ch.push(json!({"type": "section", "title": "室", "children": [{"type": "table",
+            "columns": ["室名", "面積 m²", "周長 m", "天井高 m"],
+            "rows": rs.iter().map(|r| vec![r.1.clone(), format!("{:.2}", r.2), format!("{:.1}", r.3), format!("{:.1}", r.4)]).collect::<Vec<_>>()}]}));
+    }
+    ch.push(
+        json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows}]}),
+    );
+    json!({"type": "section", "title": "意匠", "children": ch})
+}

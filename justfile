@@ -43,3 +43,29 @@ bench-render:
 # M5 の UI シェル(デスクトップ版)
 desktop *args:
     cargo run -p daidalos-desktop -- {{args}}
+
+# --- Python(M6)。拡張モジュールは cargo でビルドして python/daidalos/ に置く。仮想環境は python/.venv ---
+
+# Python の仮想環境(3.12 以上。uv が要る)
+py-venv:
+    cd python && uv venv --python 3.12 .venv && uv sync --python 3.12
+
+# daidalos._native をビルドして python/daidalos/ に置く
+py-build:
+    cargo build -p daidalos-py
+    cp target/debug/libdaidalos_py.so python/daidalos/_native.abi3.so
+
+# pytest(同じテストをヘッドレスとアプリ内の 2 経路に通す)
+py-test: py-build
+    cd python && uv run pytest -q
+
+# factory2 を開いて編集・Undo・保存・Python プラグインまで通すデモ
+py-demo: py-build
+    cd python && uv run python ../examples/m6_demo.py
+# factory2 を .dai / IFC / DXF / glTF に書き出す(出力先は実行時の引数。Git には上げない)。例: just export-factory2 ~/Desktop/programs/daidalos-shots/m8io
+export-factory2 dir:
+    cargo run -p gen-factory2 -- {{dir}}
+
+# factory2.dai だけを作る(CI 用)
+gen-factory2 dir:
+    cargo run -p gen-factory2 -- {{dir}} --dai-only

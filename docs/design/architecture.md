@@ -32,6 +32,15 @@
 - Python は再生成スレッドで動かさない。変更はコマンドキューに積む
 - データは列で渡す(Arrow)。要素オブジェクトは必要になったときだけ作る
 
+### M6 で決めたこと(`crates/daidalos-py`)
+
+- **Backend の切り替え**: Python の API は 1 つの層(`python/daidalos/`)に書き、裏は `daidalos._native.Session`。`Session` の各メソッドは「`Env`(Document・Host・Context)を受け取るクロージャ」を持ち主のスレッドで実行する。持ち主はヘッドレス(`Local`、Mutex で持つ)とアプリ内(`Bridge`、チャンネルで UI スレッドへ送る。UI が毎フレーム `Console::pump` で処理)の 2 通りで、同じテストが両方を通る。別プロセスの RPC(B)は同じ `Session` の第 3 の持ち主として足せる
+- **コマンドキュー**: Python スレッドは結果が返るまで待つ(GIL は手放す。60 秒でタイムアウト)。変更はすべて `daidalos_command::execute`(`Source::Python`)を通る。`doc.transaction` は `py.tx`、`dd.run` は `Host::execute`
+- **Python のコマンド(`Tier::Python`)**: `PyLoader` が `plugin.toml` の `entry = "module:attr"` を import する。ホストは manifest の `read` の component だけを Arrow の表で渡し、関数が `ctx.set` で積んだ書き込みを `Exec::set_value`(manifest の `write` で権限確認)で適用する。Python 側はドキュメントを直接触らない(UI スレッドから呼ばれても自分自身を待たない)
+- **ジョブ**: `@dd.optimizer` は `NativePlugin::runs_as_job` で常に `daidalos-job` に回る。結果は `Output::ChangeSet`(確認してから適用、1 つの Undo)
+- **Arrow の受け渡し**: `pyo3-arrow`(arrow 60 と同じ版)で `RecordBatch` を pyarrow に渡す(Arrow C Data Interface の PyCapsule、コピーなし)
+- **組み込みの CPython**: abi3-py312 で libpython にリンクし、`Python::initialize` を自分で呼ぶ(`daidalos_py::runtime`)。`sys.path` に `python/` と venv の site-packages を足し、システムの dist-packages は外す。`PYO3_PYTHON` は `.cargo/config.toml` の `[env]` で `python3.12` に固定
+
 ## コアモデル(M1 で実装済み)
 
 | クレート | 役割 |

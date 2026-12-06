@@ -29,7 +29,7 @@ pub fn rows(host: &Host, query: &str, cx: &Context, implemented: &dyn Fn(&str) -
                 key: c.key.clone(),
                 ws: c.workspaces.join(", "),
                 disabled: h.disabled,
-                implemented: implemented(&c.id),
+                implemented: implemented(&c.id) || c.tier == daidalos_command::Tier::Python,
             })
         })
         .collect()

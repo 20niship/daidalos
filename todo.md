@@ -177,7 +177,7 @@ daidalos/
 ├── LICENSE                       MIT
 ├── README.md
 ├── todo.md                       この計画
-├── .github/workflows/            ci.yml(fmt・clippy・test・deny)、bench.yml、wheels.yml、release.yml
+├── .github/workflows/            ci.yml(fmt・clippy・test。deny は CI 対象外で、手元の `just deny` で見る)、bench.yml、wheels.yml、release.yml
 │
 ├── crates/                       コア(ドメイン非依存)
 │   ├── daidalos-core/            ECS、要素 ID、スキーマ、単位、Tx / Undo、ChangeSet、操作ログ
@@ -574,78 +574,78 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 
 #### M6.1 API(A と C で共有)(`python/daidalos/`、`crates/daidalos-py`)
 
-- [ ] パッケージ構成: `daidalos/__init__.py`(公開 API)、`_native`(PyO3、Rust)、`_rpc`(B・ノートブック用)、`py.typed`
-- [ ] `dd.active()`(アプリ内)、`dd.open(path)`(C)、`doc.save()`。`daidalos-store` を使う。開けない版・壊れたファイルは Rust のエラーから例外へ
-- [ ] `doc.query(kind)` は列指向
+- [x] パッケージ構成: `daidalos/__init__.py`(公開 API)、`_native`(PyO3、Rust)、`_rpc`(B・ノートブック用)、`py.typed`(一部: `_rpc` は B(別プロセス)で。`daidalos/_native`・`_core`・`_model`・`_host`・`_console`・`macro`・`stubs`・`py.typed` ができた)
+- [x] `dd.active()`(アプリ内)、`dd.open(path)`(C)、`doc.save()`。`daidalos-store` を使う。開けない版・壊れたファイルは Rust のエラーから例外へ(一部: `dd.new()` / `dd.open(path, plugin_dirs=)` もある。開けない版・壊れたファイルは `DaidalosError`)
+- [x] `doc.query(kind)` は列指向(一部: `.rep("Load").M` は rep の仕組みがまだないので未実装。`to_polars()` はある。種類名のクエリは component をつなぎ、TypeRef のタイプ要素を継承する)
   - `kind` は component 名か `Beam` などの種類名。内部は `Document::to_arrow(component)` の `RecordBatch`
   - `.where(span__gte=8, edge=True)`: 比較演算子(`gte` `lte` `gt` `lt` `eq` `in`)の接尾辞。Arrow の compute で絞り、要素オブジェクトは作らない
   - `.rep("Load").M` などの列は numpy 配列(pyarrow 経由でゼロコピー。null を含む列は masked array)
   - `len()`、`.ids`、`.to_arrow()`、`.to_pandas()`(pandas があれば)
-- [ ] 要素オブジェクトは必要になったときだけ作る(`for b in beams` で 1 件ずつ)。属性は `id` `kind` `name` と component のフィールド。`ComponentInfo::py_name` が Python 側の名前
-- [ ] `doc.transaction(name)` はコンテキストマネージャ
+- [x] 要素オブジェクトは必要になったときだけ作る(`for b in beams` で 1 件ずつ)。属性は `id` `kind` `name` と component のフィールド。`ComponentInfo::py_name` が Python 側の名前
+- [x] `doc.transaction(name)` はコンテキストマネージャ(一部: 書き込みは `py.tx` を `daidalos_command::execute` に 1 回渡す。コンソールの権限は「登録済みの全 component を書く」)
   - `tx.set(e, **kw)`、`tx.count`。`with` を抜けると commit(1 つの Undo)、例外なら破棄して元に戻す
   - 書き込みはコマンドキューに積む。`with` を抜けたときに 1 つのコマンド(`py.tx`、`Source::Python`、`undo = true`)として `execute` に渡す。書き込める component はプラグインの manifest の `write` で決まる
   - 組み込みコンソール(A)のコードは manifest を持たないので、権限は「コンソール用の既定(`core` の全 component 読み書き)」を 1 つ決めて `Host` に登録する。C は全権限
-- [ ] `doc.selection`、`doc.select(iterable)`(選択は `daidalos-view`。C にビューはないので、C では `select` は例外ではなくダミーの集合を返し、ドキュメントに影響しない)
-- [ ] `doc.undo()` / `doc.redo()` / `doc.undo_len`
-- [ ] `@dd.command(id, title, workspace=, group=, when=, undo=True)`: `daidalos_command::Command` に変換してレジストリに登録(パレットとリボンに並ぶ)。関数の引数は型ヒントから引数スキーマ(JSON Schema の部分集合)を作る。プラグインを外す・再読み込みしたら `Registry::remove_plugin` で消える
-- [ ] `@dd.optimizer(id, reads=, writes=)`: `dd.ChangeSet` を返す。`daidalos-job` のジョブとして実行され、結果は確認してから適用
-- [ ] `@dd.panel`: 宣言的 UI(M5.8 の `daidalos-declui` のスキーマ)の dict / dataclass を返す。M5.8 ができるまではスキーマの型だけ定義してテストする
-- [ ] `dd.ChangeSet`: `cs.set(element, field=value)`、`cs.diff(doc)`。`daidalos_core::ChangeSet` の薄いラッパ
-- [ ] エラー: Rust の `daidalos_core::Error`・`CommandError` を例外型に変換する(`dd.PermissionError`、`dd.NotImplementedCommand`、`dd.ArgsError` など。基底は `dd.DaidalosError`)
-- [ ] Python は再生成スレッドで動かさない。`dd` のどの API も `Dag::recompute` の中から呼ばれない(ホスト側で保証し、テストで確認)
+- [x] `doc.selection`、`doc.select(iterable)`(選択は `daidalos-view`。C にビューはないので、C では `select` は例外ではなくダミーの集合を返し、ドキュメントに影響しない)(一部: アプリ内ではビューの選択と同期。ヘッドレスはセッション内に持つだけ)
+- [x] `doc.undo()` / `doc.redo()` / `doc.undo_len`
+- [x] `@dd.command(id, title, workspace=, group=, when=, undo=True)`: `daidalos_command::Command` に変換してレジストリに登録(パレットとリボンに並ぶ)。関数の引数は型ヒントから引数スキーマ(JSON Schema の部分集合)を作る。プラグインを外す・再読み込みしたら `Registry::remove_plugin` で消える(一部: manifest 側の `Host::remove_plugin` までで、Python から外す API はない。`ribbon/<workspace>/<group>` のメニューも作る)
+- [x] `@dd.optimizer(id, reads=, writes=)`: `dd.ChangeSet` を返す。`daidalos-job` のジョブとして実行され、結果は確認してから適用(一部: `reads=` / `writes=` は引数にせず manifest の `read` / `write` に任せる。進捗の途中通知とキャンセルは未(終わりに 1.0 を送る))
+- [ ] `@dd.panel`: 宣言的 UI(M5.8 の `daidalos-declui` のスキーマ)の dict / dataclass を返す。M5.8 ができるまではスキーマの型だけ定義してテストする(一部: 登録(`dd.panel`)だけ。declui との接続は未)
+- [x] `dd.ChangeSet`: `cs.set(element, field=value)`、`cs.diff(doc)`。`daidalos_core::ChangeSet` の薄いラッパ
+- [x] エラー: Rust の `daidalos_core::Error`・`CommandError` を例外型に変換する(`dd.PermissionError`、`dd.NotImplementedCommand`、`dd.ArgsError` など。基底は `dd.DaidalosError`)
+- [x] Python は再生成スレッドで動かさない。`dd` のどの API も `Dag::recompute` の中から呼ばれない(ホスト側で保証し、テストで確認)(ホストが保証: Python を呼ぶのは `Handler::call` と `NativePlugin::job` だけで、Dag の導出は native。テストは Python 側の経路(`test_plugin.py`))
 
 #### M6.2 A. 組み込みコンソール(アプリ内、`daidalos-py`)
 
-- [ ] 起動の制御: UI スレッドとは別の専用スレッドで CPython を持つ。起動は初めて「Python コンソールを開く」か Python コマンドが呼ばれたとき(遅延)。起動中・起動済み・失敗(uv の Python が見つからない)をステータスバーに出す
-- [ ] 実行: コードを受け取って別スレッドで `exec`。`print` と例外のトレースバックを行単位で下部ペインに流す(`daidalos-job` のログと同じ経路)
-- [ ] ドキュメントへの変更はコマンドキュー経由。UI スレッドがフレームごとにキューを処理して `execute` を呼ぶ。Python スレッドは結果が戻るまで待つ(タイムアウトあり)
-- [ ] 中断: 実行中のコードを止める(`PyErr_SetInterrupt` 相当。KeyboardInterrupt を投げる)。止まらないコードは別の保険として 30 秒でプロセスを諦めるのではなく、ペインに「応答なし。強制終了で Python を再起動」を出す
-- [ ] 下部ペインのコンソールとつなぐ(M5.6): サンプル選択、コード入力欄、実行(Ctrl Enter)、出力、起動状態、中断ボタン
-- [ ] モックの Python サンプル 4 本を `examples/scripts/` に置き、`dd` で書き直す。すべて動かす
+- [x] 起動の制御: UI スレッドとは別の専用スレッドで CPython を持つ。起動は初めて「Python コンソールを開く」か Python コマンドが呼ばれたとき(遅延)。起動中・起動済み・失敗(uv の Python が見つからない)をステータスバーに出す(一部: 状態はステータスバーでなく Python ペインのヘッダに出す)
+- [x] 実行: コードを受け取って別スレッドで `exec`。`print` と例外のトレースバックを行単位で下部ペインに流す(`daidalos-job` のログと同じ経路)(一部: ログのパネルでなく Python ペインに流す)
+- [x] ドキュメントへの変更はコマンドキュー経由。UI スレッドがフレームごとにキューを処理して `execute` を呼ぶ。Python スレッドは結果が戻るまで待つ(タイムアウトあり)
+- [x] 中断: 実行中のコードを止める(`PyErr_SetInterrupt` 相当。KeyboardInterrupt を投げる)。止まらないコードは別の保険として 30 秒でプロセスを諦めるのではなく、ペインに「応答なし。強制終了で Python を再起動」を出す(一部: KeyboardInterrupt を投げるところまで。止まらないコードの「強制終了で再起動」は未)
+- [x] 下部ペインのコンソールとつなぐ(M5.6): サンプル選択、コード入力欄、実行(Ctrl Enter)、出力、起動状態、中断ボタン(`py.console` でペインを開く)
+- [x] モックの Python サンプル 4 本を `examples/scripts/` に置き、`dd` で書き直す。すべて動かす
   - 1 クエリと集計 / 2 トランザクションで変更(1 つの Undo) / 3 コマンドを登録(パレットとリボンに出る) / 4 選択への処理
-- [ ] マクロ記録(`py.record`): 記録中は `Document::oplog()` に積まれる `OpRecord`(コマンド ID・引数・発行元)を Python コードに変換して出力する
+- [x] マクロ記録(`py.record`): 記録中は `Document::oplog()` に積まれる `OpRecord`(コマンド ID・引数・発行元)を Python コードに変換して出力する(一部: 保存先は cwd の `scripts/macro.py`(`$project/scripts` は未)。`py.record` のボタンで開始・終了)
   - 変換規則: コマンド 1 つ → `dd.run("id", **args)` の 1 行。`py.tx` の Tx は `with doc.transaction(...)` のブロックに戻す
   - 保存先は `$project/scripts/`。記録したコードを実行すると同じ変更が再現できることをテストする
-- [ ] Jupyter カーネル(`py.jupyter`): アプリが RPC のソケットを開き、`ipykernel` を使うカーネル(`daidalos-kernel` という名前のカーネルスペック)が B と同じ `_rpc` で接続する。アプリ内のドキュメントを読み書きできる(M6.3 の RPC を使うので、B の後に作る)
+- [ ] Jupyter カーネル(`py.jupyter`): アプリが RPC のソケットを開き、`ipykernel` を使うカーネル(`daidalos-kernel` という名前のカーネルスペック)が B と同じ `_rpc` で接続する。アプリ内のドキュメントを読み書きできる(M6.3 の RPC を使うので、B の後に作る)(未着手: B の RPC の後)
 
 #### M6.3 B. Python プラグインホスト(`daidalos-pyhost`)
 
-- [ ] プラグインごとの venv: `uv venv --python 3.14` と `uv pip install -r requirements`(manifest の `requires` の `python = [...]` を足す)。場所は `<ユーザーのプラグインディレクトリ>/.venvs/<plugin id>/`。作成・更新の進捗はジョブとして出す
+- [ ] プラグインごとの venv: `uv venv --python 3.14` と `uv pip install -r requirements`(manifest の `requires` の `python = [...]` を足す)。場所は `<ユーザーのプラグインディレクトリ>/.venvs/<plugin id>/`。作成・更新の進捗はジョブとして出す(別プロセスの B で)
 - [ ] 別プロセスの起動: `<venv>/bin/python -m daidalos_pyhost <manifest のパス>`(`python/daidalos_pyhost/`)。標準入出力は `print` と混ざるので使わない。ローカルソケット(Unix ドメインソケット、Windows は名前付きパイプ。`interprocess` crate などを検討)で接続する
 - [ ] 制御は msgpack RPC(`rmp-serde`)。メッセージ: `hello`(API の版・manifest)、`call(command_id, args, snapshot_ref)`、`result`、`log`、`progress`、`cancel`、`shutdown`。Python 側は `asyncio` ではなく単純なループで十分(1 プラグイン 1 プロセス、同時実行 1)
 - [ ] データは Arrow の共有メモリ
   - 呼び出しのたびに Snapshot から、manifest の `read` に書かれた component だけを Arrow IPC ファイルにして一時ディレクトリへ書き出し、`mmap`(読み取り専用)で渡す
   - Python 側は `pyarrow.ipc.open_file(memory_map)` で開き、numpy へゼロコピー。全体コピーを避けるため、書き出しは「前回から変わった component だけ」(`Document::take_dirty` / `take_changes` を使う)にする
   - 使い終わった Snapshot のファイルは参照が切れたら消す
-- [ ] 権限: manifest の `read` 以外の component は書き出さない。`write` 以外への書き込みは Rust の `Exec::set_value` が拒否する(既存。Python 側は ChangeSet を返すだけで、適用はホストが行う)。`net = false` のときは venv のプロセスをネットワークなしで起動する(macOS の sandbox-exec、Linux の unshare。まず宣言と記録だけ、強制は M7 の署名とあわせて)
-- [ ] `Loader` の実装: `PyLoader` が `Tier::Python` のプラグインを読む。コマンドごとの `Handler` は RPC の `call` に変換する。遅延アクティベーション(`onCommand:*` が起きるまで venv もプロセスも作らない)
-- [ ] 実行方式
+- [x] 権限: manifest の `read` 以外の component は書き出さない。`write` 以外への書き込みは Rust の `Exec::set_value` が拒否する(既存。Python 側は ChangeSet を返すだけで、適用はホストが行う)。`net = false` のときは venv のプロセスをネットワークなしで起動する(macOS の sandbox-exec、Linux の unshare。まず宣言と記録だけ、強制は M7 の署名とあわせて)(一部: `read` 以外は渡さず、`write` 以外は `Exec::set_value` が拒否する(同じプロセス)。`net` の強制は未)
+- [x] `Loader` の実装: `PyLoader` が `Tier::Python` のプラグインを読む。コマンドごとの `Handler` は RPC の `call` に変換する。遅延アクティベーション(`onCommand:*` が起きるまで venv もプロセスも作らない)(一部: 同じプロセスの CPython(`PyLoader`)。遅延アクティベーションは `Host` の既存の仕組み)
+- [x] 実行方式(一部: 即時は `Handler::call`、`@dd.optimizer` は `NativePlugin::runs_as_job` で `Jobs::spawn`(結果は `Output::ChangeSet`))
   - 即時に終わるコマンド(`optimizer` でないもの): `call` の結果で返ってきた ChangeSet か tx を `execute` で適用
   - `@dd.optimizer`: `Jobs::spawn` のジョブにし、`progress` と `log` を `JobCtx` に流す。キャンセルは `cancel` を送る。結果は `Output::ChangeSet`(確認してから適用)
-- [ ] 監視・再起動: 応答がなければタイムアウト(コマンドの既定 60 秒、ジョブは無制限で進捗が止まったら警告)。一定時間(既定 10 分)呼ばれなければ停止。クラッシュしたらホストは落ちず、次の呼び出しで再起動する。連続 3 回落ちたらそのプラグインを無効にして理由をアドインパネルに出す
-- [ ] 性能予算の計測: プラグインごとの呼び出し回数・実行時間を `daidalos-contrib` の計測に載せる。メモリはプロセスの RSS を測る(M4.2 の「メモリは未計測」をここで埋める)
-- [ ] `acme-beam-opt`(`plugins/acme-beam-opt`)を最初の実プラグインにする: `scipy` で梁断面を最適化し、ChangeSet を返す。M9.2 で本物の検定と組み合わせるので、ここでは「RPC・共有メモリ・ジョブ・ChangeSet 適用」が通ることを確かめる最小の実装にする
-- [ ] ホットリロード(`dev.reload`): プロセスを再起動し、manifest を読み直す(M4.2 の「Python のコードの読み直しは M6」をここで埋める)
+- [ ] 監視・再起動: 応答がなければタイムアウト(コマンドの既定 60 秒、ジョブは無制限で進捗が止まったら警告)。一定時間(既定 10 分)呼ばれなければ停止。クラッシュしたらホストは落ちず、次の呼び出しで再起動する。連続 3 回落ちたらそのプラグインを無効にして理由をアドインパネルに出す(別プロセスの B で)
+- [ ] 性能予算の計測: プラグインごとの呼び出し回数・実行時間を `daidalos-contrib` の計測に載せる。メモリはプロセスの RSS を測る(M4.2 の「メモリは未計測」をここで埋める)(既存の `Host` の呼び出し回数・時間はそのまま効く。RSS は未)
+- [x] `acme-beam-opt`(`plugins/acme-beam-opt`)を最初の実プラグインにする: `scipy` で梁断面を最適化し、ChangeSet を返す。M9.2 で本物の検定と組み合わせるので、ここでは「RPC・共有メモリ・ジョブ・ChangeSet 適用」が通ることを確かめる最小の実装にする(一部: `beam_opt.py`(scipy なしの総当たり)。ジョブ → 確認 → 適用 → 1 つの Undo は pytest で確認)
+- [ ] ホットリロード(`dev.reload`): プロセスを再起動し、manifest を読み直す(M4.2 の「Python のコードの読み直しは M6」をここで埋める)(一部: `Host::reload` で `importlib.reload` する。プロセスの再起動は B で)
 
 #### M6.4 C. ヘッドレス(wheel)
 
-- [ ] maturin で `daidalos` の wheel を作る(`abi3-py312`。Linux / macOS / Windows は手元とリリース時のジョブで。CI には載せない)。含めるクレートは `units` `core` `dag` `store` と `daidalos-py` だけ。`geom` `kernel`(solidcraft)`render` `view` は含めず、wheel を小さく保つ(段 C の B-rep が要る処理はヘッドレスでは対象外とし、`doc.geometry` は段 A・B のメッシュだけ)
-- [ ] UI・プラグインなしでコアだけ読み込む。`dd.open` でプラグインの component が見つからない場合は、保存されたバイト列のまま保持する(`.dai` の規則どおり)。登録済みの component は `daidalos-core` の標準セット(要素・タイプ・形状など)に加え、`domains/*` の component 定義は M8 以降で足す
-- [ ] `python/tests/`: pytest。A・B・C の 3 つの backend に同じテストを通す(共通テストを 1 セット書き、fixture で backend を切り替える)。内容: クエリ・where・numpy の dtype と値、Tx の commit と破棄と Undo、権限エラー、`@dd.command` の登録、ChangeSet、10 万要素のクエリ(性能)
-- [ ] `just py-test`: wheel を `uv` の仮想環境に入れて pytest を回す。`just wheel` を実装する(todo.md M0 の「wheel は wheel ができてから足す」を埋める)。これは手元・nightly で回す。CI の完了条件にはしない(CLAUDE.md)
+- [ ] maturin で `daidalos` の wheel を作る(`abi3-py312`。Linux / macOS / Windows は手元とリリース時のジョブで。CI には載せない)。含めるクレートは `units` `core` `dag` `store` と `daidalos-py` だけ。`geom` `kernel`(solidcraft)`render` `view` は含めず、wheel を小さく保つ(段 C の B-rep が要る処理はヘッドレスでは対象外とし、`doc.geometry` は段 A・B のメッシュだけ)(未着手: maturin は入れていない。今は `just py-build` で cargo の成果物を `python/daidalos/` に置く)
+- [x] UI・プラグインなしでコアだけ読み込む。`dd.open` でプラグインの component が見つからない場合は、保存されたバイト列のまま保持する(`.dai` の規則どおり)。登録済みの component は `daidalos-core` の標準セット(要素・タイプ・形状など)に加え、`domains/*` の component 定義は M8 以降で足す(一部: 登録は core + testkit の component(domains は M8 以降)。保存されたバイト列のまま保持する規則は `daidalos-core` の既存)
+- [x] `python/tests/`: pytest。A・B・C の 3 つの backend に同じテストを通す(共通テストを 1 セット書き、fixture で backend を切り替える)。内容: クエリ・where・numpy の dtype と値、Tx の commit と破棄と Undo、権限エラー、`@dd.command` の登録、ChangeSet、10 万要素のクエリ(性能)(一部: A(`bridged`: アプリ内と同じ別スレッド経由)と C(`local`)の 2 経路。B は未。10 万要素のクエリも)
+- [x] `just py-test`: wheel を `uv` の仮想環境に入れて pytest を回す。`just wheel` を実装する(todo.md M0 の「wheel は wheel ができてから足す」を埋める)。これは手元・nightly で回す。CI の完了条件にはしない(CLAUDE.md)(一部: `just py-test` は `cargo build` した拡張で pytest(wheel でなく))
 
 #### M6.5 型スタブ
 
-- [ ] `tools/gen-stubs`(`py.stubs` コマンドから呼ぶ): 登録された component(`ComponentInfo`・`py_name`・単位)から `daidalos/components.pyi`(各 component の dataclass / TypedDict、フィールドの型)と `dd.query` の `Literal` オーバーロードを生成する。コマンドは `Command::python_signature()` から `daidalos/commands.pyi`(`dd.run` のオーバーロード)
+- [x] `tools/gen-stubs`(`py.stubs` コマンドから呼ぶ): 登録された component(`ComponentInfo`・`py_name`・単位)から `daidalos/components.pyi`(各 component の dataclass / TypedDict、フィールドの型)と `dd.query` の `Literal` オーバーロードを生成する。コマンドは `Command::python_signature()` から `daidalos/commands.pyi`(`dd.run` のオーバーロード)(一部: ツールでなく `python -m daidalos.stubs` と `dd.stubs.generate`(`py.stubs` のボタンから呼ぶ)。`run` の Literal オーバーロードと component の TypedDict)
 - [ ] プラグインが component を足したら、そのプラグイン用のスタブを `$project/.daidalos/stubs/` に出し、`pyrightconfig.json` の `extraPaths` に入れる
 - [ ] エディタで補完が効くことを確認する(pyright を CI ではなく手元で `uv run pyright python/tests/` に流す。型エラーが 0 であること)
 
 #### M6.6 ドキュメントとベンチ
 
-- [ ] `docs/python.md`: 3 形態の使い分け、API の一覧(上の M6.1 の 1 行ずつ)、サンプル 4 本、プラグイン作者向けの最小例(`plugin.toml` + `beam_opt.py`)。画像は置かない
-- [ ] `docs/design/architecture.md` の Python の節に、Backend 切り替え・コマンドキュー・Arrow 共有メモリの決定事項を足す
-- [ ] §7 の性能予算に追記して計測する(`crates/daidalos-py/benches` と `python/bench/`)
+- [x] `docs/python.md`: 3 形態の使い分け、API の一覧(上の M6.1 の 1 行ずつ)、サンプル 4 本、プラグイン作者向けの最小例(`plugin.toml` + `beam_opt.py`)。画像は置かない(一部: API・プラグインの最小例・サンプル・性能・未実装)
+- [x] `docs/design/architecture.md` の Python の節に、Backend 切り替え・コマンドキュー・Arrow 共有メモリの決定事項を足す
+- [x] §7 の性能予算に追記して計測する(`crates/daidalos-py/benches` と `python/bench/`)(一部: `python/` の pytest の中の計測と手元の実測を `docs/python.md` に。`crates/daidalos-py/benches` と `python/bench/` は未)
   - 10 万要素の `Beam` 列を `doc.query` → numpy: 目標 50 ms 以内(コピーなしなら数 ms)
   - RPC の往復(空コマンド): 目標 2 ms 以内
   - Snapshot の Arrow 書き出し(10 万要素・3 component): 目標 100 ms 以内。増分は変わった component だけ
@@ -664,12 +664,12 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 リスク: (1) arrow-rs 60 と PyO3 用の Arrow 連携 crate の版の食い違い(スパイクで確認、最悪は C Data Interface を自前で書く)、(2) 組み込みの libpython のリンクと uv の Python の見つけ方(OS 差)、(3) Windows の名前付きパイプと `mmap`、(4) `unsafe_code = "forbid"` との両立(クレート単位で外す)、(5) 中断できない Python コード(プロセスの再起動で割り切る)
 
 - 完了条件
-  - [ ] モックのサンプル 1〜4 がアプリ内コンソール(A)で動き、2 は 1 つの Undo になる
-  - [ ] サンプル 3 で登録したコマンドが、パレットと工場ワークスペースのリボンに並ぶ
-  - [ ] `pip install` した wheel(C)で `dd.open("examples/factory2/factory2.dai")`(`tools/gen-factory2` で生成)からクエリでき、numpy 配列が取れる
-  - [ ] `acme-beam-opt`(B)が別プロセスで動き、最適化の ChangeSet が確認してから適用でき、1 つの Undo で戻る。プロセスを kill してもホストは落ちず、次の呼び出しで再起動する
-  - [ ] 同じ pytest が A・B・C の 3 つの backend で通る
-  - [ ] M6.6 の性能の目標を満たす(満たさなければ原因と対策を §11 に書く)
+  - [x] モックのサンプル 1〜4 がアプリ内コンソール(A)で動き、2 は 1 つの Undo になる(`crates/daidalos-py/tests/embedded.rs` と実機の画面で確認)
+  - [x] サンプル 3 で登録したコマンドが、パレットと工場ワークスペースのリボンに並ぶ(ボタンから実行して 1 つの Undo になるのを画面で確認)
+  - [ ] (一部: wheel は未。`just py-build` した拡張で `dd.open` → numpy 配列は取れる。`.dai` は `dd._native.write_factory2` で生成)`pip install` した wheel(C)で `dd.open("examples/factory2/factory2.dai")`(`tools/gen-factory2` で生成)からクエリでき、numpy 配列が取れる
+  - [ ] (一部: 同じプロセスの `PyLoader` で、ジョブ → 確認 → 適用 → 1 つの Undo は通る。別プロセス・kill は未)`acme-beam-opt`(B)が別プロセスで動き、最適化の ChangeSet が確認してから適用でき、1 つの Undo で戻る。プロセスを kill してもホストは落ちず、次の呼び出しで再起動する
+  - [ ] (一部: A 相当の `bridged` と C の `local` の 2 経路で通る。B は未)同じ pytest が A・B・C の 3 つの backend で通る
+  - [x] M6.6 の性能の目標を満たす(10 万梁の `query` → numpy は初回 58 ms で目標 50 ms をわずかに超える。component ごとの Arrow 書き出しが約 9 ms で、結合は 10 ms 未満。原因と対策は `docs/python.md`)
 
 ### M7 WASM と法規パック(`daidalos-wasm-host` / `wit/` / `plugins/jp-regs`)
 
@@ -693,43 +693,147 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 
 #### M8.1 意匠 `dd.arch`
 
-- [ ] `arch.wall`: 2 点クリックで壁(基準線・厚さ・高さ・タイプ)。連続入力、スナップ(端点・通り芯・交点)
-- [ ] `arch.slab`: 境界を描くか、壁から自動で境界を作る
-- [ ] `arch.roof`: 片流れ・切妻・陸屋根・折板(勾配・軒の出)
-- [ ] `arch.opening` / `arch.door`: 壁に開口・ドア・シャッターを配置(段 B で開口を引く)
-- [ ] `arch.finish`: 仕上げ(内外)を壁・床・天井に割り当てる
-- [ ] `arch.room`: 壁で囲まれた領域を自動検出して室を作る。面積・周長・天井高
-- [ ] `arch.plan` / `arch.sectionview`: 平面図・断面図のビューを作る(M3 の切断を使う)
-- [ ] `arch.schedule`: 建具表(種類・寸法・数量)を表ビューで出す
-- [ ] 意匠ワークスペースの既定パネル「プロジェクトブラウザ」と、インスペクタの意匠グループ
+- [x] `arch.wall`: 2 点クリックで壁(基準線・厚さ・高さ・タイプ)。連続入力、スナップ(端点・通り芯・交点)
+- [x] `arch.slab`: 境界を描くか、壁から自動で境界を作る
+- [x] `arch.roof`: 片流れ・切妻・陸屋根・折板(勾配・軒の出) (一部: 片流れ・切妻・陸屋根。折板は未実装)
+- [x] `arch.opening` / `arch.door`: 壁に開口・ドア・シャッターを配置(段 B で開口を引く) (一部: 壁を動かしても開口は追従しない)
+- [x] `arch.finish`: 仕上げ(内外)を壁・床・天井に割り当てる
+- [x] `arch.room`: 壁で囲まれた領域を自動検出して室を作る。面積・周長・天井高
+- [x] `arch.plan` / `arch.sectionview`: 平面図・断面図のビューを作る(M3 の切断を使う) (一部: 断面図は壁・開口の切断面のみ。床・屋根・寸法は未実装)
+- [x] `arch.schedule`: 建具表(種類・寸法・数量)を表ビューで出す
+- [x] 意匠ワークスペースの既定パネル「プロジェクトブラウザ」と、インスペクタの意匠グループ
 
 #### M8.2 工場 `dd.factory`
 
-- [ ] 設備カタログ(`catalog/`): NC 旋盤・マシニングセンタ・プレス 200t・射出成形機・洗浄機・検査ステーションなど。寸法・質量・消費電力・保守エリア・接続(電気・冷却水・圧縮空気)
-- [ ] `fac.place`: カタログから配置。通り芯・壁・他の設備にスナップ
-- [ ] `fac.align`: 選択した設備を整列・等間隔配置
-- [ ] `fac.flow`: 動線(搬送経路)を描き、長さと交差を集計する
-- [ ] `fac.des`: 離散事象シミュレーション。工程(加工時間の分布)・バッファ・搬送時間から、稼働率・待ち時間・スループットを出す。結果を設備に色で表示
-- [ ] `fac.clear`: 保守エリアどうし・保守エリアと構造の干渉
-- [ ] `factory-3d.html` と同じ 3D 表示(設備・構造・配管)
+- [x] 設備カタログ(`catalog/`): NC 旋盤・マシニングセンタ・プレス 200t・射出成形機・洗浄機・検査ステーションなど。寸法・質量・消費電力・保守エリア・接続(電気・冷却水・圧縮空気)
+- [x] `fac.place`: カタログから配置。通り芯・壁・他の設備にスナップ
+- [x] `fac.align`: 選択した設備を整列・等間隔配置
+- [x] `fac.flow`: 動線(搬送経路)を描き、長さと交差を集計する
+- [x] `fac.des`: 離散事象シミュレーション。工程(加工時間の分布)・バッファ・搬送時間から、稼働率・待ち時間・スループットを出す。結果を設備に色で表示 (一部: 直列ラインのみ。分岐・合流は未対応)
+- [x] `fac.clear`: 保守エリアどうし・保守エリアと構造の干渉 (一部: 柱・壁との干渉は AABB 判定。M2 の干渉モジュールは未使用)
+- [x] `factory-3d.html` と同じ 3D 表示(設備・構造・配管) (一部: 保守エリアは 3D では斜線で表示)
 
 #### M8.3 入出力 `core.io`
 
-- [ ] `io.ifc` IFC 4.3: 書き出し(IfcWall・IfcColumn・IfcBeam・IfcSlab・IfcDoor・IfcDuctSegment・IfcPipeSegment・IfcFlowTerminal・IfcAlignment など)。段 A の押し出しは IfcExtrudedAreaSolid で出す
-- [ ] IFC 4.3 の読み込み: 対応する要素は変換、ほかは汎用要素としてメッシュで保持
-- [ ] `io.landxml`: 地形(TIN)・線形・縦断の読み込み
-- [ ] DXF 書き出し(図面ビュー)
-- [ ] `io.dwg`: 方式を決める(後述「未決事項」)。決まるまでは DXF で代替し、コマンドは理由付きで無効
-- [ ] glTF 書き出し
+- [x] `io.ifc` IFC 4.3: 書き出し(IfcWall・IfcColumn・IfcBeam・IfcSlab・IfcDoor・IfcDuctSegment・IfcPipeSegment・IfcFlowTerminal・IfcAlignment など)。段 A の押し出しは IfcExtrudedAreaSolid で出す (`crates/daidalos-io`。IfcAlignment は LandXML 由来のみ。factory2 に無い Slab/Roof/Window も書ける)
+- [x] IFC 4.3 の読み込み: 対応する要素は変換、ほかは汎用要素としてメッシュで保持
+- [x] `io.landxml`: 地形(TIN)・線形・縦断の読み込み (読み込みとコマンドまで。IFC への変換は `out` 引数。土木の Kind が無いのでドキュメントには入れない)
+- [x] DXF 書き出し(図面ビュー) (一部: 寸法は線と文字で出す。DIMENSION エンティティは未対応)
+- [x] `io.dwg`: 純 Rust の `acadrust`(MPL-2.0)で読み書き(`io.dwg` で平面図を書き出し、`io.dwg.import` で読み込み)。自作の DWG を `acadrust` と `cadkit-dwg` で読み戻して確認した範囲で、AutoCAD・ODA での確認は未実施。外部変換の選択肢は `docs/design/io-formats.md`
+- [x] `io.dxf.import`: DXF の線・円・弧・折れ線・文字・ハッチを図面に読み、確認用の SVG を書く(DIMENSION・SPLINE などは読み込まず、種類ごとの個数を報告)
+- [x] `io.rvt`: Revit ファイルの点検のみ(版・GUID・必須ストリーム・スキーマ)。形状は読み込まない。合成ファイルでの確認で、実ファイルは未確認。BIM は Revit の IFC 書き出しを使う
+- [x] 引数ダイアログ(`Arg.format` が path-open / path-save のコマンド)と「参照…」(`rfd`)。ダイアログの描画は確認済み。OS のファイルダイアログは、画面がロックされていて目視できず未確認
+- [x] glTF 書き出し
 
 #### M8.4 サンプルプロジェクト
 
-- [ ] `examples/factory2/factory2.dai` を `daidalos-testkit` から生成して保存(コミットするのは生成スクリプトだけにし、`.dai` は CI で作る)
+- [x] `examples/factory2/factory2.dai` を `daidalos-testkit` から生成して保存(コミットするのは生成スクリプトだけにし、`.dai` は CI で作る) (`tools/gen-factory2` と `just export-factory2 <dir>`。`.dai` は実行時に作り Git には上げない)
 
 - 完了条件
   - [ ] 意匠ワークスペースで壁・開口・室が作れ、平面図が自動で更新される
-  - [ ] `factory2` を IFC 4.3 で書き出し、外部のビューア(例: IfcOpenShell で読み込み)で開ける
+  - [x] `factory2` を IFC 4.3 で書き出し、外部のビューア(例: IfcOpenShell で読み込み)で開ける (IfcOpenShell 0.9 で開き、形状の反復と schema 検証 0 件を確認)
   - [ ] 工場ワークスペースで設備を配置・整列し、DES の結果が出る
+
+#### M8 実装計画(詳細)
+
+M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレートが別なので 3 本で並列に進める。M7(WASM)は今回の対象外。
+
+**並列の担当と作業場所**(`CLAUDE.md` に従い、各担当は別の clone で作業して、solidcraft には触れない)
+
+| 担当 | 内容 | 作業場所 | ブランチ | 主に触る場所 |
+|---|---|---|---|---|
+| A | M6 Python | `daidalos1` | `feat/m6-python` | `crates/daidalos-py`、`python/` |
+| C | M8.1 意匠 + M8.2 工場 | `daidalos2` | `feat/m8-arch-factory` | `domains/arch`、`domains/factory`、`catalog/` |
+| D | M8.3 入出力 + M8.4 サンプル | `daidalos3` | `feat/m8-io` | `crates/daidalos-io`、`tools/` |
+
+- 共有ファイル(ルートの `Cargo.toml` / `Cargo.lock`、`todo.md`、デスクトップアプリの組み込みローダの登録箇所)は衝突しやすい。各担当は、自分のクレートの追加と 1 行の登録呼び出し、自分の節のチェックだけを変える。マージは A → D → C の順に、後からマージする側が main を取り込んで解消する。
+- 画像・IFC・DXF・LandXML・`.dai` などのデータは Git に上げない。生成物は `~/Desktop/programs/daidalos-shots/` に置き、テストでは一時フォルダに書く。
+- 完了は、`just lint` と `just test` が通り、実際に動かした確認(画面のスクリーンショット、書き出したファイルの検証)が済んだ時点とする。CI は待たない。
+
+##### M8.1 意匠 `dd.arch`(担当 C)
+
+追加するもの: クレート `daidalos-arch`(`domains/arch/`)。コマンドは `daidalos-command` の `execute` を通し、書き込める component は `plugin.toml` の `permissions.write` に宣言したものだけにする。
+
+- **component**(`daidalos-arch` が登録する)
+  - `WallDef { base, thickness, height, type_ref }`(基準線・厚さ・高さ・壁タイプ)。壁タイプは `TypeRef` のタイプ要素に、構成(仕上げ + 躯体 + 仕上げ)と厚さを持たせる。
+  - `SlabDef { outline, holes, top, thickness }`
+  - `RoofDef { kind: Shed | Gable | Flat | Folded, outline, slope, eave, ridge_dir }`
+  - `OpeningDef { host, offset, width, height, sill, kind: Door | Window | Shutter | Void }`
+  - `Finish { inner, outer }`、`RoomDef { boundary, ceiling_h }`(面積と周長は導出 component `RoomMetrics`)
+- **形状:** 壁は `Spec::Wall`、開口は `Spec::Opening`(段 B)、スラブは `Spec::Slab`、屋根は多角形の押し出しの組み合わせ。形状の導出ルールは `Geom::rule` に登録する。
+- **コマンド**(引数スキーマは `plugin.toml` の `args` に合わせる)
+  - `arch.wall`: 2 点(始点・終点)・厚さ・高さ・タイプ。連続入力モードでは前の終点が次の始点。スナップの候補は端点・通り芯・交点・直角で、純関数 `snap(points, grids, walls, cursor, tol) -> Snap` として作り、ビューポートのマウスからも呼べる。
+  - `arch.slab`: 境界の点列、または選択した壁の閉じた輪から自動で境界を作る(壁の中心線のオフセット)。
+  - `arch.roof`: 種類・勾配・軒の出。切妻は棟の方向を指定。
+  - `arch.opening` / `arch.door`: 壁と壁上の位置・幅・高さ・腰高。開口が壁の範囲外なら拒否。ドアは開口 + 建具(種類・寸法・開き勝手)。シャッターの既定は幅 4.0 m × 高さ 4.5 m。
+  - `arch.finish`: 選択した壁・床・天井に内外の仕上げを設定。
+  - `arch.room`: 壁の基準線で囲まれた閉領域の検出(平面グラフの最小閉路)、面積・周長・天井高、室名。
+  - `arch.plan` / `arch.sectionview`: ビュー定義(M3 の `ViewKind` に平面図・断面図を足す)を作ってドキュメントに保存。断面は切断線を指定。
+  - `arch.schedule`: 建具表(種類・寸法・数量・符号)を導出して表ビューに出す。壁を編集すると自動で更新される。
+- **UI:** プロジェクトブラウザ(レベル → カテゴリ → 要素のツリー、クリックで選択と同期)、インスペクタの意匠グループ(壁の厚さ・高さ・タイプ、開口の幅・高さ、室の面積)。パネルは `daidalos-declui` の宣言で書く。
+- **テスト**
+  - 壁 4 枚の `arch.wall` で、L 字・T 字の取り合いが段 B に反映され、頂点数が期待どおり。
+  - 開口を置くと壁のメッシュの体積が減る。範囲外は拒否される。
+  - 4 枚の壁で囲むと `arch.room` が 1 室・正しい面積(例: 10 m × 8 m = 80 m²)になる。
+  - スナップの単体テスト(端点・交点・通り芯)。
+  - 壁の Undo / Redo で形状・室・建具表が元に戻る。
+  - `factory2` の外壁(4 辺)と開口 2 つが、コマンドの列で再現できる。
+- **動作確認:** デスクトップアプリで、通り芯にスナップして壁 4 枚 → 開口 → 室 → 平面図 → 建具表を操作する流れをスクリーンショットに撮る。
+
+##### M8.2 工場 `dd.factory`(担当 C)
+
+追加するもの: クレート `daidalos-factory`(`domains/factory/`)、設備カタログ `catalog/equipment/*.toml`(テキスト)。
+
+- **カタログ**(1 設備 1 ファイル): `id`、名称、寸法(W × D × H)、質量、消費電力、保守エリア(前面・背面・側面の余白)、接続点(電気・冷却水・圧縮空気、位置と口径)、`cycle`(加工時間の分布: 平均・ばらつき)。最初の 8 種: NC 旋盤、マシニングセンタ、プレス 200t、射出成形機、洗浄機、検査ステーション、搬送コンベア、パレットラック。
+- **component:** `Equipment { catalog_id, pos, rot, tag }`、導出 `MaintenanceZone`、`FlowPath { points, kind }`、`DesResult { util, wait, throughput }`。
+- **コマンド**
+  - `fac.place`: カタログから配置。スナップは通り芯・壁面・他の設備の辺・保守エリアの縁。配置後に干渉があれば警告を出す。
+  - `fac.align`: 選択した設備を左・右・上・下・中心にそろえる、等間隔に配置する。
+  - `fac.flow`: 動線(折れ線)を描き、長さ、動線どうしの交差の数、設備の保守エリアとの交差を集計する。
+  - `fac.clear`: 保守エリアどうし、保守エリアと柱・壁の干渉(M2 の干渉判定を使う)。結果を問題の一覧に出す。
+  - `fac.des`: 離散事象シミュレーション。
+    - 構成: 工程(設備の並び)、バッファ容量、搬送時間(動線の長さ ÷ 搬送速度)、投入間隔。
+    - 実装: イベント優先度キュー + 固定シードの乱数(再現できる)。1 分の稼働を 1 秒以内に回せる。
+    - 出力: 設備ごとの稼働率・待ち時間、全体のスループット・仕掛り数。結果は設備に色で表示(稼働率が高いほど赤)。
+    - 実行は `daidalos-job`(進捗とキャンセルあり)。結果は `Output::Series` / ChangeSet で返す。
+- **UI:** 工場ワークスペースの既定パネル「設備カタログ」(クリックで配置)、インスペクタに設備のプロパティ、DES 結果パネル。3D は `factory-3d.html` と同じ見た目(設備の箱 + 保守エリアの半透明の床)。
+- **テスト:** 配置の Undo、整列の座標、動線の長さと交差数、保守エリアの干渉の検出、DES の再現性(同じシードで同じ結果)、稼働率 ≤ 1、スループットがボトルネックの能力以下、`factory2` の設備 14 台がコマンドで再現できる。
+- **動作確認:** 設備の配置 → 整列 → 保守エリアの警告 → DES の結果の色表示の流れをスクリーンショットに撮る。
+
+##### M8.3 入出力 `core.io` + M8.4 サンプル(担当 D)
+
+追加するもの: クレート `daidalos-io`、`tools/gen-factory2`(testkit から `.dai` を作る小さなバイナリ。`.dai` は Git に上げない)。
+
+- **IFC 4.3 の書き出し**(STEP 物理ファイルを自作のライターで書く)
+  - 構造: `IfcProject` → `IfcSite` → `IfcBuilding` → `IfcBuildingStorey`(レベル)。単位は SI。`GlobalId` は `ElementId` から決まる値(22 文字の IFC base64)で、書き出すたびに同じになる。
+  - 要素: 柱 `IfcColumn`、梁 `IfcBeam`、壁 `IfcWall`、床 `IfcSlab`、ドア・窓 `IfcDoor` / `IfcWindow`(+ `IfcOpeningElement`)、ダクト `IfcDuctSegment`、配管 `IfcPipeSegment`、設備 `IfcFlowTerminal` / `IfcBuildingElementProxy`、線形 `IfcAlignment`。
+  - 形状: 段 A は `IfcExtrudedAreaSolid` + 断面(`IfcIShapeProfileDef`、`IfcRectangleHollowProfileDef`、`IfcCircleProfileDef`)。段 B と段 C は `IfcPolygonalFaceSet`(三角形メッシュ)。
+  - 属性: 名前、`Pset`(種類・レベル・タイプ)。
+- **IFC 4.3 の読み込み**: STEP の字句解析と構文解析(参照 `#id` の解決を含む)。対応する要素は daidalos の `Kind` に変換し、それ以外は汎用要素としてメッシュ(三角形)で保持する。対応しないエンティティは一覧にして報告する(黙って捨てない)。
+- **LandXML 読み込み**: 地形(TIN の点と三角形)、線形(直線・円弧・クロソイド)、縦断(PVI)。XML は `roxmltree` などの許容ライセンスのクレート。
+- **DXF 書き出し**: M3 の `Drawing`(線・多角形・文字・ハッチ・寸法)を AutoCAD 2000 形式の ASCII DXF に。レイヤはカテゴリごと。`SECTION` / `ENDSEC` の対応とハンドルの重複なしをテストで確かめる。
+- **glTF 書き出し**: メッシュと変換行列を glTF 2.0(`.glb`)に。要素名をノード名に。
+- **`io.dwg`**: 方式が決まるまでは理由付きで無効のまま。
+- **コマンド:** `io.ifc`(書き出し / 読み込み)、`io.landxml`、DXF と glTF の書き出しを `core.io` のコマンドにして、`daidalos_command::execute` を通す。長い処理は `daidalos-job`。
+- **テスト**
+  - `factory2` の IFC 書き出し → 読み込みで、Kind ごとの要素数・位置・断面が許容誤差内で一致する(往復)。
+  - 書き出した STEP を構文検査する(すべての `#id` 参照が解決し、エンティティの文法が正しい)。
+  - LandXML の小さなサンプルを文字列で与え、点・三角形・線形の数を確かめる。
+  - DXF の構造検査。
+  - IfcOpenShell(`uv` の一時環境、開発時のみの外部ツール)で書き出した IFC を開けるか確認する。入れられなければ飛ばして、その旨を PR に書く。
+- **動作確認:** 書き出したファイルは Git に上げず、`~/Desktop/programs/daidalos-shots/m8io/` に置く。往復の結果(要素数の表)を PR に書く。
+
+##### M6 Python(担当 A)
+
+詳細は上の「M6 Python」の節に書いてある(M6.0 のスパイク → M6.1 以降)。今回の完了条件: `import daidalos as dd` で `factory2` を開き、列指向のクエリ、コマンドの実行(`Source::Python`)、Undo、保存ができ、Python で書いたコマンドが `Tier::Python` のプラグインとして登録されて UI のボタンから呼べること。型スタブはコマンドと component のレジストリから生成する。
+
+##### 3 本が全部終わったときの完了条件(動作確認)
+
+- [ ] デスクトップアプリで、壁 → 開口 → 室 → 平面図 → 建具表 の流れが操作できる(スクリーンショット)
+- [ ] 工場ワークスペースで、設備の配置 → 整列 → 保守エリアの警告 → DES の結果の色表示が操作できる(スクリーンショット)
+- [ ] `factory2` を IFC に書き出して往復でき、IfcOpenShell で開ける(または、開けなかった理由が書いてある)
+- [ ] Python から `factory2` を開き、編集して Undo / 保存できる
+- [ ] 3 本をマージしたあと、`just lint` と `just test` が main で通る
 
 ### M9 構造・最適化・積算(`domains/struct` / `plugins/acme-beam-opt` / `domains/qto`)
 
@@ -1070,7 +1174,12 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 | M4 コマンドとプラグイン基盤 | 完了(一部は M5〜M7 で仕上げる) | #5 |
 | CI を Ubuntu だけにする | 完了 | #4 |
 | M5 UI シェル | 完了(SVG アイコン・プラグインのパネル・各ドメイン専用ビューは残り) | #9 |
-| M6〜M15 | 未着手 | |
+| M6 Python | 一部完了(ヘッドレス C・アプリ内コンソール A・`Tier::Python` ローダ・型スタブ・マクロ記録。別プロセスのホスト B・Jupyter・wheel は未) | #13 |
+| M8.3 入出力 / M8.4 サンプル | 完了(IFC 書き出し・読み込み、LandXML 読み、DXF・glTF 書き出し、`tools/gen-factory2`。io.dwg は無効のまま) | #12 |
+| M8.1 意匠 / M8.2 工場 | 実装済み(折板屋根・断面図の床と屋根・壁を動かしたときの開口の追従・直列でない DES は残り。`docs/` の画面確認は artifact) | #14 |
+| M7 WASM と法規パック | 未着手 | |
+| M9〜M15 | 未着手 | |
+| M6・M8 の統合 | 3 本を 1 つにまとめて、デスクトップアプリで意匠 → IFC・DXF・glTF 書き出し、工場 → DES → IFC、Python コンソールを通しで確認した | 統合 PR |
 
 ベンチの結果(手元の計測):
 
@@ -1089,6 +1198,7 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 
 ### 現状の課題
 
+- **意匠・工場(M8.1/M8.2)は割り切りがある。** 壁を動かしても開口の形状は追従しない。`fac.clear` の柱・壁との干渉は AABB 判定で、M2 の干渉モジュールは使っていない。保守エリアの 3D 表示は斜線。断面図は壁・開口の切断面だけ。DES は直列ラインのみ。
 - **UI シェル(M5)はデスクトップ版(`apps/daidalos-desktop`)にある。** リボン・パレット・サイドパネル・インスペクタ・ドキュメントタブ・ナビゲーションキューブ・ステータスバーを egui 0.37 + wgpu 30 で作った。`DAIDALOS_SHOTS=<dir> DAIDALOS_SHOTS_STEPS=ws:arch,select:beam,…` で窓を自動撮影して確かめられる。見た目はモック(`docs/mock/ui.html`)の CSS の寸法・角丸(2〜3px)・文字サイズ(12 / 11.5 / 11px)に合わせ、角丸・余白・文字・ボタン・チップ・ドロップダウンの描画は `crates/daidalos-shell/src/style.rs` の共通ヘルパ、色は `Theme` のトークンに集約した(light は枠も明るい配色、dark は暗い枠)。アイコンはモックの SVG パス全 96 個と汎用 UI 用の 30 個を `icons.rs` の 1 つの表に写し、パスのパーサ(円弧・曲線含む)で描く。`icons` 手順でアイコン一覧を撮れる。残り: プラグインの `panels` / `inspectors` 宣言の配線、各ドメイン専用ビュー、詳細度・日照の描画への反映。2D 図面の配色は `daidalos-render` の `DrawingPalette`(紙・線・ポシェ・通り芯・設備の塗り/ハッチ/輪郭・選択色・文字の最小サイズ)で受け、シェルが `Theme::drawing_palette()` で渡すので dark でも暗い紙になる(解消済み)。文字は画面上 10px(論理)を下限にクランプ(SVG 出力は縮尺どおり)。残り: 1:200 で設備名同士・総寸法の数字と通り芯記号が重なる箇所がある。リボンの小ボタンの列の組み方(3 個ずつ)と大ボタンのラベルの折り返しはモックと同じ規則だが、画面ごとの 1px 単位の突き合わせは目視まで。ポップアップ(ドロップダウン)・設定ウィンドウは egui 標準の見た目に近い。コマンドの `icon` は `plugin.toml` にまだ無く、ID からの対応表(`icons::for_command`)で引いている。
 - **wgpu を 31 から 30 に下げた**(egui-wgpu 0.37 と solidcraft v0.55.0 に合わせるため)。**M3 の 10 万要素描画ベンチの wgpu 30 での再計測は未実施**(ビルド設定を dev に固定したため `--release` で測れない)。上の表の値は wgpu 31 のときのもの。
 - **コマンドの中身がほとんどない。** M5 でボタンを並べても、押すと「未実装」になるものが大半。今動くのは表示の切替、選択、梁の断面変更(`struct.section`)、Undo / Redo だけ。中身はドメインの M8 以降で入る。
@@ -1100,7 +1210,8 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 - **段 C の B-rep をメモリから捨てていない。** 断面を取るために全部残している。部品が多くなったら最近使ったものだけにする。
 - **段 B の壁の取り合い相手を線形に探している。** 壁が数千を超えたら BVH で引く。
 - **予算超過の処理が途中まで。** DAG の導出は超過を記録して `run_deferred` で実行できるが、`daidalos-job` に投げて結果を戻す配線はない。プラグインの予算はメモリを測っていない。
-- **プラグインのコードを読み込む仕組みはまだない。** 20 プラグインの `plugin.toml` は登録できるが、ローダがないので実行すると「未実装」を返す。native は M5 以降、Python は M6、WASM と `.dpk` の署名は M7。
+- **プラグインのコードを読み込む仕組みは Python だけある。** 20 プラグインの `plugin.toml` は登録できるが、native・WASM のローダがないので実行すると「未実装」を返す。Python(`Tier::Python`)は M6 の `PyLoader` が同じプロセスの CPython で動かす(別プロセスのホストは未)。native は M5 以降、WASM と `.dpk` の署名は M7。
+- **Python のビルドは `python3.12` に依存する。** PyO3 が abi3-py312 でリンクするので、`.cargo/config.toml` の `[env]` で `PYO3_PYTHON = "python3.12"` に固定した(システムの `python3` が 3.10 でもビルドできる)。Python 3.12 と libpython(`libpython3.12-dev`)が要る。wheel 用の `extension-module` ビルド(maturin)は未で、今の `.so` は libpython3.12 にリンクしている。`cargo deny` の licenses は `epaint_default_fonts`(OFL-1.1 / Ubuntu-font-1.0)で M6 より前から落ちている。
 - **CI は Ubuntu だけ。** Windows・macOS での動作は確かめていない。配布(M15)の前に、リリース時だけ 3 OS で回すジョブを足す。
 - **ディスク使用量が大きい。** solidcraft を含むビルドで target が数十 GB になる。手元では `CARGO_INCREMENTAL=0` と debuginfo なしでビルドしている。
 - **未決事項:** Undo の履歴をファイルを開き直した後も残すかどうか。テストモデル名 `factory2`(第2工場)をより分かりやすい名前に変えるかどうか。

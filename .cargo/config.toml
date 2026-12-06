@@ -1,3 +1,8 @@
 # ビルド設定は 1 つに固定する。環境変数で切り替えない(設定が変わると solidcraft などの依存が丸ごと再ビルドになる)
 [build]
 incremental = true
+
+# PyO3(daidalos-py)がリンクする Python。abi3-py312 なので 3.12 以上が要る(システムの python3 が古くても通るように固定)。
+# この env は PyO3 の build script だけが読むので、solidcraft のキャッシュには影響しない
+[env]
+PYO3_PYTHON = "python3.12"

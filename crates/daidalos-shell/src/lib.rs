@@ -2,6 +2,7 @@
 //! egui に依存しないロジック(リボン構成・パレット・ワークスペース・レイアウト寸法・テーマ変換)は関数にしてテストする。
 
 mod app;
+mod argdialog;
 mod chrome;
 mod icons;
 pub mod inspector;

@@ -42,7 +42,7 @@ fn button(c: &Command, cx: &Context, large: bool, implemented: &dyn Fn(&str) -> 
         large,
         tier: c.tier,
         disabled: c.enabled(cx).err(),
-        implemented: implemented(&c.id),
+        implemented: implemented(&c.id) || c.tier == Tier::Python,
         key: c.key.clone(),
     }
 }

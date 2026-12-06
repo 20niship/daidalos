@@ -4,6 +4,23 @@ use egui::{Align2, Color32, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 use serde_json::json;
 
 use crate::app::{Bottom, Shell, implemented};
+
+/// モックの Python サンプル 4 本(`examples/scripts/`)。コンソールには `dd` と `doc`(= `dd.active()`)が入っている
+pub(crate) const PY_SAMPLES: [(&str, &str); 4] = [
+    ("1 クエリと集計", include_str!("../../../examples/scripts/01_query.py")),
+    (
+        "2 トランザクションで変更",
+        include_str!("../../../examples/scripts/02_transaction.py"),
+    ),
+    (
+        "3 コマンドを登録",
+        include_str!("../../../examples/scripts/03_command.py"),
+    ),
+    (
+        "4 選択への処理",
+        include_str!("../../../examples/scripts/04_selection.py"),
+    ),
+];
 use crate::icons;
 use crate::inspector::{self, Chip, Val};
 use crate::palette;
@@ -11,6 +28,7 @@ use crate::style::{self as st, R_SM, body, bold, mono, text, text_w};
 use crate::theme::Theme;
 use crate::tree::{self, Node};
 use crate::workspace::SideTab;
+use daidalos_core::ElementId;
 
 fn chip_color(t: &Theme, c: Chip) -> Color32 {
     match c {
@@ -48,7 +66,15 @@ fn tree_icon(label: &str, leaf: bool) -> &'static str {
 }
 
 /// プロジェクトブラウザの 1 行ずつ(20px)。開閉は egui の記憶領域に持つ
-fn tree_ui(ui: &mut Ui, t: &Theme, nodes: &[Node], depth: usize, cur: &str) {
+fn tree_ui(
+    ui: &mut Ui,
+    t: &Theme,
+    nodes: &[Node],
+    depth: usize,
+    cur: &str,
+    sel: &[ElementId],
+    clicked: &mut Option<ElementId>,
+) {
     for n in nodes {
         let (r, resp) = st::row(ui, 20.0, Sense::click());
         let id = ui.scope_id().with(("tree", depth, &n.label));
@@ -58,7 +84,10 @@ fn tree_ui(ui: &mut Ui, t: &Theme, nodes: &[Node], depth: usize, cur: &str) {
             open = !open;
             ui.data_mut(|d| d.insert_persisted(id, open));
         }
-        let is_cur = leaf && n.label == cur;
+        let is_cur = leaf && (n.label == cur || n.id.is_some_and(|i| sel.contains(&i)));
+        if resp.clicked() && n.id.is_some() {
+            *clicked = n.id;
+        }
         let p = ui.painter();
         let x0 = r.left() + 2.0 + depth as f32 * 12.0;
         let row = Rect::from_min_max(pos2(x0, r.top()), pos2(r.right() - 2.0, r.bottom()));
@@ -86,7 +115,7 @@ fn tree_ui(ui: &mut Ui, t: &Theme, nodes: &[Node], depth: usize, cur: &str) {
         let s = st::fit(p, &label, &f, r.right() - x - 6.0);
         text(p, pos2(x, cy), Align2::LEFT_CENTER, s, f, t.ink.color());
         if open && !leaf {
-            tree_ui(ui, t, &n.children, depth + 1, cur);
+            tree_ui(ui, t, &n.children, depth + 1, cur, sel, clicked);
         }
     }
 }
@@ -184,12 +213,27 @@ impl Shell {
             collapse = resp.clicked();
             match tab {
                 SideTab::Browser => {
-                    let nodes = tree::browser(&self.app.doc);
+                    // 意匠はレベル → カテゴリ → 要素のツリー、工場は設備カタログ + 通常のツリー
+                    let nodes = if self.ws_id == "arch" {
+                        tree::arch_browser(&self.app.doc)
+                    } else {
+                        tree::browser(&self.app.doc)
+                    };
                     let cur = self.tabs[self.tab].name.clone();
+                    let sel = self.app.view.selection.clone();
+                    let mut clicked = None;
+                    let mut acts = Vec::new();
                     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        if self.ws_id == "factory" {
+                            self.declui(ui, t, &daidalos_factory::catalog_panel(), &mut acts);
+                        }
                         ui.add_space(3.0);
-                        tree_ui(ui, t, &nodes, 0, &cur);
+                        tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked);
                     });
+                    if let Some(id) = clicked {
+                        self.app.view.click(Some(id), false);
+                    }
+                    self.declui_actions(acts);
                 }
                 SideTab::Categories => self.categories(ui, t),
                 SideTab::Commands => self.command_search(ui, t),
@@ -381,7 +425,11 @@ impl Shell {
             p.rect_filled(r, 0.0, t.panel2.color());
             st::hline(&p, r, r.bottom() - 0.5, t.line.color());
             let mut x = r.left();
-            for (b, label) in [(Bottom::Log, "ジョブ・ログ"), (Bottom::Python, "Python コンソール")] {
+            for (b, label) in [
+                (Bottom::Log, "ジョブ・ログ"),
+                (Bottom::Table, "表・結果"),
+                (Bottom::Python, "Python コンソール"),
+            ] {
                 let on = self.bottom == b;
                 let f = if on { bold(st::F_BODY) } else { body(st::F_BODY) };
                 let w = text_w(&p, label, f.clone()) + 24.0;
@@ -441,13 +489,22 @@ impl Shell {
                             }
                         });
                 }
+                Bottom::Table => {
+                    let j = self.domain_panel().unwrap_or(serde_json::json!({"type": "kv", "rows": [["表", "意匠・工場ワークスペースで建具表・DES の結果が出ます"]]}));
+                    let mut acts = Vec::new();
+                    ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.declui(ui, t, &j, &mut acts));
+                    self.declui_actions(acts);
+                }
                 Bottom::Python => self.python_pane(ui, t),
             }
         });
     }
 
-    /// ponytail: 枠だけ。実行は M6(daidalos-py)で配線する
+    /// Python コンソール。実行は `daidalos_py::Console`(専用スレッドの CPython)。出力は行単位で右に流す
     fn python_pane(&mut self, ui: &mut Ui, t: &Theme) {
+        use daidalos_py::State;
         let full = ui.available_rect_before_wrap();
         let split = full.left() + (full.width() * 1.2 / 2.2).round();
         let left = Rect::from_min_max(full.min, pos2(split, full.bottom()));
@@ -467,28 +524,48 @@ impl Shell {
         bui.spacing_mut().item_spacing = vec2(4.0, 0.0);
         let (pr, _) = bui.allocate_exact_size(vec2(150.0, 22.0), Sense::hover());
         st::dropdown(&mut bui, t, "py-sample", pr, "サンプルを選ぶ", |ui| {
-            for (name, code) in [
-                ("梁の本数", "import dd\nprint(len(dd.active().query('Beam')))\n"),
-                (
-                    "断面を変更",
-                    "with doc.transaction('断面') as tx:\n    tx.set(e, section='H-300×150')\n",
-                ),
-            ] {
+            for (name, code) in PY_SAMPLES {
                 if st::menu_item(ui, t, name, false) {
                     self.py_code = code.into();
                     egui::Popup::close_all(ui.ctx());
                 }
             }
         });
-        st::button(&mut bui, t, "実行(Ctrl Enter)", false, true).on_hover_text("Python の実行は M6 で入る");
+        let state = self.py.state();
+        let running = state == State::Running || state == State::Starting;
+        let ctrl_enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
+        if (st::button(&mut bui, t, "実行(Ctrl Enter)", false, !running).clicked() || ctrl_enter) && !running {
+            self.py_out.push(daidalos_py::Line {
+                text: ">>> 実行".into(),
+                err: false,
+            });
+            self.py.run(&self.py_code);
+        }
+        if st::button(&mut bui, t, "中断", false, state == State::Running).clicked() {
+            self.py.interrupt();
+        }
+        if st::button(&mut bui, t, "出力を消す", false, true).clicked() {
+            self.py_out.clear();
+        }
+        let label = match &state {
+            State::Idle => "未起動(実行すると起動)".to_string(),
+            State::Starting => "起動中…".to_string(),
+            State::Ready => "Python 準備完了".to_string(),
+            State::Running => "実行中…".to_string(),
+            State::Failed(_) => "起動に失敗".to_string(),
+        };
         let rr = bui.max_rect();
         text(
             &p,
             pos2(rr.right() - 4.0, rr.center().y),
             Align2::RIGHT_CENTER,
-            "未起動(M6)",
+            label,
             body(st::F_SM),
-            t.mute.color(),
+            if matches!(state, State::Failed(_)) {
+                t.bad.color()
+            } else {
+                t.mute.color()
+            },
         );
         let code = Rect::from_min_max(pos2(left.left(), bar.bottom()), pos2(left.right() - 1.0, left.bottom()));
         let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(code));
@@ -500,10 +577,37 @@ impl Shell {
             .desired_width(code.width())
             .desired_rows(8)
             .show(&mut cui);
-        let msg =
-            "Python コンソール。サンプルを選んで実行(Ctrl+Enter)。実行は M6 で入る。\n出力: (まだ何も実行していません)";
-        let g = p.layout(msg.to_string(), mono(st::F_BODY), t.mute.color(), right.width() - 20.0);
-        p.galley(right.min + vec2(10.0, 6.0), g, t.mute.color());
+        // 出力は末尾(新しい行)から、入る行数だけ描く
+        let lh = 15.0;
+        let rows = (((right.height() - 12.0) / lh) as usize).max(1);
+        if self.py_out.is_empty() {
+            let msg = "出力: (まだ何も実行していません)";
+            text(
+                &p,
+                right.min + vec2(10.0, 6.0),
+                Align2::LEFT_TOP,
+                msg,
+                mono(st::F_BODY),
+                t.mute.color(),
+            );
+        }
+        let from = self.py_out.len().saturating_sub(rows);
+        let clip = p.with_clip_rect(right.shrink(2.0));
+        for (i, l) in self.py_out[from..].iter().enumerate() {
+            let c = if l.err { t.bad.color() } else { t.ink.color() };
+            let line: String = l.text.chars().take(200).collect();
+            text(
+                &clip,
+                right.min + vec2(10.0, 6.0 + lh * i as f32),
+                Align2::LEFT_TOP,
+                line,
+                mono(st::F_BODY),
+                c,
+            );
+        }
+        if self.py_out.len() > 2000 {
+            self.py_out.drain(..1000);
+        }
     }
 
     pub fn inspector(&mut self, ui: &mut Ui, t: &Theme) {
@@ -576,24 +680,13 @@ impl Shell {
         for (k, v, c) in rows {
             prow_text(ui, t, k, v, c.map(|c| (c.label(), chip_color(t, c))));
         }
-        if let Some(n) = daidalos_declui::sample(&self.ws_id).and_then(|j| daidalos_declui::parse(j).ok()) {
-            let mut acts = Vec::new();
-            let skin = daidalos_declui::Skin {
-                accent: t.accent.color(),
-                ink: t.ink.color(),
-                mute: t.mute.color(),
-                line: t.line.color(),
-                line2: t.line2.color(),
-                panel2: t.panel2.color(),
-                radius: t.radius_md(),
-            };
-            daidalos_declui::show(ui, &n, &mut self.declui, &skin, &mut acts);
-            for a in acts {
-                if let daidalos_declui::Action::Command(c) = a {
-                    self.run(&c);
-                }
-            }
+        let mut acts = Vec::new();
+        if let Some(j) = self.domain_panel() {
+            self.declui(ui, t, &j, &mut acts);
+        } else if let Some(n) = daidalos_declui::sample(&self.ws_id).and_then(|j| serde_json::from_str(j).ok()) {
+            self.declui(ui, t, &n, &mut acts);
         }
+        self.declui_actions(acts);
         let (r, _) = st::row(ui, 8.0, Sense::hover());
         let _ = r;
         note(
@@ -601,6 +694,43 @@ impl Shell {
             t,
             "要素を選ぶと、その要素に関係するアドインがそれぞれプロパティのグループを追加する。グループ右端の ID が提供元。",
         );
+    }
+
+    /// ドメインの宣言的 UI(意匠: 室と建具表、工場: DES の結果)。ドキュメントから毎回作る
+    fn domain_panel(&self) -> Option<serde_json::Value> {
+        match self.ws_id.as_str() {
+            "arch" => Some(daidalos_arch::panel(&self.app.doc)),
+            "factory" => Some(daidalos_factory::result_panel(&self.app.doc)),
+            _ => None,
+        }
+    }
+
+    fn declui(&mut self, ui: &mut Ui, t: &Theme, j: &serde_json::Value, acts: &mut Vec<daidalos_declui::Action>) {
+        let Ok(n) = serde_json::from_value::<daidalos_declui::Node>(j.clone()) else {
+            return;
+        };
+        let skin = daidalos_declui::Skin {
+            accent: t.accent.color(),
+            ink: t.ink.color(),
+            mute: t.mute.color(),
+            line: t.line.color(),
+            line2: t.line2.color(),
+            panel2: t.panel2.color(),
+            radius: t.radius_md(),
+        };
+        daidalos_declui::show(ui, &n, &mut self.declui, &skin, acts);
+    }
+
+    /// ボタンのコマンドは `<id>` か `<id> <JSON の引数>`
+    fn declui_actions(&mut self, acts: Vec<daidalos_declui::Action>) {
+        for a in acts {
+            if let daidalos_declui::Action::Command(c) = a {
+                match c.split_once(' ').map(|(i, a)| (i, serde_json::from_str(a))) {
+                    Some((id, Ok(args))) => self.run_args(id, args),
+                    _ => self.run(&c),
+                }
+            }
+        }
     }
 
     /// 選択中の要素のグループ。適用できる編集があれば返す(足の「適用」で確定する)

@@ -1,0 +1,31 @@
+[package]
+name = "daidalos-py"
+description = "M6 の Python 連携。PyO3 の拡張モジュール daidalos._native と、組み込みコンソール・Python プラグインのローダ"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "daidalos_py"
+crate-type = ["cdylib", "rlib"]
+
+# PyO3 のマクロは unsafe を出すので、このクレートだけワークスペースの forbid を外す
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+dbg_macro = "warn"
+
+[dependencies]
+pyo3 = { workspace = true }
+pyo3-arrow = { workspace = true }
+daidalos-core = { workspace = true }
+daidalos-dag = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-job = { workspace = true }
+daidalos-store = { workspace = true }
+daidalos-testkit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

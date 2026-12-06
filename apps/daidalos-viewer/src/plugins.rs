@@ -22,16 +22,21 @@ pub const IMPLEMENTED: [&str; 6] = [
 
 pub struct Builtin {
     pub selection: Arc<Mutex<Vec<ElementId>>>,
+    /// アプリが開き直すと差し替わる形状の置き場(`App::replace` が更新する)
+    pub geom: Arc<Mutex<daidalos_geom::Geom>>,
 }
 
 impl Loader for Builtin {
     fn load(&self, m: &Manifest, _: &Path) -> Result<Arc<dyn NativePlugin>, String> {
         match m.id.as_str() {
             "core.edit" => Ok(Arc::new(Edit)),
+            "core.io" => Ok(daidalos_io::register_shared(self.geom.clone())),
             // ponytail: dd.struct の本実装(M9)までの代役。断面の変更だけ
             "dd.struct" => Ok(Arc::new(Struct {
                 selection: self.selection.clone(),
             })),
+            "dd.arch" => Ok(Arc::new(daidalos_arch::Arch::new(self.selection.clone()))),
+            "dd.factory" => Ok(Arc::new(daidalos_factory::Factory::new(self.selection.clone()))),
             id => Err(format!("{id} の実装はビューアにありません")),
         }
     }

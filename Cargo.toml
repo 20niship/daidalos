@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*"]
+members = ["crates/*", "apps/*", "tools/*", "domains/arch", "domains/factory"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,6 +22,10 @@ daidalos-view = { path = "crates/daidalos-view" }
 daidalos-render = { path = "crates/daidalos-render" }
 daidalos-shell = { path = "crates/daidalos-shell" }
 daidalos-declui = { path = "crates/daidalos-declui" }
+daidalos-py = { path = "crates/daidalos-py" }
+daidalos-io = { path = "crates/daidalos-io" }
+daidalos-arch = { path = "domains/arch" }
+daidalos-factory = { path = "domains/factory" }
 
 # CAD カーネル(SolidCore)。タグ固定。理由は docs/design/architecture.md
 solidcraft-kernel = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.55.0" }
@@ -53,6 +57,17 @@ bytemuck = { version = "1.25.2", features = ["derive"] }
 pollster = "1.0.3"
 png = "0.18.1"
 ab_glyph = "0.2.32"
+# Python 連携(M6)。abi3-py312 で 1 つの .so を Python 3.12 以上で使い回す
+pyo3 = { version = "0.30", features = ["abi3-py312"] }
+pyo3-arrow = { version = "0.21", default-features = false }
+# LandXML の読み込み(許容的な XML パーサ。MIT / Apache-2.0)
+roxmltree = "0.21.2"
+# DXF・DWG の読み書き(MPL-2.0)と、Revit ファイルの読み取り(Apache-2.0)、複合ファイル(テストの合成 RVT 用)
+acadrust = "0.6.9"
+rvt = "0.27.0"
+cfb = "0.16.0"
+# OS のファイルダイアログ(XDG ポータル。GTK に依存しない)
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]

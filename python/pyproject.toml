@@ -1,0 +1,17 @@
+[project]
+name = "daidalos"
+version = "0.1.0"
+description = "Daidalos の Python API(ヘッドレス・アプリ内コンソール・プラグイン共通)"
+requires-python = ">=3.12"
+dependencies = ["pyarrow>=14", "numpy"]
+
+[dependency-groups]
+dev = ["pytest", "pandas"]
+
+[tool.uv]
+# 拡張モジュール(daidalos._native)は cargo でビルドして python/daidalos/ に置く(`just py-build`)
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

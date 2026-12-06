@@ -84,15 +84,67 @@ impl Shell {
             }
             "tab" => self.shot_new_tab(),
             "bottom" => {
-                self.bottom = if v == "python" {
-                    crate::app::Bottom::Python
-                } else {
-                    crate::app::Bottom::Log
+                self.bottom = match v {
+                    "python" => crate::app::Bottom::Python,
+                    "table" => crate::app::Bottom::Table,
+                    _ => crate::app::Bottom::Log,
                 }
             }
+            // Python コンソールのサンプル N を実行して、終わるまで待つ(起動に数秒かかる)
+            "py" => {
+                if let Some((_, code)) = v.parse::<usize>().ok().and_then(|n| crate::panels::PY_SAMPLES.get(n)) {
+                    self.py_code = (*code).into();
+                    self.bottom = crate::app::Bottom::Python;
+                    self.py.run(code);
+                    let t0 = std::time::Instant::now();
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    while self.py.state() != daidalos_py::State::Ready && t0.elapsed().as_secs() < 60 {
+                        self.app.pump_python(&self.py);
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    self.app.pump_python(&self.py);
+                    self.py_out.extend(self.py.poll());
+                }
+            }
+            // 外から画面を撮るために止める(ミリ秒)
+            "hold" => std::thread::sleep(std::time::Duration::from_millis(v.parse().unwrap_or(1000))),
             "icons" => self.gallery = v != "close",
             "cmd" => self.run(v),
+            // 新規プロジェクト(arch / factory)
+            "new" => self.app.new_project(v),
+            // 操作の台本(1 行ずつ。`cmd <id> [JSON]`・`select`・`wclick`・`whover`・`key` など)
+            "run" => self.run_script(v),
             _ => eprintln!("不明な手順: {step}"),
+        }
+    }
+
+    fn run_script(&mut self, path: &str) {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            eprintln!("台本 {path} を読めません");
+            return;
+        };
+        for line in text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        {
+            match line.strip_prefix("cmd ") {
+                // コマンドはシェルの経路(ログ・下ペインの切替)を通す
+                Some(rest) => {
+                    let (id, a) = rest.split_once(' ').unwrap_or((rest, ""));
+                    let args = if a.trim().is_empty() {
+                        serde_json::Value::Null
+                    } else {
+                        serde_json::from_str(a).unwrap_or_default()
+                    };
+                    self.run_args(id, args);
+                }
+                None => {
+                    if let Err(e) = self.app.run_line(line) {
+                        eprintln!("{line}: {e}");
+                    }
+                }
+            }
         }
     }
 
@@ -102,9 +154,9 @@ impl Shell {
         ctx.request_repaint();
         let got = s.got.lock().expect("lock").take();
         if let Some(img) = got {
-            let name =
-                s.i.checked_sub(1)
-                    .map_or("start".to_string(), |j| s.steps[j].replace([':', '/'], "-"));
+            let name = s.i.checked_sub(1).map_or("start".to_string(), |j| {
+                s.steps[j].rsplit('/').next().unwrap_or("").replace([':', '/'], "-")
+            });
             save(&s.dir.join(format!("{:02}-{name}.png", s.i)), &img);
             s.i += 1;
             s.asked = false;

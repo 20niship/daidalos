@@ -1,0 +1,21 @@
+# 設備カタログ: パレットラック
+id = "pallet-rack"
+name = "パレットラック"
+# process: 工程(加工する) / transport: 搬送 / storage: 保管。DES は process だけを工程にする
+role = "storage"
+# 寸法 幅 × 奥行 × 高さ(m)
+size = [5.4, 1.2, 4.2]
+# 質量(kg)・消費電力(kW)
+mass = 1800
+power = 0.0
+
+# 保守エリア(m)。前面は機械の局所 -Y 側
+[clearance]
+front = 2.5
+back = 0.5
+side = 0.0
+
+# 加工時間(s)の平均とばらつき(標準偏差)。工程でないものは 0
+[cycle]
+mean = 0
+sd = 0

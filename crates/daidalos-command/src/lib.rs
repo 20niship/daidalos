@@ -61,6 +61,8 @@ pub struct Command {
     pub tier: Tier,
     /// 提供元のプラグイン ID
     pub plugin: String,
+    /// 常にジョブで実行する(DES など時間のかかる解析)。結果は `NativePlugin::job` が返す
+    pub job: bool,
 }
 
 impl Command {
@@ -80,6 +82,7 @@ impl Command {
             ctx: false,
             tier: Tier::Native,
             plugin: plugin.into(),
+            job: false,
         }
     }
 
@@ -191,6 +194,44 @@ impl<'a> Exec<'a> {
             &name,
             Some(serde_json::to_value(value).map_err(daidalos_core::Error::from)?),
         )
+    }
+
+    /// 種類(ビューなどは持たない)・名前・カテゴリ・レベルを持つ要素を作る。これらは全ドメイン共通なので書き込みの宣言は要らない
+    pub fn create(
+        &mut self,
+        kind: Option<daidalos_core::components::Kind>,
+        name: &str,
+        category: &str,
+        level: Option<ElementId>,
+    ) -> Result<ElementId, CommandError> {
+        use daidalos_core::components::{Category, Level, Name};
+        let Mode::Tx(tx) = &mut self.mode else {
+            return Err(CommandError::Failed(format!(
+                "{} は Undo を持たないので要素を作れません",
+                self.id
+            )));
+        };
+        let id = tx.spawn();
+        if let Some(k) = kind {
+            tx.set(id, k)?;
+        }
+        tx.set(id, Name(name.into()))?;
+        tx.set(id, Category(category.into()))?;
+        if let Some(l) = level {
+            tx.set(id, Level(l))?;
+        }
+        Ok(id)
+    }
+
+    /// 要素を消す(Undo で戻る)
+    pub fn despawn(&mut self, id: ElementId) -> Result<(), CommandError> {
+        match &mut self.mode {
+            Mode::Tx(tx) => Ok(tx.despawn(id)?),
+            Mode::Doc(_) => Err(CommandError::Failed(format!(
+                "{} は Undo を持たないので要素を消せません",
+                self.id
+            ))),
+        }
     }
 
     /// `core.undo` 用。Undo を持たないコマンドからだけ呼べる

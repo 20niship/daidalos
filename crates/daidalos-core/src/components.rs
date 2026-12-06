@@ -18,6 +18,8 @@ pub enum Kind {
     Slab,
     Roof,
     Opening,
+    /// 室(壁で囲まれた領域)
+    Room,
     Column,
     Beam,
     Brace,
@@ -70,6 +72,14 @@ pub struct Visibility(pub bool);
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 pub struct Tag(pub Vec<String>);
 
+/// 導出: 描画色の上書き(RGBA、0〜1)。DES の稼働率の色分けなど、解析結果の表示に使う
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tint(pub [f32; 4]);
+
+/// 導出: 平面上の領域の外周(m)。保守エリアなど、床に重ねて見せる領域。登録はドメインが名前をつけて行う
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Zone(pub Vec<[f64; 2]>);
+
 pub(crate) fn register(doc: &mut crate::Document) {
     use crate::ComponentInfo as C;
     use daidalos_units::Unit;
@@ -90,6 +100,7 @@ pub(crate) fn register(doc: &mut crate::Document) {
         doc.register::<Category>(C::new("Category", "core")),
         doc.register::<Visibility>(C::new("Visibility", "core").default_value(&Visibility(true))),
         doc.register::<Tag>(C::new("Tag", "core")),
+        doc.register::<Tint>(C::new("Tint", "core")),
     ];
     r.into_iter()
         .collect::<crate::Result<()>>()
