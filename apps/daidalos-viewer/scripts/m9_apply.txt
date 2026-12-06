@@ -1,0 +1,2 @@
+# M9 の画面確認用(DAIDALOS_SHOTS_STEPS の run:<このファイル>)
+cmd acme.beam-opt.apply
