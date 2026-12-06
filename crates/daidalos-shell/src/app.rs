@@ -106,6 +106,9 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_io::COMMANDS.contains(&id)
         || daidalos_arch::COMMANDS.contains(&id)
         || daidalos_factory::COMMANDS.contains(&id)
+        || daidalos_struct::COMMANDS.contains(&id)
+        || daidalos_qto::COMMANDS.contains(&id)
+        || id == "struct.view"
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {
@@ -267,7 +270,17 @@ impl Shell {
             self.app.command_args(id, args);
         }
         // 建具表・DES・干渉の結果は下の「表・結果」に出す
-        if matches!(id, "arch.schedule" | "arch.room" | "fac.des" | "fac.clear") {
+        if matches!(
+            id,
+            "arch.schedule"
+                | "arch.room"
+                | "fac.des"
+                | "fac.clear"
+                | "struct.frame"
+                | "struct.check"
+                | "acme.beam-opt.run"
+                | "qto.compare"
+        ) {
             self.bottom = Bottom::Table;
         }
         let msg = format!("{id}: {}", self.app.status);
@@ -393,6 +406,7 @@ impl eframe::App for Shell {
         ) {
             ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
+        self.app.pump_jobs();
         self.drive(&ctx);
         // 実行中のジョブ(DES)の結果を拾うために、画面を描き直し続ける
         if self.app.busy() {

@@ -15,6 +15,7 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     }
     daidalos_arch::register(&mut doc);
     daidalos_factory::register(&mut doc);
+    daidalos_struct::register(&mut doc);
     let mut dag = Dag::new();
     daidalos_testkit::rules(&mut dag, &doc).expect("導出は循環しない");
     daidalos_arch::rules(&mut dag, &doc).expect("導出は循環しない");

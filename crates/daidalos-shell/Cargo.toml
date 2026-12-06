@@ -17,6 +17,8 @@ daidalos-core = { workspace = true }
 daidalos-declui = { workspace = true }
 daidalos-io = { workspace = true }
 daidalos-factory = { workspace = true }
+daidalos-struct = { workspace = true }
+daidalos-qto = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-py = { workspace = true }
 daidalos-render = { workspace = true }

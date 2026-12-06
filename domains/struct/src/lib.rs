@@ -1,0 +1,14 @@
+//! 構造 `dd.struct`: 断面DB・柱/梁/ブレース・荷重・地震力・3D 骨組解析・断面検定・応力図。
+
+pub mod check;
+mod cmd;
+pub mod fem;
+mod model;
+pub mod section;
+mod view;
+
+pub use cmd::{COMMANDS, Struct, View, frame_changes, parse_point};
+pub use model::*;
+pub use view::{
+    OptRow, Summary, describe, describe_opt, elevation, opt_panel, opt_rows, panel, plan_items, ratio_color, summary,
+};

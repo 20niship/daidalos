@@ -28,7 +28,7 @@ fn key_name(k: Key, ctrl: bool, shift: bool) -> Option<String> {
 fn kind_of(l: ViewLayout) -> ViewKind {
     match l {
         ViewLayout::ThreeD => ViewKind::ThreeD,
-        ViewLayout::Plan | ViewLayout::Split => ViewKind::Plan { elevation: 0.0 },
+        ViewLayout::Plan | ViewLayout::Split | ViewLayout::Frame => ViewKind::Plan { elevation: 0.0 },
     }
 }
 
@@ -98,7 +98,11 @@ impl Shell {
             let vp = Rect::from_min_max(full.min, pos2(full.right(), bar.top()));
             let mut vui = ui.new_child(egui::UiBuilder::new().max_rect(vp));
             vui.set_clip_rect(vp);
-            self.viewport(&mut vui, t);
+            if self.ws_id == "qto" {
+                self.qto_center(&mut vui, t);
+            } else {
+                self.viewport(&mut vui, t);
+            }
             self.view_bar(ui, t, bar);
         });
     }

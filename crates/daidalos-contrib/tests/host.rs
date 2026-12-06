@@ -60,7 +60,7 @@ fn mock_plugins_all_registered() {
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
     // モックの 128 + core.redo + core.io の追加 6 + arch.edit
-    assert_eq!(h.registry().len(), 136);
+    assert_eq!(h.registry().len(), 137);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -298,7 +298,7 @@ fn disabling_removes_contributions() {
     let n = h.registry().len();
     h.set_enabled("dd.struct", false).unwrap();
     // dd.struct の 8 つと、依存する acme.beam-opt の 2 つが消える
-    assert_eq!(h.registry().len(), n - 10);
+    assert_eq!(h.registry().len(), n - 11);
     assert!(h.registry().get("struct.beam").is_none());
     assert!(h.registry().get("acme.beam-opt.run").is_none());
     assert_eq!(
@@ -489,7 +489,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 136 + 1000);
+    assert_eq!(h.registry().len(), 137 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

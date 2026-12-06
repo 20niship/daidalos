@@ -1,0 +1,23 @@
+[package]
+name = "daidalos-struct"
+description = "構造 dd.struct: 断面DB・柱/梁/ブレース・荷重・地震力・3D骨組解析・断面検定・応力図"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-dag = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-job = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-units = { workspace = true }
+daidalos-testkit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

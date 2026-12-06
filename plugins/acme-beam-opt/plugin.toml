@@ -9,8 +9,8 @@ requires = ["dd.struct ^0.1"]
 activation = ["onCommand:acme.beam-opt.*", "onWorkspace:struct"]
 
 [permissions]
-read = ["Beam", "Section", "Span", "rep:Load"]
-write = ["Section"]
+read = ["Section", "Span", "Load", "Check"]
+write = ["Section", "Opt"]
 net = false
 fs = ["$project/opt-cache"]
 

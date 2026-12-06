@@ -93,6 +93,8 @@ pub struct Frame<'a> {
     /// 3D を描く範囲。`None` なら 3D なし
     pub view3d: Option<Rect>,
     pub sheet: Option<Sheet<'a>>,
+    /// 2 枚目の図面(構造の軸組図 + 伏図のように 2 枚並べるとき)
+    pub sheet2: Option<Sheet<'a>>,
     /// 重ね表示(ピクセル座標)
     pub overlay: Option<&'a Drawing>,
 }
@@ -826,7 +828,7 @@ impl Renderer {
     fn ui_vertices(&mut self, f: &Frame, size: (u32, u32)) -> Vec<UiVertex> {
         let mut out = Vec::new();
         let sel = |id: ElementId| f.view.is_selected(id);
-        if let Some(s) = &f.sheet {
+        for s in [&f.sheet, &f.sheet2].into_iter().flatten() {
             let r = s.rect;
             ui::rect(&mut out, [r.x, r.y], [r.x + r.w, r.y + r.h], s.palette.paper);
             let mut v = Vec::new();

@@ -50,6 +50,7 @@ fn pick_and_section_box() {
         view: &view,
         view3d: Some(rect),
         sheet: None,
+        sheet2: None,
         overlay: None,
     };
     assert_eq!(r.pick(&f, (W, H), p[0] as u32, p[1] as u32), Some(beam));
@@ -63,6 +64,7 @@ fn pick_and_section_box() {
         view: &view,
         view3d: Some(rect),
         sheet: None,
+        sheet2: None,
         overlay: None,
     };
     let cut: HashSet<u32> = r.id_buffer(&f, (W, H)).into_iter().collect();

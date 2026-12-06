@@ -1,4 +1,4 @@
-//! ビューアに組み込みのコマンド実装。`core.edit` の Undo / Redo と表示系、`dd.struct` の `struct.section`。
+//! ビューアに組み込みのコマンド実装。`core.edit` の Undo / Redo と表示系、`dd.struct`・`dd.qto` はドメインのクレートから。
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -6,24 +6,24 @@ use std::sync::{Arc, Mutex};
 use daidalos_command::{CommandError, Exec, Handler};
 use daidalos_contrib::{Loader, Manifest, NativePlugin};
 use daidalos_core::ElementId;
-use daidalos_core::components::Kind;
-use daidalos_testkit::{H_SECTIONS, Section};
 use serde_json::{Value, json};
 
 /// ビューアが実装しているコマンド。これ以外はレジストリに載るだけで「未実装」
-pub const IMPLEMENTED: [&str; 6] = [
+pub const IMPLEMENTED: [&str; 5] = [
     "core.undo",
     "core.redo",
     "core.select.none",
     "core.isolate",
     "core.section",
-    "struct.section",
 ];
 
 pub struct Builtin {
     pub selection: Arc<Mutex<Vec<ElementId>>>,
     /// アプリが開き直すと差し替わる形状の置き場(`App::replace` が更新する)
     pub geom: Arc<Mutex<daidalos_geom::Geom>>,
+    /// 構造の結果の表示(荷重ケース・軸組図の通り芯)
+    pub view: Arc<Mutex<daidalos_struct::View>>,
+    pub qto: daidalos_qto::Qto,
 }
 
 impl Loader for Builtin {
@@ -31,10 +31,11 @@ impl Loader for Builtin {
         match m.id.as_str() {
             "core.edit" => Ok(Arc::new(Edit)),
             "core.io" => Ok(daidalos_io::register_shared(self.geom.clone())),
-            // ponytail: dd.struct の本実装(M9)までの代役。断面の変更だけ
-            "dd.struct" => Ok(Arc::new(Struct {
-                selection: self.selection.clone(),
-            })),
+            "dd.struct" => Ok(Arc::new(daidalos_struct::Struct::new(
+                self.selection.clone(),
+                self.view.clone(),
+            ))),
+            "dd.qto" => Ok(Arc::new(self.qto.clone())),
             "dd.arch" => Ok(Arc::new(daidalos_arch::Arch::new(self.selection.clone()))),
             "dd.factory" => Ok(Arc::new(daidalos_factory::Factory::new(self.selection.clone()))),
             id => Err(format!("{id} の実装はビューアにありません")),
@@ -65,45 +66,3 @@ impl Handler for Edit {
 }
 
 impl NativePlugin for Edit {}
-
-struct Struct {
-    selection: Arc<Mutex<Vec<ElementId>>>,
-}
-
-impl Handler for Struct {
-    /// 選択中の梁の断面を引数の断面に、省略なら表で 1 サイズ下に変える
-    fn call(&self, command: &str, cx: &mut Exec<'_>) -> Result<Value, CommandError> {
-        if command != "struct.section" {
-            return Err(CommandError::NotImplemented(command.into()));
-        }
-        let to = cx.args().get("section").and_then(Value::as_str).map(String::from);
-        let beams: Vec<ElementId> = self
-            .selection
-            .lock()
-            .expect("lock")
-            .iter()
-            .copied()
-            .filter(|id| cx.doc().get::<Kind>(*id) == Some(&Kind::Beam))
-            .collect();
-        let mut msg = Vec::new();
-        for id in beams {
-            let cur = cx
-                .doc()
-                .get_inherited::<Section>(id)
-                .map(|s| s.0.clone())
-                .unwrap_or_default();
-            let new = match &to {
-                Some(s) => s.clone(),
-                None => {
-                    let i = H_SECTIONS.iter().position(|s| s.0 == cur).unwrap_or(0);
-                    H_SECTIONS[i.saturating_sub(1)].0.to_string()
-                }
-            };
-            msg.push(format!("{cur} → {new}"));
-            cx.set(id, Section(new))?;
-        }
-        Ok(json!(format!("梁の断面を変更: {}", msg.join(", "))))
-    }
-}
-
-impl NativePlugin for Struct {}

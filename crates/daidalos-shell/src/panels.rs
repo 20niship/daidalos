@@ -227,6 +227,9 @@ impl Shell {
                         if self.ws_id == "factory" {
                             self.declui(ui, t, &daidalos_factory::catalog_panel(), &mut acts);
                         }
+                        if let Some(j) = self.side_domain_panel() {
+                            self.declui(ui, t, &j, &mut acts);
+                        }
                         ui.add_space(3.0);
                         tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked);
                     });
@@ -701,8 +704,122 @@ impl Shell {
         match self.ws_id.as_str() {
             "arch" => Some(daidalos_arch::panel(&self.app.doc)),
             "factory" => Some(daidalos_factory::result_panel(&self.app.doc)),
+            "struct" => Some(self.struct_result_panel()),
+            "qto" => Some(self.qto_compare_panel()),
             _ => None,
         }
+    }
+
+    /// 左のサイドパネルに出すドメインの操作(構造: 荷重ケースの切替・要約、積算: 工種別)
+    fn side_domain_panel(&self) -> Option<serde_json::Value> {
+        match self.ws_id.as_str() {
+            "struct" => Some(daidalos_struct::panel(
+                &self.app.doc,
+                &self.app.struct_view.lock().expect("lock"),
+            )),
+            "qto" => Some(daidalos_qto::side_panel(
+                &self.app.qto.estimate(&self.app.doc, &|_| None),
+            )),
+            _ => None,
+        }
+    }
+
+    /// 構造: 最適化の提案(あれば)と、検定比の大きい部材
+    fn struct_result_panel(&self) -> serde_json::Value {
+        let doc = &self.app.doc;
+        let mut ch = Vec::new();
+        if let Some(cs) = &self.app.opt_pending {
+            let rows = daidalos_struct::opt_rows(doc, cs);
+            let extra = self.opt_cost_rows(cs);
+            ch.push(daidalos_struct::opt_panel(&rows, &extra));
+        }
+        let mut worst: Vec<_> = doc
+            .query::<(&daidalos_core::ElementId, &daidalos_struct::Check)>()
+            .iter()
+            .map(|(i, c)| (*i, c.clone()))
+            .collect();
+        worst.sort_by(|a, b| b.1.ratio.total_cmp(&a.1.ratio));
+        let rows: Vec<Vec<String>> = worst
+            .iter()
+            .take(12)
+            .map(|(i, c)| {
+                vec![
+                    daidalos_struct::name_of(doc, *i),
+                    format!("{:.2}", c.ratio),
+                    c.kind.clone(),
+                    c.case.clone(),
+                ]
+            })
+            .collect();
+        ch.push(
+            serde_json::json!({"type": "section", "title": "検定比の大きい部材", "children": [
+            {"type": "table", "columns": ["部材", "検定比", "項目", "荷重ケース"], "rows": rows}]}),
+        );
+        serde_json::json!({"type": "section", "title": "検定結果", "children": ch})
+    }
+
+    /// 最適化の提案を適用した場合の鉄骨の金額(積算の「適用した場合」)
+    fn opt_cost_rows(&self, cs: &daidalos_core::ChangeSet) -> Vec<(String, String)> {
+        let (now, after) = self.opt_estimates(cs);
+        let d = after.work_total("鉄骨") - now.work_total("鉄骨");
+        vec![(
+            "鉄骨の金額".into(),
+            format!(
+                "{:.1} → {:.1} 百万円({}{:.2})",
+                now.work_total("鉄骨") / 1e6,
+                after.work_total("鉄骨") / 1e6,
+                if d < 0.0 { "−" } else { "+" },
+                d.abs() / 1e6
+            ),
+        )]
+    }
+
+    fn opt_estimates(&self, cs: &daidalos_core::ChangeSet) -> (daidalos_qto::Estimate, daidalos_qto::Estimate) {
+        let ov: std::collections::HashMap<_, _> = cs
+            .entries
+            .iter()
+            .filter(|e| e.component == "Section")
+            .filter_map(|e| Some((e.id, e.value.as_ref()?.as_str()?.to_string())))
+            .collect();
+        let doc = &self.app.doc;
+        (
+            self.app.qto.estimate(doc, &|_| None),
+            self.app.qto.estimate(doc, &|i| ov.get(&i).cloned()),
+        )
+    }
+
+    /// 積算: 前回の版との差
+    fn qto_compare_panel(&self) -> serde_json::Value {
+        let now = self.app.qto.estimate(&self.app.doc, &|_| None);
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        let mut kv = vec![["版の数".to_string(), self.app.qto.versions().len().to_string()]];
+        if let Some(old) = self.app.qto.versions().last() {
+            for (k, q, m) in daidalos_qto::diff(old, &now) {
+                rows.push(vec![k, format!("{q:+.1}"), format!("{m:+.0}")]);
+            }
+            kv.push(["前回の合計".into(), format!("{:.0} 円", old.total)]);
+            kv.push(["今の合計".into(), format!("{:.0} 円", now.total)]);
+        }
+        serde_json::json!({"type": "section", "title": "前回の版との差", "children": [
+            {"type": "kv", "rows": kv},
+            {"type": "table", "columns": ["項目", "数量の差", "金額の差(円)"], "rows": rows}]})
+    }
+
+    /// 積算ワークスペースの中央: 概算工事費の内訳(最適化の提案があれば適用した場合の金額も)
+    pub fn qto_center(&mut self, ui: &mut Ui, t: &Theme) {
+        let (now, after) = match &self.app.opt_pending {
+            Some(cs) => {
+                let (n, a) = self.opt_estimates(cs);
+                (n, Some(a))
+            }
+            None => (self.app.qto.estimate(&self.app.doc, &|_| None), None),
+        };
+        let j = daidalos_qto::center_panel(&now, after.as_ref());
+        let mut acts = Vec::new();
+        ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| self.declui(ui, t, &j, &mut acts));
+        self.declui_actions(acts);
     }
 
     fn declui(&mut self, ui: &mut Ui, t: &Theme, j: &serde_json::Value, acts: &mut Vec<daidalos_declui::Action>) {
