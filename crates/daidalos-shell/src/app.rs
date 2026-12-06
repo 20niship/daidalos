@@ -106,6 +106,9 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_io::COMMANDS.contains(&id)
         || daidalos_arch::COMMANDS.contains(&id)
         || daidalos_factory::COMMANDS.contains(&id)
+        || daidalos_civil::COMMANDS.contains(&id)
+        || daidalos_pointcloud::COMMANDS.contains(&id)
+        || daidalos_construct::COMMANDS.contains(&id)
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {
@@ -272,7 +275,19 @@ impl Shell {
             self.app.command_args(id, args);
         }
         // 建具表・DES・干渉の結果は下の「表・結果」に出す
-        if matches!(id, "arch.schedule" | "arch.room" | "fac.des" | "fac.clear") {
+        if matches!(
+            id,
+            "arch.schedule"
+                | "arch.room"
+                | "fac.des"
+                | "fac.clear"
+                | "civil.volume"
+                | "pc.compare"
+                | "pc.fit"
+                | "con.clash"
+                | "con.crane"
+                | "con.qty"
+        ) {
             self.bottom = Bottom::Table;
         }
         let msg = format!("{id}: {}", self.app.status);

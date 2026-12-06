@@ -107,6 +107,8 @@ pub struct App {
     pub section_cut: Option<([f64; 2], [f64; 2])>,
     /// 実行中のジョブ(DES など)
     jobs: Vec<daidalos_job::JobId>,
+    /// 4D 再生の日(`con.play`)。未施工は隠し、施工中は色を付ける
+    pub play: Option<i64>,
 }
 
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
@@ -174,6 +176,7 @@ impl App {
             tool: None,
             section_cut: None,
             jobs: Vec::new(),
+            play: None,
         }
         .with_jobs()
     }
@@ -181,6 +184,8 @@ impl App {
     /// DES などのジョブの結果は確認なしでそのまま適用する(適用は 1 つの Undo)
     fn with_jobs(mut self) -> App {
         self.host.jobs().set_auto_apply(true);
+        // 土木・点群・施工のコマンドは要素を作るのでジョブにできない(ChangeSet は要素の追加に未対応)。予算超過でジョブに回さない
+        self.host.set_budget(std::time::Duration::from_secs(120));
         self
     }
 
@@ -210,6 +215,7 @@ impl App {
         self.section_cut = None;
         self.plan = None;
         self.sheet = None;
+        self.play = None;
         self.note_selection();
     }
 
@@ -266,6 +272,7 @@ impl App {
     pub fn new_project(&mut self, kind: &str) {
         let (title, m) = match kind {
             "arch" => ("新規(意匠)", domains::arch_blank()),
+            "road" => ("新規(土木)", domains::road_blank()),
             _ => ("新規(工場)", domains::factory_blank()),
         };
         self.replace(title, m);
@@ -448,6 +455,16 @@ impl App {
                     self.event(Input::Down(Button::Left, p[0], p[1]));
                     self.event(Input::Up(Button::Left, p[0], p[1]));
                 }
+            }
+            // `wzoom <x> <y> <段>`: 平面の座標を中心にホイールで拡大(上に回すと正)
+            "wzoom" => {
+                let v: Vec<f64> = rest.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                let [x, y, n] = v[..] else {
+                    return Err(format!("wzoom x y 段 の形で書いてください: {line}"));
+                };
+                self.ensure_plan();
+                let p = self.plan_px([x, y]).ok_or("平面図が出ていません")?;
+                self.event(Input::Wheel(p[0], p[1], n));
             }
             "new" => self.new_project(rest),
             "key" => self.key(rest),
@@ -772,6 +789,10 @@ impl App {
                         self.section_cut = None;
                         self.sheet = None;
                     }
+                    "con.play" => {
+                        self.play = v.get("day").and_then(|d| d.as_i64());
+                        self.apply_play();
+                    }
                     "arch.sectionview" => {
                         self.sheet = None;
                         let n = |k: &str| args_n.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -822,12 +843,38 @@ impl App {
         }
     }
 
+    /// 4D 再生の日に合わせて、未施工の要素を隠す(施工中の色は `patch_play_tint` がシーンに付ける)
+    fn apply_play(&mut self) {
+        self.view.hidden = match self.play {
+            Some(day) => daidalos_construct::play_state(&self.doc, day)
+                .hidden
+                .into_iter()
+                .collect(),
+            None => Default::default(),
+        };
+        self.scene_dirty = true;
+        self.plan = None;
+    }
+
+    fn patch_play_tint(&mut self) {
+        let Some(day) = self.play else { return };
+        let active = daidalos_construct::play_state(&self.doc, day).active;
+        for it in &mut self.scene.items {
+            if active.contains(&it.id) {
+                it.tint = Some([0.96, 0.55, 0.12, 1.0]);
+            }
+        }
+    }
+
     /// モデルが変わった: 導出と形状を作り直し、次のフレームでシーンを作り直す
     fn model_changed(&mut self) {
         self.dag.recompute(&mut self.doc);
         self.geom.finish(&mut self.doc);
         self.scene_dirty = true;
         self.plan = None;
+        if self.play.is_some() {
+            self.apply_play();
+        }
     }
 
     fn zoom_selection(&mut self) {
@@ -852,6 +899,9 @@ impl App {
         if self.plan.is_none() {
             self.plan = Some(match self.section_cut {
                 Some((a, b)) => daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE),
+                None if self.workspace == "civil" && daidalos_civil::sheet(&self.doc).is_some() => Drawing {
+                    items: daidalos_civil::sheet(&self.doc).expect("確認済み"),
+                },
                 None => {
                     let mut d = daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, 0.0, SCALE);
                     // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
@@ -859,6 +909,13 @@ impl App {
                     let (f_under, f_over) = daidalos_factory::plan_items(&self.doc, SCALE);
                     d.items.splice(0..0, a_under.into_iter().chain(f_under));
                     d.items.extend(a_over.into_iter().chain(f_over));
+                    match self.workspace.as_str() {
+                        "pc" => d.items.extend(daidalos_pointcloud::plan_items(&self.doc, SCALE)),
+                        "construct" => d
+                            .items
+                            .extend(daidalos_construct::plan_items(&self.doc, SCALE, self.play)),
+                        _ => {}
+                    }
                     d
                 }
             });
@@ -902,6 +959,7 @@ impl App {
         if self.scene_dirty {
             let was_empty = self.scene.is_empty();
             self.scene = Scene::build(&self.doc);
+            self.patch_play_tint();
             r.retain(&self.scene);
             self.scene_dirty = false;
             if was_empty && !self.scene.is_empty() {

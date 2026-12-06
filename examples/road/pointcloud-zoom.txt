@@ -1,0 +1,2 @@
+# 設計とずれた柱(X7-YD)の周りを拡大する。pointcloud.txt のあとに流す
+wzoom 20 10 6

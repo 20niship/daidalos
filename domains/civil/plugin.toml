@@ -1,4 +1,4 @@
-# 土木。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 土木。docs/mock/ui.html の定義から作成。実装は domains/civil(daidalos-civil)
 id = "dd.civil"
 name = "土木"
 version = "0.1.0"
@@ -27,12 +27,68 @@ yomi = "ちけいてぃんをさくせい"
 group = "地形"
 workspaces = ["civil"]
 
+
+[[contributes.commands.args]]
+name = "landxml"
+type = "string"
+title = "LandXML"
+description = "読み込む LandXML のパス"
+format = "path-open"
+
+[[contributes.commands.args]]
+name = "points"
+type = "string"
+title = "点列"
+description = "x,y,z x,y,z ..."
+
+[[contributes.commands.args]]
+name = "demo"
+type = "string"
+title = "合成地形"
+description = "何か入れると合成の地形"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+default = "地形"
+
 [[contributes.commands]]
 id = "civil.align"
 title = "平面線形"
 yomi = "へいめんせんけい"
 group = "線形"
 workspaces = ["civil"]
+
+
+[[contributes.commands.args]]
+name = "ips"
+type = "string"
+title = "IP 列"
+description = "x,y,R,Ls x,y,R,Ls ...(始点・終点は x,y だけ)"
+required = true
+
+[[contributes.commands.args]]
+name = "sta0"
+type = "number"
+title = "起点の測点"
+description = "m"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "pitch"
+type = "number"
+title = "測点の間隔"
+description = "m"
+default = 20.0
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+default = "本線"
 
 [[contributes.commands]]
 id = "civil.profile"
@@ -41,12 +97,70 @@ yomi = "じゅうだん"
 group = "線形"
 workspaces = ["civil"]
 
+
+[[contributes.commands.args]]
+name = "pvis"
+type = "string"
+title = "PVI 列"
+description = "測点,計画高,縦断曲線長 ..."
+required = true
+
 [[contributes.commands]]
 id = "civil.corridor"
 title = "コリドー"
 yomi = "こりどー"
 group = "線形"
 workspaces = ["civil"]
+
+
+[[contributes.commands.args]]
+name = "lane"
+type = "number"
+title = "片側の車道幅"
+description = "m"
+default = 3.0
+
+[[contributes.commands.args]]
+name = "shoulder"
+type = "number"
+title = "路肩幅"
+description = "m"
+default = 0.75
+
+[[contributes.commands.args]]
+name = "crossfall"
+type = "number"
+title = "横断勾配"
+description = "m/m"
+default = 0.02
+
+[[contributes.commands.args]]
+name = "cut_slope"
+type = "number"
+title = "切土法面 1:n"
+description = ""
+default = 1.0
+
+[[contributes.commands.args]]
+name = "fill_slope"
+type = "number"
+title = "盛土法面 1:n"
+description = ""
+default = 1.5
+
+[[contributes.commands.args]]
+name = "ditch"
+type = "number"
+title = "側溝の底幅"
+description = "m"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "c"
+type = "number"
+title = "土量変化率 C"
+description = ""
+default = 0.9
 
 [[contributes.commands]]
 id = "civil.grading"
@@ -55,12 +169,70 @@ yomi = "ぞうせい"
 group = "造成"
 workspaces = ["civil"]
 
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X0"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y0"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "X1"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "Y1"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "level"
+type = "number"
+title = "計画高 FH"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "cut_slope"
+type = "number"
+title = "切土法面 1:n"
+description = ""
+default = 1.0
+
+[[contributes.commands.args]]
+name = "fill_slope"
+type = "number"
+title = "盛土法面 1:n"
+description = ""
+default = 1.5
+
 [[contributes.commands]]
 id = "civil.volume"
+undo = false
 title = "土量計算"
 yomi = "どりょうけいさん"
 group = "造成"
 workspaces = ["civil", "pc"]
+
+
+[[contributes.commands.args]]
+name = "c"
+type = "number"
+title = "土量変化率 C"
+description = "省略するとコリドーの値"
 
 [[contributes.commands]]
 id = "civil.cross"
@@ -68,6 +240,14 @@ title = "横断図"
 yomi = "おうだんず"
 group = "線形"
 workspaces = ["civil"]
+
+
+[[contributes.commands.args]]
+name = "at"
+type = "number"
+title = "起点からの距離"
+description = "m"
+default = 0.0
 
 [[contributes.menus]]
 command = "civil.tin"
@@ -100,3 +280,22 @@ at = "ribbon/pc/造成"
 [[contributes.menus]]
 command = "civil.cross"
 at = "ribbon/civil/線形"
+
+[[contributes.commands]]
+id = "civil.landxml"
+undo = false
+title = "LandXML を書き出す"
+yomi = "らんどえっくすえむえるをかきだす"
+group = "交換"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先"
+format = "path-save"
+description = "省略すると書き出し用フォルダの civil.xml"
+
+[[contributes.menus]]
+command = "civil.landxml"
+at = "ribbon/civil/交換"

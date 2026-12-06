@@ -123,6 +123,9 @@ impl Shell {
             eprintln!("台本 {path} を読めません");
             return;
         };
+        // `$DATA` は例のデータの置き場(`DAIDALOS_DATA`、なければ target/example-data)
+        let data = std::env::var("DAIDALOS_DATA").unwrap_or_else(|_| "target/example-data".into());
+        let text = text.replace("$DATA", &data);
         for line in text
             .lines()
             .map(str::trim)

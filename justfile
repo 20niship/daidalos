@@ -69,3 +69,7 @@ export-factory2 dir:
 # factory2.dai だけを作る(CI 用)
 gen-factory2 dir:
     cargo run -p gen-factory2 -- {{dir}} --dai-only
+
+# M11 の例のデータ(合成の地形・点群)を target/example-data に作る(Git には上げない)
+gen-road *dir:
+    cargo run -p gen-road -- {{dir}}

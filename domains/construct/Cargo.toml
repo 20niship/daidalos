@@ -1,0 +1,20 @@
+[package]
+name = "daidalos-construct"
+description = "施工 dd.construct: 工程表(CSV)・4D 再生・干渉チェック(BVH)・数量・クレーンの揚重判定"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-testkit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

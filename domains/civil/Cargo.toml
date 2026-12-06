@@ -1,0 +1,24 @@
+[package]
+name = "daidalos-civil"
+description = "土木 dd.civil: TIN・平面線形・縦断・コリドー・造成・土量・LandXML 書き出し"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-io = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-units = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }
+daidalos-geom = { workspace = true }
