@@ -1,0 +1,30 @@
+# M10 設備の画面確認用(DAIDALOS_SHOTS_STEPS の run:<このファイル>)。factory2 に SA-1 系統(AHU・幹線・枝 7・吹出口 8)を作り、サイズ・圧損・干渉を計算する。枝のうち 2 本は梁にめり込む高さ
+cmd mep.terminal {"role": "ahu", "x": 38, "y": -3, "z": 10.9, "flow": 0, "system": "SA-1", "esp": 450}
+cmd mep.duct {"start": "38,-3,10.9", "end": "32,-3,10.9", "system": "SA-1", "width": 1250, "height": 650}
+cmd mep.duct {"start": "32,-3,10.9", "end": "25,-3,10.9", "system": "SA-1", "width": 1250, "height": 650}
+cmd mep.duct {"start": "25,-3,10.9", "end": "15,-3,10.9", "system": "SA-1", "width": 1250, "height": 650}
+cmd mep.duct {"start": "15,-3,10.9", "end": "5,-3,10.9", "system": "SA-1", "width": 1250, "height": 650}
+cmd mep.duct {"start": "5,-3,10.9", "end": "-5,-3,10.9", "system": "SA-1", "width": 1250, "height": 650}
+cmd mep.duct {"start": "-5,-3,10.9", "end": "-15,-3,10.9", "system": "SA-1", "width": 1250, "height": 650}
+cmd mep.duct {"start": "-15,-3,10.9", "end": "-25,-3,10.9", "system": "SA-1", "width": 1250, "height": 650}
+cmd mep.duct {"start": "-25,-3,10.9", "end": "-35,-3,10.9", "system": "SA-1", "width": 1250, "height": 650}
+cmd mep.duct {"start": "32,-3,10.9", "end": "32,-6,10.9", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.terminal {"role": "supply", "x": 32, "y": -6, "z": 10.9, "flow": 2700, "system": "SA-1"}
+cmd mep.duct {"start": "25,-3,10.9", "end": "25,-0.5,10.9", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.terminal {"role": "supply", "x": 25, "y": -0.5, "z": 10.9, "flow": 2700, "system": "SA-1"}
+cmd mep.duct {"start": "15,-3,10.9", "end": "15,-3,11.72", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.duct {"start": "15,-3,11.72", "end": "15,3,11.72", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.terminal {"role": "supply", "x": 15, "y": 3, "z": 11.72, "flow": 2700, "system": "SA-1"}
+cmd mep.duct {"start": "5,-3,10.9", "end": "5,-6,10.9", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.terminal {"role": "supply", "x": 5, "y": -6, "z": 10.9, "flow": 2700, "system": "SA-1"}
+cmd mep.duct {"start": "-5,-3,10.9", "end": "-5,-0.5,10.9", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.terminal {"role": "supply", "x": -5, "y": -0.5, "z": 10.9, "flow": 2700, "system": "SA-1"}
+cmd mep.duct {"start": "-15,-3,10.9", "end": "-15,-6,10.9", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.terminal {"role": "supply", "x": -15, "y": -6, "z": 10.9, "flow": 2700, "system": "SA-1"}
+cmd mep.duct {"start": "-25,-3,10.9", "end": "-25,-3,11.68", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.duct {"start": "-25,-3,11.68", "end": "-25,3,11.68", "system": "SA-1", "width": 600, "height": 400}
+cmd mep.terminal {"role": "supply", "x": -25, "y": 3, "z": 11.68, "flow": 2700, "system": "SA-1"}
+cmd mep.terminal {"role": "supply", "x": -35, "y": -3, "z": 10.9, "flow": 2700, "system": "SA-1"}
+cmd mep.size
+cmd mep.pressure
+cmd mep.clash

@@ -1,0 +1,21 @@
+[package]
+name = "daidalos-mep"
+description = "設備 dd.mep: ダクト・配管・吹出口、等摩擦法のサイズ・圧損、空調負荷、A* ルーティング、構造との干渉、平面図・系統図"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-elec = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-testkit = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

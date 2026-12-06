@@ -497,7 +497,7 @@ impl Shell {
                         });
                 }
                 Bottom::Table => {
-                    let j = self.domain_panel().unwrap_or(serde_json::json!({"type": "kv", "rows": [["表", "意匠・工場ワークスペースで建具表・DES の結果が出ます"]]}));
+                    let j = self.domain_panel_wide().or_else(|| self.domain_panel()).unwrap_or(serde_json::json!({"type": "kv", "rows": [["表", "意匠・工場ワークスペースで建具表・DES の結果が出ます"]]}));
                     let mut acts = Vec::new();
                     ScrollArea::vertical()
                         .auto_shrink([false, false])
@@ -672,19 +672,99 @@ impl Shell {
         }
     }
 
+    /// 設備・電気は、何も選んでいないときの要約を実際のモデルから作る(他はダミーの表)
+    fn live_idle(&self) -> Option<LiveIdle> {
+        use inspector::Chip;
+        let doc = &self.app.doc;
+        match self.ws_id.as_str() {
+            "mep" => {
+                let sys = daidalos_mep::systems(doc)
+                    .into_iter()
+                    .find(|s| !daidalos_mep::segs(doc, s).is_empty())?;
+                let a = daidalos_mep::analyze(doc, &sys);
+                let vmax = a.rows.iter().map(|r| r.velocity).fold(0.0, f64::max);
+                let n = doc
+                    .query::<&daidalos_mep::MepClash>()
+                    .iter()
+                    .filter(|c| c.state != "解決")
+                    .count();
+                Some((
+                    format!("系統 {sys}"),
+                    vec![
+                        ("風量".into(), format!("{:.0} m³/h", a.flow), None),
+                        (
+                            "最遠経路の圧損".into(),
+                            format!("{:.0} Pa", a.path_dp),
+                            (a.esp_avail > 0.0).then_some(if a.esp_avail >= a.esp_req {
+                                Chip::Fit
+                            } else {
+                                Chip::Over
+                            }),
+                        ),
+                        (
+                            "最大風速".into(),
+                            format!("{vmax:.1} m/s"),
+                            Some(if vmax > 9.0 { Chip::Tight } else { Chip::Ok }),
+                        ),
+                        ("干渉".into(), format!("{n} 件"), (n > 0).then_some(Chip::Adjust)),
+                    ],
+                ))
+            }
+            "elec" => {
+                let d = daidalos_elec::distribution(doc);
+                if d.groups.is_empty() {
+                    return None;
+                }
+                let lf = d
+                    .groups
+                    .iter()
+                    .map(|g| g.load_factor(d.utility.demand))
+                    .fold(0.0, f64::max);
+                Some((
+                    "受変電設備".into(),
+                    vec![
+                        ("設備容量".into(), format!("{:.0} kW", d.kw()), None),
+                        ("契約電力(試算)".into(), format!("{:.0} kW", d.contract_kw()), None),
+                        (
+                            "変圧器".into(),
+                            format!("{} 台・最大の負荷率 {:.0} %", d.groups.len(), lf * 100.0),
+                            Some(if lf > 1.0 {
+                                Chip::Over
+                            } else if lf > 0.85 {
+                                Chip::Tight
+                            } else {
+                                Chip::Ok
+                            }),
+                        ),
+                        ("需要率".into(), format!("{:.0} %", d.utility.demand * 100.0), None),
+                    ],
+                ))
+            }
+            _ => None,
+        }
+    }
+
     fn inspector_idle(&mut self, ui: &mut Ui, t: &Theme) {
         let ws = self.ws().title.clone();
-        let (title, rows) = inspector::idle(&self.ws_id);
+        let (title, rows) = self.live_idle().unwrap_or_else(|| {
+            let (t, r) = inspector::idle(&self.ws_id);
+            (
+                t.to_string(),
+                r.into_iter()
+                    .map(|(a, b, c)| (a.to_string(), b.to_string(), c))
+                    .collect(),
+            )
+        });
         type_head(
             ui,
             t,
             icons::for_workspace(&self.ws_id),
-            title,
+            &title,
             &format!("{ws}・何も選択していません"),
             "—",
         );
         pcat(ui, t, "ワークスペース", "core");
-        for (k, v, c) in rows {
+        for (k, v, c) in &rows {
             prow_text(ui, t, k, v, c.map(|c| (c.label(), chip_color(t, c))));
         }
         let mut acts = Vec::new();
@@ -713,8 +793,15 @@ impl Shell {
             "civil" => Some(daidalos_civil::panel(&self.app.doc)),
             "pc" => Some(daidalos_pointcloud::panel(&self.app.doc)),
             "construct" => Some(daidalos_construct::panel(&self.app.doc, self.app.play)),
+            "mep" => Some(daidalos_mep::panel(&self.app.doc)),
+            "elec" => Some(daidalos_elec::panel(&self.app.doc)),
             _ => None,
         }
+    }
+
+    /// 下の「表・結果」に出す広い表(電気の回路表)。なければ `domain_panel`
+    fn domain_panel_wide(&self) -> Option<serde_json::Value> {
+        (self.ws_id == "elec").then(|| daidalos_elec::panel_wide(&self.app.doc))
     }
 
     /// 左のサイドパネルに出すドメインの操作(構造: 荷重ケースの切替・要約、積算: 工種別)
@@ -727,6 +814,8 @@ impl Shell {
             "qto" => Some(daidalos_qto::side_panel(
                 &self.app.qto.estimate(&self.app.doc, &|_| None),
             )),
+            "mep" => Some(daidalos_mep::side_panel(&self.app.doc)),
+            "elec" => Some(daidalos_elec::summary_panel(&self.app.doc)),
             _ => None,
         }
     }
@@ -1003,3 +1092,6 @@ fn note(ui: &mut Ui, t: &Theme, s: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 16.0), Sense::hover());
     ui.painter().galley(r.min + vec2(8.0, 8.0), g, t.mute.color());
 }
+
+/// 何も選んでいないときの見出しと行(名前・値・チップ)
+type LiveIdle = (String, Vec<(String, String, Option<inspector::Chip>)>);

@@ -122,6 +122,8 @@ pub struct App {
     jobs: Vec<daidalos_job::JobId>,
     /// 4D 再生の日(`con.play`)。未施工は隠し、施工中は色を付ける
     pub play: Option<i64>,
+    /// 平面図の代わりに出している図面(`mep:system`・`elec:sld`・`elec:coord:0`・`elec:light`)。コマンドの結果の `view` で変わる
+    pub sheet_kind: Option<String>,
 }
 
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
@@ -199,6 +201,7 @@ impl App {
             section_cut: None,
             jobs: Vec::new(),
             play: None,
+            sheet_kind: None,
         }
         .with_jobs()
     }
@@ -237,6 +240,7 @@ impl App {
         self.plan = None;
         self.sheet = None;
         self.play = None;
+        self.sheet_kind = None;
         self.note_selection();
     }
 
@@ -882,6 +886,14 @@ impl App {
                         self.section_cut = None;
                         self.sheet = None;
                     }
+                    _ if v.get("view").and_then(|x| x.as_str()).is_some() => {
+                        let k = v["view"].as_str().expect("確認済み");
+                        // 同じ系統図をもう一度呼ぶと平面図に戻す
+                        self.sheet_kind =
+                            (self.sheet_kind.as_deref() != Some(k) || k.starts_with("elec")).then(|| k.to_string());
+                        self.plan = None;
+                        self.sheet = None;
+                    }
                     "con.play" => {
                         self.play = v.get("day").and_then(|d| d.as_i64());
                         self.apply_play();
@@ -1005,6 +1017,16 @@ impl App {
         }
     }
 
+    /// 設備の系統図・電気の単線結線図などの、平面図の代わりに出す図面
+    fn domain_sheet(&self) -> Option<Vec<daidalos_view::Item>> {
+        let k = self.sheet_kind.as_deref();
+        match self.workspace.as_str() {
+            "elec" => daidalos_elec::sheet(&self.doc, k.and_then(|k| k.strip_prefix("elec:")).unwrap_or("sld")),
+            "mep" if k == Some("mep:system") => daidalos_mep::system_sheet(&self.doc),
+            _ => None,
+        }
+    }
+
     fn ensure_plan(&mut self) {
         let (_, r2) = self.rects();
         let Some(r) = r2 else { return };
@@ -1024,6 +1046,9 @@ impl App {
                 Some((a, b)) => daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE),
                 None if self.workspace == "civil" && daidalos_civil::sheet(&self.doc).is_some() => Drawing {
                     items: daidalos_civil::sheet(&self.doc).expect("確認済み"),
+                },
+                None if self.domain_sheet().is_some() => Drawing {
+                    items: self.domain_sheet().expect("確認済み"),
                 },
                 None => {
                     // 構造の伏図は最も高いレベル(屋根)で切る
@@ -1046,6 +1071,7 @@ impl App {
                     d.items.extend(daidalos_struct::plan_items(&self.doc, SCALE).1);
                     match self.workspace.as_str() {
                         "pc" => d.items.extend(daidalos_pointcloud::plan_items(&self.doc, SCALE)),
+                        "mep" => d.items.extend(daidalos_mep::plan_items(&self.doc, SCALE)),
                         "construct" => d
                             .items
                             .extend(daidalos_construct::plan_items(&self.doc, SCALE, self.play)),

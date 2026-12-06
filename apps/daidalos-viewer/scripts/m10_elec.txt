@@ -1,0 +1,5 @@
+# M10 電気の画面確認用(DAIDALOS_SHOTS_STEPS の run:<このファイル>)。factory2 の設備から回路を集計し、ケーブル・短絡・協調を計算する
+cmd el.load
+cmd el.cable
+cmd el.short
+cmd el.coord

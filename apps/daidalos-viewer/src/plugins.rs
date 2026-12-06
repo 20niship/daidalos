@@ -43,6 +43,8 @@ impl Loader for Builtin {
             "dd.factory" => Ok(Arc::new(daidalos_factory::Factory::new(self.selection.clone()))),
             "dd.civil" => Ok(Arc::new(daidalos_civil::civil())),
             "dd.pointcloud" => Ok(Arc::new(daidalos_pointcloud::Pointcloud)),
+            "dd.elec" => Ok(Arc::new(daidalos_elec::Elec)),
+            "dd.mep" => Ok(Arc::new(daidalos_mep::Mep)),
             "dd.construct" => Ok(Arc::new(daidalos_construct::Construct::new(self.selection.clone()))),
             id => Err(format!("{id} の実装はビューアにありません")),
         }

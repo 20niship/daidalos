@@ -1,4 +1,4 @@
-# 設備(空調・衛生)。docs/mock/ui.html の定義から作成。コマンドの実装はまだない(呼ぶと「未実装」)
+# 設備(空調・衛生)。実装は domains/mep(daidalos-mep)。配管の圧損・衛生・継手の個別要素・気流解析との連携は未実装
 id = "dd.mep"
 name = "設備(空調・衛生)"
 version = "0.1.0"
@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:mep", "onCommand:mep.*"]
 
 [permissions]
-read = ["Kind", "Transform", "Section"]
-write = ["Duct", "Pipe", "Terminal", "System"]
+read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Terminal", "Geometry", "Circuit", "Transform", "DuctCalc", "MepClash", "HvacLoad"]
+write = ["Line", "Size", "Diameter", "System", "Terminal", "DuctCalc", "MepClash", "HvacLoad"]
 net = false
 fs = []
 
@@ -18,6 +18,7 @@ fs = []
 id = "mep"
 title = "設備"
 order = 3
+view = "設備: 1FL 天井内"
 
 [[contributes.commands]]
 id = "mep.duct"
@@ -26,12 +27,94 @@ yomi = "だくと"
 group = "作成"
 workspaces = ["mep"]
 
+[[contributes.commands.args]]
+name = "start"
+type = "string"
+title = "始点"
+description = "x,y,z(m)。高さ z はダクトの中心"
+required = true
+
+[[contributes.commands.args]]
+name = "end"
+type = "string"
+title = "終点"
+description = "x,y,z(m)"
+required = true
+
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統"
+description = "SA-1 など。先頭が SA(給気)・EA(排気)・RA(還気)・OA(外気)"
+default = "SA-1"
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "幅 mm"
+description = "矩形ダクト"
+default = 600.0
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ mm"
+description = "矩形ダクト"
+default = 400.0
+
+[[contributes.commands.args]]
+name = "diameter"
+type = "number"
+title = "直径 mm"
+description = "円形ダクト(0 なら矩形)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
 [[contributes.commands]]
 id = "mep.pipe"
 title = "配管"
 yomi = "はいかん"
 group = "作成"
 workspaces = ["mep"]
+
+[[contributes.commands.args]]
+name = "start"
+type = "string"
+title = "始点"
+description = "x,y,z(m)"
+required = true
+
+[[contributes.commands.args]]
+name = "end"
+type = "string"
+title = "終点"
+description = "x,y,z(m)"
+required = true
+
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統"
+description = "冷却水・圧縮空気など"
+default = "冷却水"
+
+[[contributes.commands.args]]
+name = "diameter"
+type = "number"
+title = "呼び径 mm"
+description = ""
+default = 80.0
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
 
 [[contributes.commands]]
 id = "mep.terminal"
@@ -40,12 +123,119 @@ yomi = "ふきだしぐち すいこみぐち"
 group = "作成"
 workspaces = ["mep"]
 
+[[contributes.commands.args]]
+name = "role"
+type = "string"
+title = "種類"
+description = "supply 吹出口 / return 吸込口 / exhaust 排気口 / ahu 空調機 / fan ファン"
+enum = ["supply", "return", "exhaust", "ahu", "fan"]
+default = "supply"
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "x"
+description = "m。同じ系統のダクトの端が 1 m 以内にあればそこへ寄せる"
+required = true
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "y"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "z"
+description = "m"
+required = true
+
+[[contributes.commands.args]]
+name = "flow"
+type = "number"
+title = "風量 m³/h"
+description = "吹出口・吸込口の風量"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統"
+description = ""
+default = "SA-1"
+
+[[contributes.commands.args]]
+name = "esp"
+type = "number"
+title = "機外静圧 Pa"
+description = "空調機・ファンのとき(省略すると 400)"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
 [[contributes.commands]]
 id = "mep.route"
 title = "自動ルーティング"
 yomi = "じどうるーてぃんぐ"
 group = "作成"
 workspaces = ["mep"]
+
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統"
+description = "機器からつながっていない吹出口までダクトを自動で作る"
+default = "SA-1"
+
+[[contributes.commands.args]]
+name = "start"
+type = "string"
+title = "始点"
+description = "x,y,z(m)。省略すると機器か既存のダクトの端"
+
+[[contributes.commands.args]]
+name = "end"
+type = "string"
+title = "終点"
+description = "x,y,z(m)。省略するとつながっていない吹出口"
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "幅 mm"
+description = "作るダクト(後で mep.size で決め直せる)"
+default = 600.0
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ mm"
+description = ""
+default = 400.0
+
+[[contributes.commands.args]]
+name = "cell"
+type = "number"
+title = "格子の間隔 m"
+description = ""
+default = 0.5
+
+[[contributes.commands.args]]
+name = "z_min"
+type = "number"
+title = "通れる高さの下限 m"
+description = "省略すると始点・終点の 2 m 下"
+
+[[contributes.commands.args]]
+name = "z_max"
+type = "number"
+title = "通れる高さの上限 m"
+description = "省略すると始点・終点の 0.5 m 上"
 
 [[contributes.commands]]
 id = "mep.size"
@@ -54,12 +244,60 @@ yomi = "だくとさいずけいさん"
 group = "計算"
 workspaces = ["mep"]
 
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統"
+description = "省略するとすべての系統"
+
+[[contributes.commands.args]]
+name = "friction"
+type = "number"
+title = "摩擦損失 Pa/m"
+description = "等摩擦法の目標"
+default = 1.0
+
+[[contributes.commands.args]]
+name = "max_velocity"
+type = "number"
+title = "最大風速 m/s"
+description = ""
+default = 10.0
+
+[[contributes.commands.args]]
+name = "max_aspect"
+type = "number"
+title = "辺の比の上限"
+description = ""
+default = 4.0
+
+[[contributes.commands.args]]
+name = "max_height"
+type = "number"
+title = "高さの上限 mm"
+description = "天井内に収まる高さ"
+default = 800.0
+
+[[contributes.commands.args]]
+name = "shape"
+type = "string"
+title = "形"
+description = "keep 今のまま / rect 矩形 / round 円形"
+enum = ["keep", "rect", "round"]
+default = "keep"
+
 [[contributes.commands]]
 id = "mep.pressure"
 title = "静圧計算"
 yomi = "せいあつけいさん"
 group = "計算"
 workspaces = ["mep"]
+
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統"
+description = "省略するとすべての系統"
 
 [[contributes.commands]]
 id = "mep.load"
@@ -68,6 +306,62 @@ yomi = "くうちょうふかけいさん"
 group = "計算"
 workspaces = ["mep", "env"]
 
+[[contributes.commands.args]]
+name = "t_out"
+type = "number"
+title = "外気 ℃"
+description = ""
+default = 34.0
+
+[[contributes.commands.args]]
+name = "t_in"
+type = "number"
+title = "室内 ℃"
+description = ""
+default = 26.0
+
+[[contributes.commands.args]]
+name = "u_wall"
+type = "number"
+title = "壁の熱貫流率 W/m²K"
+description = ""
+default = 0.6
+
+[[contributes.commands.args]]
+name = "u_roof"
+type = "number"
+title = "屋根の熱貫流率 W/m²K"
+description = ""
+default = 0.5
+
+[[contributes.commands.args]]
+name = "use_factor"
+type = "number"
+title = "設備の発熱率"
+description = "消費電力のうち室内の熱になる割合(工場の設備の消費電力を使う)"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "light"
+type = "number"
+title = "照明 W/m²"
+description = ""
+default = 8.0
+
+[[contributes.commands.args]]
+name = "ach"
+type = "number"
+title = "外気の換気回数 回/h"
+description = ""
+default = 0.3
+
+[[contributes.commands.args]]
+name = "supply_dt"
+type = "number"
+title = "給気温度差 K"
+description = ""
+default = 10.0
+
 [[contributes.commands]]
 id = "mep.clash"
 title = "干渉チェック"
@@ -75,12 +369,32 @@ yomi = "かんしょうちぇっく"
 group = "調整"
 workspaces = ["mep"]
 
+[[contributes.commands.args]]
+name = "tol_mm"
+type = "number"
+title = "許容 mm"
+description = "これ以下の重なりは無視"
+default = 5.0
+
+[[contributes.commands.args]]
+name = "state"
+type = "string"
+title = "状態"
+description = "干渉の状態を変える(target と一緒に): 新規 / 確認済み / 解決"
+
+[[contributes.commands.args]]
+name = "target"
+type = "number"
+title = "干渉の要素 ID"
+description = ""
+
 [[contributes.commands]]
 id = "mep.system"
 title = "系統図を作成"
 yomi = "けいとうずをさくせい"
 group = "図面"
 workspaces = ["mep"]
+undo = false
 
 [[contributes.menus]]
 command = "mep.duct"
