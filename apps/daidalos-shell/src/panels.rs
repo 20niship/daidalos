@@ -830,7 +830,17 @@ impl Shell {
             "qto" => Some(daidalos_qto::side_panel(
                 &self.app.qto.estimate(&self.app.doc, &|_| None),
             )),
-            "mep" => Some(daidalos_mep::side_panel(&self.app.doc)),
+            "mep" => {
+                let mut p = daidalos_mep::side_panel(&self.app.doc);
+                if let (false, Some(ch)) = (self.app.route_options.is_empty(), p.get_mut("children").and_then(|c| c.as_array_mut())) {
+                    let rows: Vec<_> = self.app.route_options.iter().map(|o| vec![o.0.clone(), format!("{:.1} m", o.2), o.3.to_string()]).collect();
+                    ch.push(json!({"type": "table", "columns": ["経路案", "追加長さ", "区間"], "rows": rows}));
+                    for o in &self.app.route_options {
+                        ch.push(json!({"type": "button", "label": format!("確定: {}", o.0), "command": format!("mep.route {}", o.1)}));
+                    }
+                }
+                Some(p)
+            }
             "elec" => Some(daidalos_elec::summary_panel(&self.app.doc)),
             "mech" => Some(daidalos_mech::side_panel(&self.app.doc)),
             "cam" => Some(daidalos_cam::side_panel(&self.app.doc)),

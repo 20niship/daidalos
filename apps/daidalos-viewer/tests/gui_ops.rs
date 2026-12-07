@@ -259,3 +259,22 @@ fn plant_validate_finds_unconnected_lines_and_missing_pid_symbols() {
     assert!(kinds.contains(&"3D にないライン"), "{rows:?}");
 }
 
+
+#[test]
+fn mep_route_compare_lists_options_without_changing_the_model_then_confirms_one() {
+    let mut a = App::dummy(0, (800, 600));
+    a.workspace = "mep".into();
+    a.run_line("new factory").unwrap();
+    a.run_line(r#"cmd mep.terminal {"role":"ahu","x":26,"y":3,"z":10.9,"flow":0,"system":"SA-2","esp":450}"#).unwrap();
+    a.run_line(r#"cmd mep.terminal {"role":"supply","x":-10,"y":5,"z":10.9,"flow":3000,"system":"SA-2"}"#).unwrap();
+    let before = a.doc.elements().len();
+    let undo = a.undo_count();
+    a.command_args("mep.compare", serde_json::json!({"system": "SA-2"}));
+    assert!(!a.route_options.is_empty(), "{}", a.status);
+    assert_eq!(a.doc.elements().len(), before, "試した経路は戻す");
+    assert_eq!(a.undo_count(), undo);
+    let (_, args, len, _) = a.route_options[0].clone();
+    assert!(len > 0.0, "{len}");
+    a.command_args("mep.route", args);
+    assert!(a.doc.elements().len() > before, "{}", a.status);
+}

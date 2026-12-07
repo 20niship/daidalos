@@ -9,7 +9,8 @@ use daidalos_core::ElementId;
 use serde_json::{Value, json};
 
 /// ビューアが実装しているコマンド。これ以外はレジストリに載るだけで「未実装」
-pub const IMPLEMENTED: [&str; 24] = [
+pub const IMPLEMENTED: [&str; 25] = [
+    "mep.compare",
     "view.save",
     "view.apply",
     "view.rename",

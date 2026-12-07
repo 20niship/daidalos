@@ -149,6 +149,8 @@ pub struct App {
     /// パストレーサ(`dd.render`)。進捗と画像を持つ
     pub render: daidalos_rd::Render,
     render_ver: u64,
+    /// `mep.compare` の経路案(ラベル・`mep.route` の引数・追加される長さ m・区間数)
+    pub route_options: Vec<(String, serde_json::Value, f64, usize)>,
     /// スナップの入り切り(F3)と、直交(F8・Shift)・極角度(F10)の設定
     pub snap_on: bool,
     pub snap_opts: daidalos_arch::SnapOpts,
@@ -253,6 +255,7 @@ impl App {
             marquee: None,
             tool_opts: Default::default(),
             snap_on: true,
+            route_options: Vec::new(),
             snap_opts: Default::default(),
         }
         .with_jobs()
@@ -835,6 +838,56 @@ impl App {
         }
     }
 
+    /// 自動ルーティングの経路案を比べる。高さの範囲を変えて `mep.route` を試し(結果は Undo で戻す)、追加される長さを表にする。
+    /// 確定は案のボタン(`mep.route` をその引数で実行)
+    fn route_compare(&mut self, system: &str) {
+        // 機器の高さを基準に、制限なし・基準の高さ付近・それより下・それより上の 4 案を試す
+        let z0 = self
+            .doc
+            .query::<(&daidalos_mep::Terminal, &daidalos_testkit::System)>()
+            .iter()
+            .find(|(t, s)| s.0 == system && matches!(t.role.as_str(), "ahu" | "fan"))
+            .map(|(t, _)| t.at[2]);
+        let presets: Vec<(&str, serde_json::Value)> = match z0 {
+            Some(z) => vec![
+                ("制限なし", serde_json::json!({"system": system})),
+                ("機器の高さ付近", serde_json::json!({"system": system, "z_min": z - 0.5, "z_max": z + 0.5})),
+                ("機器より下", serde_json::json!({"system": system, "z_min": z - 4.0, "z_max": z + 0.5})),
+                ("機器より上", serde_json::json!({"system": system, "z_min": z - 0.5, "z_max": z + 3.0})),
+            ],
+            None => vec![("制限なし", serde_json::json!({"system": system}))],
+        };
+        let len = |d: &Document| -> (f64, usize) {
+            d.query::<(&Kind, &daidalos_testkit::System, &daidalos_testkit::Line)>()
+                .iter()
+                .filter(|(k, s, _)| matches!(**k, Kind::Duct | Kind::Pipe) && s.0 == system)
+                .fold((0.0, 0), |(l, n), (_, _, ln)| {
+                    let d: f64 = (0..3).map(|i| (ln.end[i] - ln.start[i]).powi(2)).sum::<f64>().sqrt();
+                    (l + d, n + 1)
+                })
+        };
+        let (l0, n0) = len(&self.doc);
+        self.route_options.clear();
+        let cx = self.context();
+        for (label, args) in presets {
+            let before = self.doc.undo_len();
+            let r = self.host.execute(&mut self.doc, &cx, "mep.route", args.clone(), Source::Ui);
+            if let Err(e) = r {
+                self.status = format!("経路案 {label}: {e}");
+                continue;
+            }
+            let (l1, n1) = len(&self.doc);
+            while self.doc.undo_len() > before {
+                self.doc.undo();
+            }
+            self.route_options.push((label.to_string(), args, l1 - l0, n1 - n0));
+        }
+        self.model_changed();
+        if !self.route_options.is_empty() {
+            self.status = format!("経路案 {} 件を比較した(確定は案のボタン)", self.route_options.len());
+        }
+    }
+
     /// ビューの管理(`view.save`・`view.apply`・`view.rename`・`view.duplicate`・`view.delete`)。
     /// `view.apply` の `template` が真なら、カメラは変えずに表示(スタイル・カテゴリ・断面)だけを別のビューへ写す
     fn view_command(&mut self, op: &str, args: &serde_json::Value) {
@@ -1344,6 +1397,10 @@ impl App {
                 _ => Err("ファイルのパスが要ります".into()),
             };
             self.status = r.unwrap_or_else(|e| format!("{id} に失敗: {e}"));
+            return;
+        }
+        if id == "mep.compare" {
+            self.route_compare(args.get("system").and_then(|v| v.as_str()).unwrap_or("SA-1"));
             return;
         }
         if let Some(op) = id.strip_prefix("view.") {
