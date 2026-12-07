@@ -16,9 +16,12 @@ daidalos-contrib = { workspace = true }
 daidalos-io = { workspace = true }
 daidalos-view = { workspace = true }
 daidalos-units = { workspace = true }
+daidalos-testkit = { workspace = true }
+daidalos-struct = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-pointcloud = { workspace = true }
+daidalos-qto = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
-daidalos-testkit = { workspace = true }
-daidalos-geom = { workspace = true }

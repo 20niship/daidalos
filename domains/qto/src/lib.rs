@@ -55,6 +55,20 @@ pub struct Ctx<'a> {
 pub type RuleFn = fn(&Ctx) -> Vec<Row>;
 
 static EXTRA: Mutex<Vec<RuleFn>> = Mutex::new(Vec::new());
+/// 建築の数量(外壁・屋根・基礎・鉄骨)を出さないモデルの判定(土木など)
+type SkipFn = fn(&Document) -> bool;
+static SKIP_BUILDING: Mutex<Vec<SkipFn>> = Mutex::new(Vec::new());
+
+pub fn register_skip_building(f: SkipFn) {
+    let mut v = SKIP_BUILDING.lock().expect("lock");
+    if !v.contains(&f) {
+        v.push(f);
+    }
+}
+
+fn skip_building(doc: &Document) -> bool {
+    SKIP_BUILDING.lock().expect("lock").iter().any(|f| f(doc))
+}
 
 /// 他のプラグインが数量ルールを足す
 pub fn register_rule(f: RuleFn) {
@@ -124,7 +138,7 @@ fn steel(c: &Ctx) -> Vec<Row> {
 }
 
 /// 外壁面積 = 壁の面積 − 開口、シャッター、屋根・基礎・土間(柱の外形から導出)、配管
-fn building(c: &Ctx) -> Vec<Row> {
+fn building(c: &Ctx, pipes_only: bool) -> Vec<Row> {
     let d = c.doc;
     let (mut area, mut walls) = (0.0, 0);
     for (k, l, s) in d.query::<(&Kind, &Line, &Size)>().iter() {
@@ -207,6 +221,9 @@ fn building(c: &Ctx) -> Vec<Row> {
             "床面積 × 厚さ".into(),
         ));
     }
+    if pipes_only {
+        out.clear();
+    }
     let mut pipes: HashMap<String, f64> = HashMap::new();
     let mut system: HashMap<String, String> = HashMap::new();
     for (k, l, n, _, sys) in d
@@ -238,11 +255,12 @@ fn building(c: &Ctx) -> Vec<Row> {
 /// 数量を拾う
 pub fn take(doc: &Document, section: &dyn Fn(ElementId) -> Option<String>) -> Vec<Row> {
     let c = Ctx { doc, section };
-    let mut rows = steel(&c);
-    if house::is_house(doc) {
+    let civil = skip_building(doc);
+    let mut rows = if civil { Vec::new() } else { steel(&c) };
+    if !civil && house::is_house(doc) {
         rows.extend(house::rows(&c));
     } else {
-        rows.extend(building(&c));
+        rows.extend(building(&c, civil));
     }
     for f in EXTRA.lock().expect("lock").iter() {
         rows.extend(f(&c));

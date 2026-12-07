@@ -59,8 +59,8 @@ fn mock_plugins_all_registered() {
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + 住宅(arch 4・struct 3)+ 機械(mech 11)
-    assert_eq!(h.registry().len(), 164);
+    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)
+    assert_eq!(h.registry().len(), 177);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -85,31 +85,24 @@ fn mock_plugins_all_registered() {
     // ID は hashira.* でなく dd.*
     assert!(h.plugin("dd.struct").is_some() && h.plugins().iter().all(|p| !p.id().starts_with("hashira")));
     // モックのショートカットはぶつからない。Line は dd.mep と dd.struct、Section は dd.struct と acme.beam-opt が書くので表示する
+    let w = |c: &str, p: &[&str]| Conflict::Write {
+        component: c.into(),
+        plugins: p.iter().map(|x| x.to_string()).collect(),
+    };
+    // 土木(dd.civil)は橋・擁壁・埋設管の形状と、橋の構造モデルのために、既存の形状・構造の component を書く
     assert_eq!(
         h.conflicts(),
         [
-            // 住宅の器具(衛生器具・電気器具)は工場の設備と同じ Equipment・Transform を置き、系統(System)は設備と電気が書く
-            Conflict::Write {
-                component: "Equipment".into(),
-                plugins: vec!["dd.elec".into(), "dd.factory".into(), "dd.mep".into()]
-            },
-            // ダクトも構造の部材も Line(両端)を書く
-            Conflict::Write {
-                component: "Line".into(),
-                plugins: vec!["dd.mep".into(), "dd.struct".into()]
-            },
-            Conflict::Write {
-                component: "Section".into(),
-                plugins: vec!["dd.struct".into(), "acme.beam-opt".into()]
-            },
-            Conflict::Write {
-                component: "System".into(),
-                plugins: vec!["dd.elec".into(), "dd.mep".into()]
-            },
-            Conflict::Write {
-                component: "Transform".into(),
-                plugins: vec!["dd.elec".into(), "dd.factory".into(), "dd.mep".into()]
-            }
+            w("BeamLoad", &["dd.civil", "dd.struct"]),
+            w("Diameter", &["dd.civil", "dd.mep"]),
+            w("EndCond", &["dd.civil", "dd.struct"]),
+            w("Equipment", &["dd.elec", "dd.factory", "dd.mep"]),
+            w("Line", &["dd.civil", "dd.mep", "dd.struct"]),
+            w("Load", &["dd.civil", "dd.struct"]),
+            w("Section", &["dd.civil", "dd.struct", "acme.beam-opt"]),
+            w("Size", &["dd.civil", "dd.mep"]),
+            w("System", &["dd.civil", "dd.elec", "dd.mep"]),
+            w("Transform", &["dd.civil", "dd.elec", "dd.factory", "dd.mep"]),
         ]
     );
     let r = h.registry();
@@ -329,11 +322,14 @@ fn disabling_removes_contributions() {
     assert!(h.menus().iter().all(|(p, _)| *p != "dd.struct"));
     // ほかのワークスペースの arch.sectionview の構造タブ分のメニューは dd.arch のものなので残る
     assert!(h.menus().iter().any(|(_, m)| m.at == "ribbon/struct/図面"));
-    // 構造が無効になれば Line・Section の書き込みの衝突は消える(住宅の器具の衝突は残る)
+    // dd.struct を外すと、構造の component を書く重なりは消える(形状の component は土木・設備・工場の重なりが残る)
     assert!(
+        h.conflicts().iter().all(|c| match c {
+            Conflict::Write { plugins, .. } => !plugins.iter().any(|p| p == "dd.struct"),
+            _ => false,
+        }),
+        "{:?}",
         h.conflicts()
-            .iter()
-            .all(|c| !matches!(c, Conflict::Write { component, .. } if component == "Line" || component == "Section"))
     );
     let mut doc = Document::new();
     assert!(
@@ -514,7 +510,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 164 + 1000);
+    assert_eq!(h.registry().len(), 177 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

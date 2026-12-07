@@ -78,6 +78,12 @@ title = "除外ルール"
 description = "Kind-Kind をカンマ区切り。省略すると接合の組を除く"
 
 [[contributes.commands.args]]
+name = "only"
+type = "string"
+title = "名前で絞る"
+description = "名前のワイルドカード(例: 重機*)。その要素が絡む干渉だけを出す"
+
+[[contributes.commands.args]]
 name = "target"
 type = "integer"
 title = "干渉の ID"

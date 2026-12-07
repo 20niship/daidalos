@@ -71,9 +71,9 @@ impl Wall {
         b.inflate(self.thickness + EPS)
     }
 
-    /// 高さの範囲が重なるか(上下の階で平面が同じ壁どうしは取り合わない)
+    /// 下端と高さがそろっているか。取り合い(L 字・T 字)は同じ高さの壁どうしだけで、床版の上の高欄のように積んだ壁・高さの違う壁は削り合わない
     fn shares_height(&self, o: &Wall) -> bool {
-        self.base < o.base + o.height - EPS && o.base < self.base + self.height - EPS
+        (self.base - o.base).abs() < EPS && (self.height - o.height).abs() < EPS
     }
 
     /// 接する壁の厚さの半分だけ端を延ばす(L 字・T 字の角を埋める)
@@ -96,7 +96,7 @@ pub fn wall_plan(me: u64, wall: &Wall, others: &[(u64, Wall)]) -> MultiPolygon<f
     let mut plan = MultiPolygon(vec![wall.rect(wall.extension(me, others))]);
     let bounds = wall.bounds();
     for (j, o) in others.iter().filter(|(j, _)| *j != me) {
-        if !bounds.intersects(&o.bounds()) || !wall.shares_height(o) {
+        if !wall.shares_height(o) || !bounds.intersects(&o.bounds()) {
             continue;
         }
         let (i_on, j_on) = (wall.ends_on(o).contains(&true), o.ends_on(wall).contains(&true));

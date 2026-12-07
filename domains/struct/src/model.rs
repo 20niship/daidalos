@@ -203,10 +203,19 @@ pub fn build(doc: &Document, pin_base: bool) -> Result<Frame, String> {
         (m.i, m.j) = *e;
     }
     let zmin = nodes.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+    // 柱脚 = 柱の下端の節点で、他の柱の上端でないもの。地形で柱脚の高さが違っても(橋脚など)全部支点にする
+    let (mut bases, mut tops) = (Vec::new(), Vec::new());
+    for (m, e) in mem.iter().zip(&ends) {
+        if m.kind == Kind::Column {
+            let (lo, hi) = if m.p[0][2] <= m.p[1][2] { (e.0, e.1) } else { (e.1, e.0) };
+            bases.push(lo);
+            tops.push(hi);
+        }
+    }
     let supports = nodes
         .iter()
         .enumerate()
-        .filter(|(_, p)| p[2] < zmin + 1e-6)
+        .filter(|(i, p)| p[2] < zmin + 1e-6 || (bases.contains(i) && !tops.contains(i)))
         .map(|(i, _)| {
             (
                 i,

@@ -327,7 +327,7 @@ impl App {
     pub fn new_project(&mut self, kind: &str) {
         let (title, m) = match kind {
             "arch" => ("新規(意匠)", domains::arch_blank()),
-            "road" => ("新規(土木)", domains::road_blank()),
+            "road" | "civil" => ("新規(土木)", domains::road_blank()),
             "mech" => ("新規(機械)", domains::mech_blank()),
             "empty" => ("新規(空)", domains::road_blank()),
             _ => ("新規(工場)", domains::factory_blank()),
@@ -970,6 +970,10 @@ impl App {
                         // 同じ系統図をもう一度呼ぶと平面図に戻す
                         self.sheet_kind =
                             (self.sheet_kind.as_deref() != Some(k) || k.starts_with("elec")).then(|| k.to_string());
+                        // 図面は平面図の枠に出すので、3D のままなら切り替える
+                        if k.starts_with("civil:") && self.layout == Layout::ThreeD {
+                            self.layout = Layout::Plan;
+                        }
                         self.plan = None;
                         self.sheet = None;
                         // 機械設計の図面は 3D の代わりに全面で出す
@@ -1111,6 +1115,7 @@ impl App {
     fn domain_sheet(&self) -> Option<Vec<daidalos_view::Item>> {
         let k = self.sheet_kind.as_deref();
         match self.workspace.as_str() {
+            "civil" => daidalos_civil::sheet_of(&self.doc, k.filter(|k| k.starts_with("civil:"))?),
             "cfd" => daidalos_cfd::sheet(&self.doc, k.unwrap_or("cfd:contour")),
             "env" => daidalos_env::sheet(&self.doc, k.unwrap_or("env:isochrone")),
             "render" => daidalos_rd::sheet(&self.doc, &self.render),
@@ -1139,9 +1144,14 @@ impl App {
         if self.plan.is_none() {
             self.plan = Some(match self.section_cut {
                 Some((a, b)) => daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE),
-                None if self.workspace == "civil" && daidalos_civil::sheet(&self.doc).is_some() => Drawing {
-                    items: daidalos_civil::sheet(&self.doc).expect("確認済み"),
-                },
+                None if self.workspace == "civil"
+                    && !self.sheet_kind.as_deref().is_some_and(|k| k.starts_with("civil:"))
+                    && daidalos_civil::sheet(&self.doc).is_some() =>
+                {
+                    Drawing {
+                        items: daidalos_civil::sheet(&self.doc).expect("確認済み"),
+                    }
+                }
                 None if self.domain_sheet().is_some() => Drawing {
                     items: self.domain_sheet().expect("確認済み"),
                 },
@@ -1157,6 +1167,22 @@ impl App {
                     } else {
                         self.plan_level
                     };
+                    // レベルがなく、切断面(0 + 1 m)が形状の高さの範囲の外(標高の高い土木のモデル)なら、範囲の中ほどで切る
+                    let no_level = !self.doc.query::<&Kind>().iter().any(|k| *k == Kind::Level);
+                    let (zlo, zhi) = self
+                        .doc
+                        .query::<&daidalos_geom::Geometry>()
+                        .iter()
+                        .filter(|g| g.bounds.min[2].is_finite())
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), g| {
+                            (a.min(g.bounds.min[2]), b.max(g.bounds.max[2]))
+                        });
+                    let cut =
+                        if no_level && zlo < zhi && !(zlo..=zhi).contains(&(cut + daidalos_view::plan::CUT_HEIGHT)) {
+                            (zlo + zhi) / 2.0 - daidalos_view::plan::CUT_HEIGHT
+                        } else {
+                            cut
+                        };
                     let mut d = daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, cut, SCALE);
                     // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
                     let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE, self.plan_level);

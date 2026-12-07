@@ -9,6 +9,7 @@ pub mod gltf;
 pub mod ifc;
 pub mod import;
 pub mod landxml;
+pub mod pdf;
 pub mod rvt;
 pub mod step;
 

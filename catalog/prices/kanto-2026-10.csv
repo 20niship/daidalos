@@ -57,3 +57,22 @@ elec.light,電気,照明器具,灯,9500
 elec.switch,電気,スイッチ,個,4500
 elec.panel,電気,分電盤,面,120000
 elec.wire,電気,VVF 電線,m,420
+civ.cut,土工,切土,m³,1500
+civ.fill,土工,盛土,m³,2200
+civ.pave.as,舗装,アスファルト舗装(表層・基層),m²,4200
+civ.pave.base,舗装,路盤工,m²,3600
+civ.br.girder,橋梁,鋼主桁,t,520000
+civ.br.pier,橋梁,鋼製橋脚・橋台柱・横梁,t,480000
+civ.br.deck,橋梁,RC 床版,m³,68000
+civ.br.parapet,橋梁,高欄,m,92000
+civ.br.bearing,橋梁,支承,基,450000
+civ.br.foot,橋梁,フーチング,m³,42000
+civ.br.abut,橋梁,橋台躯体,m³,46000
+civ.rebar,橋梁,鉄筋(概算),t,168000
+civ.wall,擁壁,擁壁コンクリート,m³,52000
+civ.culvert,排水,ボックスカルバート,m³,78000
+civ.lamp,電気,道路照明(LED 100 W),基,820000
+pipe.ガス,埋設,ガス管 PE,m,21000
+pipe.上水,埋設,上水管 DIP,m,36000
+pipe.下水,埋設,下水管 ヒューム管,m,54000
+pipe.雨水,埋設,雨水管 ヒューム管,m,49000
