@@ -131,6 +131,45 @@ impl Shell {
             .map(str::trim)
             .filter(|l| !l.is_empty() && !l.starts_with('#'))
         {
+            // GUI の経路(ダイアログのフォーム → 実行)で台本を再生する行。`open <id>`・`fill <引数> <文字列>`・`fillj <引数> <JSON>`・`submit`
+            let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+            match verb {
+                "open" => {
+                    self.run(rest.trim());
+                    continue;
+                }
+                "fill" | "fillj" => {
+                    let (name, v) = rest.split_once(' ').unwrap_or((rest, ""));
+                    let Some(d) = self.dialog.as_mut() else {
+                        eprintln!("{line}: ダイアログが開いていません");
+                        continue;
+                    };
+                    let r = if verb == "fill" {
+                        d.form.set_json(name, &serde_json::Value::String(v.trim().into()))
+                    } else {
+                        serde_json::from_str(v).map_err(|e| e.to_string()).and_then(|j| d.form.set_json(name, &j))
+                    };
+                    if let Err(e) = r {
+                        eprintln!("{line}: {e}");
+                    }
+                    continue;
+                }
+                "submit" => {
+                    if let Some(d) = self.dialog.take() {
+                        match d.collect() {
+                            Ok(a) => {
+                                self.run_args(&d.id, a);
+                                if let Some(e) = self.app.last_error.take() {
+                                    eprintln!("{}: {e}", d.id);
+                                }
+                            }
+                            Err(e) => eprintln!("{}: {e}", d.id),
+                        }
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             match line.strip_prefix("cmd ") {
                 // コマンドはシェルの経路(ログ・下ペインの切替)を通す
                 Some(rest) => {

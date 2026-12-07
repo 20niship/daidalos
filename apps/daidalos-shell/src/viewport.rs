@@ -362,6 +362,41 @@ impl Shell {
             p.rect_stroke(r, 0.0, Stroke::new(1.2, col), egui::StrokeKind::Inside);
         }
         self.cursor = hover.and_then(|p| self.world_at(rel(p), rel_y(p)));
+        // 右クリックメニュー: 作図中は確定・取消、それ以外は選択に応じた「修正」のコマンド
+        let mut picked: Option<String> = None;
+        let mut key: Option<&str> = None;
+        let tool = self.app.tool.is_some();
+        resp.context_menu(|ui| {
+            if tool {
+                if ui.button("確定(Enter)").clicked() {
+                    key = Some("Enter");
+                }
+                if ui.button("取消(Esc)").clicked() {
+                    key = Some("Esc");
+                }
+            } else {
+                for (id, title, ok) in context_items(&self.rb) {
+                    if ui.add_enabled(ok, egui::Button::new(title)).clicked() {
+                        picked = Some(id);
+                    }
+                }
+                ui.separator();
+                for (k, label) in [("H", "選択を隠す(H)"), ("I", "選択だけを表示(I)"), ("U", "隠したものを戻す(U)")] {
+                    if ui.button(label).clicked() {
+                        key = Some(k);
+                    }
+                }
+            }
+            if picked.is_some() || key.is_some() {
+                ui.close();
+            }
+        });
+        if let Some(k) = key {
+            self.app.event(Input::Key(k.into()));
+        }
+        if let Some(id) = picked {
+            self.run(&id);
+        }
         self.vertical_tools(ui, t, rect);
         self.nav_cube(ui, t, rect);
     }
@@ -516,4 +551,14 @@ fn flat(ui: &mut Ui, t: &Theme, label: &str, on: bool) -> egui::Response {
         if on { t.accent.color() } else { t.mute.color() },
     );
     resp
+}
+
+/// 右クリックメニューの項目(コマンド ID・名前・使えるか)。選択に応じた「修正」のコマンドと共通の編集
+pub fn context_items(rb: &crate::ribbon::Ribbon) -> Vec<(String, String, bool)> {
+    rb.context
+        .iter()
+        .flat_map(|(_, gs)| gs.iter().flat_map(|g| g.buttons.iter()))
+        .filter(|b| !matches!(b.id.as_str(), "core.undo" | "core.redo"))
+        .map(|b| (b.id.clone(), b.title.clone(), b.implemented && b.disabled.is_none()))
+        .collect()
 }

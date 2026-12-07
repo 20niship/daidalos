@@ -33,6 +33,7 @@ impl Shell {
     pub fn title_bar(&mut self, ui: &mut Ui, t: &Theme) {
         let mut next_theme = None;
         let mut open_palette = false;
+        let mut toggle_file = false;
         let mut quick: Option<&'static str> = None;
         Panel::top("title")
             .exact_size(TITLE_H)
@@ -54,6 +55,9 @@ impl Shell {
                     bold(16.0),
                     t.accent_ink.color(),
                 );
+                if hit(ui, app, "appbtn").on_hover_text("ファイルメニュー").clicked() {
+                    toggle_file = true;
+                }
                 // クイックアクセス: 26x26、間 1px
                 let mut x = app.right() + 8.0;
                 for (id, icon, tip) in [
@@ -148,6 +152,9 @@ impl Shell {
                 text(&p, pos2(sx, cy), Align2::LEFT_CENTER, a, bold(st::F_BODY), ink);
                 text(&p, pos2(sx + wa, cy), Align2::LEFT_CENTER, b, body(st::F_BODY), mute);
             });
+        if toggle_file {
+            self.file_menu = !self.file_menu;
+        }
         if let Some(id) = quick {
             self.run(id);
         }
@@ -876,4 +883,119 @@ fn ribbon_small(ui: &mut Ui, t: &Theme, b: &Button, r: Rect) -> Response {
         st::dim(t.ink.color(), on),
     );
     tooltip(resp, b)
+}
+
+/// ファイルメニューの項目(表示名・コマンド ID・引数)。`None` の ID は区切り
+pub fn file_menu_items() -> Vec<(&'static str, Option<(&'static str, serde_json::Value)>)> {
+    use serde_json::json;
+    let mut v = vec![];
+    for (n, k) in [("意匠", "arch"), ("工場", "factory"), ("土木", "road"), ("機械", "mech"), ("プラント", "plant"), ("空", "empty")] {
+        v.push((n, Some(("core.new", json!({"kind": k})))));
+    }
+    v.push(("", None));
+    v.push(("開く…", Some(("core.open", serde_json::Value::Null))));
+    v.push(("保存", Some(("core.save", serde_json::Value::Null))));
+    v.push(("名前を付けて保存…", Some(("core.saveas", serde_json::Value::Null))));
+    v.push(("", None));
+    for (n, id) in [("IFC を書き出す…", "io.ifc"), ("DXF を書き出す…", "io.dxf"), ("glTF を書き出す…", "io.gltf"), ("図面一式を書き出す…", "io.drawings")] {
+        v.push((n, Some((id, serde_json::Value::Null))));
+    }
+    v
+}
+
+impl Shell {
+    /// 未保存の変更を捨てる操作は確認してから実行する
+    pub fn request(&mut self, id: &str, args: serde_json::Value) {
+        if matches!(id, "core.new" | "core.open") && self.app.unsaved() {
+            self.confirm = Some((id.into(), args));
+        } else if args.is_null() {
+            self.run(id);
+        } else {
+            self.run_args(id, args);
+        }
+    }
+
+    pub fn file_menu_ui(&mut self, ctx: &egui::Context) {
+        let mut act: Option<(String, serde_json::Value)> = None;
+        let mut help = false;
+        if self.file_menu {
+            let r = egui::Area::new(Id::unique("file_menu"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(pos2(0.0, TITLE_H))
+                .show(ctx, |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.set_min_width(190.0);
+                        ui.label("新規プロジェクト");
+                        for (name, a) in file_menu_items() {
+                            match a {
+                                None => {
+                                    ui.separator();
+                                }
+                                Some((id, args)) => {
+                                    let label = if id == "core.new" { format!("   {name}") } else { name.to_string() };
+                                    if ui.button(label).clicked() {
+                                        act = Some((id.into(), args));
+                                    }
+                                }
+                            }
+                        }
+                        ui.separator();
+                        if ui.button("操作のヘルプ").clicked() {
+                            help = true;
+                        }
+                    });
+                });
+            if act.is_some() || help || (ctx.input(|i| i.pointer.any_click()) && !r.response.contains_pointer() && !r.response.clicked()) {
+                // 開いた直後のクリック(アプリボタン)では閉じない
+                if act.is_some() || help || ctx.input(|i| i.pointer.interact_pos().is_some_and(|p| p.y > TITLE_H)) {
+                    self.file_menu = false;
+                }
+            }
+        }
+        if help {
+            self.help_open = true;
+        }
+        if let Some((id, args)) = act {
+            self.request(&id, args);
+        }
+        if self.help_open {
+            let mut open = true;
+            egui::Window::new("操作のヘルプ").open(&mut open).collapsible(false).show(ctx, |ui| {
+                for l in daidalos_viewer::HELP_LINES {
+                    ui.label(l);
+                }
+            });
+            self.help_open = open;
+        }
+        if let Some((id, args)) = self.confirm.clone() {
+            let mut done = false;
+            egui::Window::new("未保存の変更があります")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label("今のモデルには保存していない変更があります。破棄して続けますか?");
+                    ui.horizontal(|ui| {
+                        if ui.button("破棄して続ける").clicked() {
+                            done = true;
+                            if args.is_null() {
+                                self.run(&id);
+                            } else {
+                                self.run_args(&id, args.clone());
+                            }
+                        }
+                        if ui.button("先に保存").clicked() {
+                            done = true;
+                            self.run("core.save");
+                        }
+                        if ui.button("キャンセル").clicked() {
+                            done = true;
+                        }
+                    });
+                });
+            if done {
+                self.confirm = None;
+            }
+        }
+    }
 }

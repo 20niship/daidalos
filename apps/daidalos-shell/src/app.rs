@@ -42,6 +42,8 @@ pub(crate) enum Bottom {
     /// 建具表・DES の結果など、ドメインの表
     Table,
     Python,
+    /// 操作履歴(再実行・台本として保存)
+    History,
 }
 
 pub(crate) struct PaletteState {
@@ -78,6 +80,12 @@ pub(crate) struct Shell {
     pub last_args: HashMap<String, serde_json::Value>,
     /// 実行したコマンドと引数の履歴(操作履歴パネル・再実行・スクリプト書き出し)
     pub history: Vec<(String, serde_json::Value)>,
+    /// アプリボタンのファイルメニューを開いているか
+    pub file_menu: bool,
+    /// 未保存の変更を捨てる操作の確認待ち(コマンド ID と引数)
+    pub confirm: Option<(String, serde_json::Value)>,
+    /// ヘルプ(操作体系)を開いているか
+    pub help_open: bool,
     pub cmd_query: String,
     pub tabs: Vec<DocTab>,
     pub tab: usize,
@@ -178,6 +186,9 @@ impl Shell {
             dialog_hidden: None,
             last_args: HashMap::new(),
             history: Vec::new(),
+            file_menu: false,
+            confirm: None,
+            help_open: false,
             cmd_query: String::new(),
             tabs: vec![DocTab {
                 name: first.view.clone(),
@@ -549,6 +560,7 @@ impl eframe::App for Shell {
             }))
             .show(ui, |ui| self.center(ui, &t));
         self.palette_window(&ctx, &t);
+        self.file_menu_ui(&ctx);
         if let Some(mut d) = self.dialog.take() {
             let mut open = true;
             match d.show(&ctx, &mut open) {

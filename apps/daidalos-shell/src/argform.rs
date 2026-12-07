@@ -137,6 +137,7 @@ impl Form {
         self.args.iter().position(|a| a.name == name)
     }
 
+    #[cfg(test)]
     pub fn text_mut(&mut self, name: &str) -> Option<&mut String> {
         let i = self.index(name)?;
         match &mut self.vals[i] {

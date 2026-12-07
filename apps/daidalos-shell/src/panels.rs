@@ -428,6 +428,7 @@ impl Shell {
                 (Bottom::Log, "ジョブ・ログ"),
                 (Bottom::Table, "表・結果"),
                 (Bottom::Python, "Python コンソール"),
+                (Bottom::History, "操作履歴"),
             ] {
                 let on = self.bottom == b;
                 let f = if on { bold(st::F_BODY) } else { body(st::F_BODY) };
@@ -497,6 +498,7 @@ impl Shell {
                     self.declui_actions(acts);
                 }
                 Bottom::Python => self.python_pane(ui, t),
+                Bottom::History => self.history_pane(ui),
             }
         });
     }
@@ -1101,3 +1103,39 @@ fn note(ui: &mut Ui, t: &Theme, s: &str) {
 
 /// 何も選んでいないときの見出しと行(名前・値・チップ)
 type LiveIdle = (String, Vec<(String, String, Option<inspector::Chip>)>);
+
+impl Shell {
+    /// 操作履歴: 再実行・台本として保存(examples と同じ `cmd <id> <JSON>` の形)
+    fn history_pane(&mut self, ui: &mut Ui) {
+        let mut rerun: Option<usize> = None;
+        ui.horizontal(|ui| {
+            if ui.button("台本として保存…").clicked()
+                && let Some(p) = rfd::FileDialog::new().set_file_name("session.txt").save_file()
+            {
+                let r = std::fs::write(&p, crate::history::script(&self.history));
+                self.app.status = match r {
+                    Ok(()) => format!("操作履歴を {} に保存した", p.display()),
+                    Err(e) => format!("保存できない: {e}"),
+                };
+            }
+            if ui.button("履歴を消す").clicked() {
+                self.history.clear();
+            }
+            ui.label(format!("{} 件", self.history.len()));
+        });
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for (i, (id, a)) in self.history.iter().enumerate().rev() {
+                ui.horizontal(|ui| {
+                    if ui.small_button("再実行").clicked() {
+                        rerun = Some(i);
+                    }
+                    ui.monospace(crate::history::line(id, a));
+                });
+            }
+        });
+        if let Some(i) = rerun {
+            let (id, a) = self.history[i].clone();
+            self.run_args(&id, a);
+        }
+    }
+}

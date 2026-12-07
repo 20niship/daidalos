@@ -7,6 +7,7 @@ mod argform;
 mod chrome;
 #[cfg(test)]
 mod gui_parity;
+mod history;
 mod icons;
 pub mod inspector;
 pub mod layout;

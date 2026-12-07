@@ -138,3 +138,101 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod replay {
+    use std::collections::BTreeMap;
+
+    use daidalos_viewer::App;
+    use serde_json::Value;
+
+    use crate::argdialog::ArgDialog;
+
+    fn digest(app: &App) -> BTreeMap<(u64, String), Vec<u8>> {
+        let mut m = BTreeMap::new();
+        for id in app.doc.elements() {
+            for c in app.doc.component_names(id) {
+                if let Some(b) = app.doc.encode(id, &c) {
+                    m.insert((id.0, c), b);
+                }
+            }
+        }
+        m
+    }
+
+    fn settle(app: &mut App) {
+        for _ in 0..2400 {
+            if !app.busy() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            app.pump_jobs();
+        }
+    }
+
+    fn lines(name: &str, tag: &str) -> Vec<String> {
+        let r = daidalos_viewer::repo();
+        let data = std::env::temp_dir().join(format!("daidalos-gui-replay-{tag}"));
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::read_to_string(r.join("examples").join(name))
+            .unwrap()
+            .replace("$DATA", &data.to_string_lossy())
+            .replace("examples/", &format!("{}/examples/", r.display()))
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(String::from)
+            .collect()
+    }
+
+    /// 台本を、(a) そのまま実行した場合と (b) 各 `cmd` 行をダイアログのフォームに入れて集めた引数で実行した場合で、同じモデルになる
+    fn same_model(name: &str, ws: &str, tag: &str) {
+        let (mut a, mut b) = (App::factory2((1000, 700)), App::factory2((1000, 700)));
+        a.workspace = ws.into();
+        b.workspace = ws.into();
+        for l in lines(name, &format!("{tag}-a")) {
+            let _ = a.run_line(&l);
+            settle(&mut a);
+        }
+        for l in lines(name, &format!("{tag}-b")) {
+            let Some(rest) = l.strip_prefix("cmd ") else {
+                let _ = b.run_line(&l);
+                settle(&mut b);
+                continue;
+            };
+            let (id, json) = rest.split_once(' ').unwrap_or((rest, ""));
+            let args: Value = if json.trim().is_empty() { Value::Null } else { serde_json::from_str(json).unwrap() };
+            let schema = b.host().registry().get(id).map(|c| (c.title.clone(), c.args_schema.0.clone()));
+            let gui = match schema.and_then(|(t, s)| ArgDialog::new(id, &t, &s)) {
+                Some(mut d) if args.as_object().is_some_and(|m| !m.is_empty()) => {
+                    d.form.set_all(&args).unwrap();
+                    d.collect().unwrap_or(args.clone())
+                }
+                _ => args.clone(),
+            };
+            b.command_args(id, gui);
+            settle(&mut b);
+        }
+        assert!(a.doc.elements().len() > 20, "{tag}: 要素が少ない");
+        assert_eq!(a.doc.elements().len(), b.doc.elements().len(), "{tag}: 要素数");
+        let (da, db) = (digest(&a), digest(&b));
+        // 点群は合成スキャンの乱数で毎回違うので比べない(要素数は上で比べている)
+        let diff: Vec<_> = da.iter().filter(|(k, v)| k.1 != "PointCloud" && db.get(*k) != Some(v)).map(|(k, _)| k.clone()).take(5).collect();
+        assert!(diff.is_empty(), "{tag}: GUI フォーム経由とスクリプトでモデルが違う {diff:?}");
+    }
+
+    #[test]
+    fn house_via_forms_equals_script() {
+        same_model("house/house.txt", "arch", "house");
+    }
+
+    #[test]
+    fn plant_via_forms_equals_script() {
+        same_model("plant/plant.txt", "factory", "plant");
+    }
+
+    #[test]
+    fn road_via_forms_equals_script() {
+        same_model("civil2/civil2.txt", "civil", "civil2");
+    }
+}
