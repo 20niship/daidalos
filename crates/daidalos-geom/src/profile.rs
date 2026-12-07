@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use crate::q;
 
 /// 円の分割数
-// ponytail: 固定。大径の配管で粗ければ径に応じて増やす
 pub const CIRCLE_SEGMENTS: usize = 16;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -83,10 +82,16 @@ impl Profile {
                 [-w / 2.0, h / 2.0],
             ]
         };
+        // 大径(塔・タンク)は多角形が目立つので、径に応じて分割を増やす
         let circle = |r: f64| -> Vec<[f64; 2]> {
-            (0..CIRCLE_SEGMENTS)
+            let n = match r {
+                r if r <= 0.15 => CIRCLE_SEGMENTS,
+                r if r <= 0.5 => CIRCLE_SEGMENTS * 3 / 2,
+                _ => CIRCLE_SEGMENTS * 2,
+            };
+            (0..n)
                 .map(|i| {
-                    let a = TAU * i as f64 / CIRCLE_SEGMENTS as f64;
+                    let a = TAU * i as f64 / n as f64;
                     [r * a.cos(), r * a.sin()]
                 })
                 .collect()

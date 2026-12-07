@@ -11,6 +11,8 @@ pub enum ArgType {
     Number,
     Integer,
     Boolean,
+    /// 配列・オブジェクトなど JSON の値そのもの(Python では `Any`)
+    Json,
 }
 
 impl ArgType {
@@ -20,6 +22,7 @@ impl ArgType {
             ArgType::Number => "number",
             ArgType::Integer => "integer",
             ArgType::Boolean => "boolean",
+            ArgType::Json => "json",
         }
     }
 
@@ -29,6 +32,7 @@ impl ArgType {
             ArgType::Number => "float",
             ArgType::Integer => "int",
             ArgType::Boolean => "bool",
+            ArgType::Json => "Any",
         }
     }
 
@@ -38,6 +42,7 @@ impl ArgType {
             ArgType::Number => v.is_number(),
             ArgType::Integer => v.is_i64() || v.is_u64(),
             ArgType::Boolean => v.is_boolean(),
+            ArgType::Json => true,
         }
     }
 }
@@ -76,7 +81,9 @@ impl ArgSchema {
         let mut props = Map::new();
         for a in &self.0 {
             let mut p = Map::new();
-            p.insert("type".into(), json!(a.ty.json()));
+            if a.ty != ArgType::Json {
+                p.insert("type".into(), json!(a.ty.json()));
+            }
             if !a.title.is_empty() {
                 p.insert("title".into(), json!(a.title));
             }
