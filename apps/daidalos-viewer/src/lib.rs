@@ -953,7 +953,12 @@ impl App {
         } else {
             ViewKind::ThreeD
         };
+        // 空のモデルでは視点が NaN になり、保存(JSON)できない
+        let finite = serde_json::to_value(self.view.to_def(kind, SCALE as u32))
+            .and_then(serde_json::from_value::<daidalos_view::ViewDef>)
+            .is_ok();
         self.status = match (op, found) {
+            ("save" | "duplicate", _) if !finite => "ビューを保存できません(モデルが空で視点が定まっていません)".into(),
             ("save", _) => {
                 let n = if name.is_empty() {
                     format!("ビュー {}", views.len() + 1)
