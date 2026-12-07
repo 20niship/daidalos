@@ -7,7 +7,7 @@ mod args;
 mod search;
 mod when;
 
-pub use args::{Arg, ArgSchema, ArgType};
+pub use args::{Arg, ArgSchema, ArgType, Column, Item};
 pub use daidalos_core::Source;
 pub use search::Hit;
 pub use when::{CmpOp, Context, Expr, Value, WhenError, kind_label};
@@ -63,6 +63,8 @@ pub struct Command {
     pub plugin: String,
     /// 常にジョブで実行する(DES など時間のかかる解析)。結果は `NativePlugin::job` が返す
     pub job: bool,
+    /// 引数があるときに引数ダイアログを出す(偽は、ボタンで直接始める作図ツールなど)
+    pub dialog: bool,
 }
 
 impl Command {
@@ -83,6 +85,7 @@ impl Command {
             tier: Tier::Native,
             plugin: plugin.into(),
             job: false,
+            dialog: true,
         }
     }
 
@@ -155,6 +158,11 @@ impl<'a> Exec<'a> {
             Mode::Tx(tx) => tx.doc(),
             Mode::Doc(d) => d,
         }
+    }
+
+    /// 任意の component を変換する編集コマンド用。書き込みの宣言が `*`(全 component)のコマンドだけが使える
+    pub fn edit(&mut self) -> Result<&mut Tx<'a>, CommandError> {
+        self.tx("*")
     }
 
     fn tx(&mut self, component: &str) -> Result<&mut Tx<'a>, CommandError> {

@@ -3,11 +3,12 @@
 mod arrow;
 pub mod components;
 mod document;
+pub mod edit;
 mod registry;
 
 pub use bevy_ecs;
 pub use document::{Change, ChangeSet, Dirty, DocQuery, Document, Op, OpRecord, Proposed, Snapshot, Source, Tx};
-pub use registry::ComponentInfo;
+pub use registry::{ComponentInfo, Coord};
 
 use bevy_ecs::component::Component;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};

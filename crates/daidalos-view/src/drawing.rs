@@ -207,6 +207,55 @@ impl Drawing {
         (lo, hi)
     }
 
+    /// 矩形 `lo`〜`hi` で選ぶ要素。窓選択(`crossing` が偽)は外接箱が矩形に収まるもの、交差選択は外接箱が触れるもの
+    pub fn select_rect(&self, lo: P2, hi: P2, crossing: bool) -> Vec<ElementId> {
+        let mut boxes: Vec<(ElementId, P2, P2)> = Vec::new();
+        for it in &self.items {
+            let Some(id) = it.id else { continue };
+            let mut pts: Vec<P2> = Vec::new();
+            let mut pad = 0.0;
+            match &it.shape {
+                Shape::Line { a, b, .. } => pts.extend([*a, *b]),
+                Shape::Fill { rings, .. } => pts.extend(rings.iter().flatten().copied()),
+                Shape::Circle { c, r, .. } => {
+                    pts.push(*c);
+                    pad = *r;
+                }
+                Shape::Text { .. } => continue,
+            }
+            if pts.is_empty() {
+                continue;
+            }
+            let (mut a, mut b) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+            for p in pts {
+                for k in 0..2 {
+                    a[k] = a[k].min(p[k] - pad);
+                    b[k] = b[k].max(p[k] + pad);
+                }
+            }
+            match boxes.iter_mut().find(|x| x.0 == id) {
+                Some(x) => {
+                    for k in 0..2 {
+                        x.1[k] = x.1[k].min(a[k]);
+                        x.2[k] = x.2[k].max(b[k]);
+                    }
+                }
+                None => boxes.push((id, a, b)),
+            }
+        }
+        boxes
+            .into_iter()
+            .filter(|(_, a, b)| {
+                if crossing {
+                    (0..2).all(|k| a[k] <= hi[k] && b[k] >= lo[k])
+                } else {
+                    (0..2).all(|k| a[k] >= lo[k] && b[k] <= hi[k])
+                }
+            })
+            .map(|x| x.0)
+            .collect()
+    }
+
     /// `p` の要素。手前(後に描いたもの)から探す。`tol` は図面の単位
     pub fn pick(&self, p: P2, tol: f64) -> Option<ElementId> {
         self.items.iter().rev().filter(|it| it.id.is_some()).find_map(|it| {

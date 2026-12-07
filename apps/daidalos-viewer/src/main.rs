@@ -230,6 +230,7 @@ impl ApplicationHandler for Win {
             WindowEvent::ModifiersChanged(m) => Some(Input::Modifiers {
                 shift: m.state().shift_key(),
                 ctrl: m.state().control_key(),
+                alt: m.state().alt_key(),
             }),
             WindowEvent::CursorMoved { position, .. } => {
                 s.cursor = [position.x, position.y];

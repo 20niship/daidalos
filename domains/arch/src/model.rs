@@ -254,11 +254,21 @@ pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     daidalos_view::register(doc);
     [
-        doc.register::<WallDef>(c("Wall").unit(daidalos_units::Unit::M)),
+        doc.register::<WallDef>(
+            c("Wall")
+                .unit(daidalos_units::Unit::M)
+                .coords(&[("start", daidalos_core::Coord::Xy), ("end", daidalos_core::Coord::Xy)]),
+        ),
         doc.register::<WallType>(c("WallType")),
-        doc.register::<SlabDef>(c("Slab")),
-        doc.register::<RoofDef>(c("Roof")),
-        doc.register::<StairDef>(c("Stair")),
+        doc.register::<SlabDef>(c("Slab").coords(&[
+            ("outline", daidalos_core::Coord::XyList),
+            ("holes", daidalos_core::Coord::XyListList),
+        ])),
+        doc.register::<RoofDef>(c("Roof").coords(&[("outline", daidalos_core::Coord::XyList)])),
+        doc.register::<StairDef>(c("Stair").coords(&[
+            ("origin", daidalos_core::Coord::Xy),
+            ("dir", daidalos_core::Coord::RotZ),
+        ])),
         doc.register::<OpeningDef>(c("Opening")),
         doc.register::<Finish>(c("Finish")),
         doc.register::<RoomDef>(c("Room")),

@@ -16,7 +16,7 @@ use daidalos_geom::Spec;
 pub use build::{Built, HoleInfo, SolvedSketch, Step, build};
 pub use cmd::{COMMANDS, Mech, part_of, summary};
 pub use expr::{Params, eval};
-pub use part::{Feat, Feature, GEOM_INPUTS, PLUGIN, Param, Part, register, template};
+pub use part::{Feat, Feature, GEOM_INPUTS, PLUGIN, Param, Part, feature_names, register, template};
 pub use sketch::{Con, Ent, Region, Seg, Sketch, area, inside, poly};
 pub use view::{drawing, panel, side_panel};
 

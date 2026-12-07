@@ -34,10 +34,15 @@ pub struct Excavation {
 }
 
 pub fn register(doc: &mut Document) {
-    doc.register::<RcMember>(ComponentInfo::new("RcMember", PLUGIN))
-        .expect("重複しない");
-    doc.register::<Excavation>(ComponentInfo::new("Excavation", PLUGIN))
-        .expect("重複しない");
+    doc.register::<RcMember>(
+        ComponentInfo::new("RcMember", PLUGIN)
+            .coords(&[("start", daidalos_core::Coord::Xyz), ("end", daidalos_core::Coord::Xyz)]),
+    )
+    .expect("重複しない");
+    doc.register::<Excavation>(
+        ComponentInfo::new("Excavation", PLUGIN).coords(&[("outline", daidalos_core::Coord::XyList)]),
+    )
+    .expect("重複しない");
 }
 
 /// 形状の導出が読む component

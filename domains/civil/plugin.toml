@@ -40,6 +40,22 @@ name = "points"
 type = "string"
 title = "点列"
 description = "x,y,z x,y,z ..."
+format = "table"
+
+[[contributes.commands.args.columns]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args.columns]]
+name = "y"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args.columns]]
+name = "z"
+type = "number"
+title = "Z"
 
 [[contributes.commands.args]]
 name = "demo"
@@ -68,6 +84,28 @@ type = "string"
 title = "IP 列"
 description = "x,y,R,Ls x,y,R,Ls ...(始点・終点は x,y だけ)"
 required = true
+format = "table"
+pick = "polyline"
+
+[[contributes.commands.args.columns]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args.columns]]
+name = "y"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args.columns]]
+name = "r"
+type = "number"
+title = "R(半径)"
+
+[[contributes.commands.args.columns]]
+name = "ls"
+type = "number"
+title = "Ls(緩和曲線長)"
 
 [[contributes.commands.args]]
 name = "sta0"
@@ -104,6 +142,22 @@ type = "string"
 title = "PVI 列"
 description = "測点,計画高,縦断曲線長 ..."
 required = true
+format = "table"
+
+[[contributes.commands.args.columns]]
+name = "sta"
+type = "number"
+title = "測点"
+
+[[contributes.commands.args.columns]]
+name = "z"
+type = "number"
+title = "計画高"
+
+[[contributes.commands.args.columns]]
+name = "vcl"
+type = "number"
+title = "縦断曲線長"
 
 [[contributes.commands]]
 id = "civil.corridor"
@@ -707,6 +761,7 @@ name = "dir"
 type = "string"
 title = "出力先フォルダ"
 description = ""
+format = "dir"
 
 [[contributes.menus]]
 command = "civil.drawings"

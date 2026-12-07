@@ -80,7 +80,11 @@ pub fn h_section(name: &str) -> Option<(f64, f64)> {
 pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     [
-        doc.register::<Line>(c("Line").unit(Unit::M)),
+        doc.register::<Line>(
+            c("Line")
+                .unit(Unit::M)
+                .coords(&[("start", daidalos_core::Coord::Xyz), ("end", daidalos_core::Coord::Xyz)]),
+        ),
         doc.register::<Section>(c("Section")),
         doc.register::<Size>(c("Size").unit(Unit::M)),
         doc.register::<Load>(c("Load").unit(Unit::KN)),

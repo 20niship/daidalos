@@ -114,6 +114,7 @@ name = "sketch"
 type = "string"
 title = "スケッチ"
 description = "省略すると最後"
+ref = "mech.sketch"
 
 [[contributes.commands.args]]
 name = "type"
@@ -160,6 +161,7 @@ name = "sketch"
 type = "string"
 title = "スケッチ"
 description = "省略すると最後"
+ref = "mech.sketch"
 
 [[contributes.commands.args]]
 name = "depth"
@@ -207,6 +209,7 @@ name = "sketch"
 type = "string"
 title = "スケッチ"
 description = ""
+ref = "mech.sketch"
 
 [[contributes.commands.args]]
 name = "angle"
@@ -248,6 +251,7 @@ name = "sketch"
 type = "string"
 title = "スケッチ"
 description = ""
+ref = "mech.sketch"
 
 [[contributes.commands.args]]
 name = "thickness"
@@ -403,6 +407,7 @@ name = "source"
 type = "string"
 title = "元のフィーチャ"
 description = "穴・押し出し。省略すると最後"
+ref = "mech.feature"
 
 [[contributes.commands.args]]
 name = "nx"
@@ -450,6 +455,7 @@ name = "source"
 type = "string"
 title = "元のフィーチャ"
 description = "穴・押し出し。省略すると最後"
+ref = "mech.feature"
 
 [[contributes.commands.args]]
 name = "about"
@@ -478,6 +484,7 @@ name = "feature"
 type = "string"
 title = "フィーチャ"
 description = ""
+ref = "mech.feature"
 
 [[contributes.commands.args]]
 name = "off"
@@ -498,6 +505,7 @@ name = "feature"
 type = "string"
 title = "フィーチャ"
 description = ""
+ref = "mech.feature"
 
 [[contributes.commands.args]]
 name = "to"
@@ -518,6 +526,7 @@ name = "after"
 type = "string"
 title = "このフィーチャの後ろまで"
 description = "省略すると最後"
+ref = "mech.feature"
 
 [[contributes.commands]]
 id = "mech.delete"
@@ -531,6 +540,7 @@ name = "feature"
 type = "string"
 title = "フィーチャ"
 description = ""
+ref = "mech.feature"
 
 [[contributes.commands]]
 id = "mech.dpt"

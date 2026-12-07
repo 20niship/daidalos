@@ -132,6 +132,19 @@ type = "string"
 title = "定格荷重表"
 description = "半径:t をカンマ区切り"
 default = "10:120,20:70,30:45,40:30"
+format = "table"
+sep = ","
+col_sep = ":"
+
+[[contributes.commands.args.columns]]
+name = "r"
+type = "number"
+title = "作業半径(m)"
+
+[[contributes.commands.args.columns]]
+name = "t"
+type = "number"
+title = "定格荷重(t)"
 
 [[contributes.menus]]
 command = "con.4d"

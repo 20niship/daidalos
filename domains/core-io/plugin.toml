@@ -236,7 +236,7 @@ undo = false
 
 [[contributes.commands.args]]
 name = "dir"
-format = "path-save"
+format = "dir"
 type = "string"
 title = "出力先のフォルダ"
 description = "省略すると既定のフォルダの drawings"

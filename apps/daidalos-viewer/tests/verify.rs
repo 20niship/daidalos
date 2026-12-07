@@ -64,7 +64,10 @@ fn 全コマンドが未実装でもパニックでもない() {
     assert!(ids.len() > 100, "{}", ids.len());
     let mut bad = Vec::new();
     for (id, args, plugin) in ids {
-        if id.starts_with("core.save") || id.starts_with("core.open") {
+        if id.starts_with("core.save")
+            || id.starts_with("core.open")
+            || matches!(id.as_str(), "core.new" | "core.delete")
+        {
             continue;
         }
         // todo.md に計画済みの未実装(M9・M11・M12・法規パックの残り)

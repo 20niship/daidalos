@@ -36,12 +36,17 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
                 let &[x, y] = &nums[..] else { return Err(err()) };
                 let shift = cmd == "shift_click";
                 Step::Input(vec![
-                    Input::Modifiers { shift, ctrl: false },
+                    Input::Modifiers {
+                        shift,
+                        ctrl: false,
+                        alt: false,
+                    },
                     Input::Down(Button::Left, x, y),
                     Input::Up(Button::Left, x, y),
                     Input::Modifiers {
                         shift: false,
                         ctrl: false,
+                        alt: false,
                     },
                 ])
             }
@@ -127,12 +132,17 @@ impl Runner {
                 let id = app.element(&name).ok_or(format!("要素 {name} がありません"))?;
                 let p = app.screen_pos(id, plan).ok_or(format!("{name} は画面の外です"))?;
                 for e in [
-                    Input::Modifiers { shift, ctrl: false },
+                    Input::Modifiers {
+                        shift,
+                        ctrl: false,
+                        alt: false,
+                    },
                     Input::Down(Button::Left, p[0], p[1]),
                     Input::Up(Button::Left, p[0], p[1]),
                     Input::Modifiers {
                         shift: false,
                         ctrl: false,
+                        alt: false,
                     },
                 ] {
                     app.event(e);

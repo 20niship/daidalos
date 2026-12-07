@@ -258,6 +258,7 @@ description = "度"
 name = "level"
 type = "string"
 title = "レベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "circuit"

@@ -141,8 +141,8 @@ pub struct GeomError(pub String);
 
 pub fn register(doc: &mut Document) {
     [
-        doc.register::<Geometry>(ComponentInfo::new("Geometry", PLUGIN)),
-        doc.register::<GeomError>(ComponentInfo::new("GeomError", PLUGIN)),
+        doc.register::<Geometry>(ComponentInfo::new("Geometry", PLUGIN).derived()),
+        doc.register::<GeomError>(ComponentInfo::new("GeomError", PLUGIN).derived()),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()

@@ -70,7 +70,7 @@ pub struct HvacLoad {
 pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     [
-        doc.register::<Terminal>(c("Terminal")),
+        doc.register::<Terminal>(c("Terminal").coords(&[("at", daidalos_core::Coord::Xyz)])),
         doc.register::<DuctCalc>(c("DuctCalc")),
         doc.register::<MepClash>(c("MepClash")),
         doc.register::<HvacLoad>(c("HvacLoad")),

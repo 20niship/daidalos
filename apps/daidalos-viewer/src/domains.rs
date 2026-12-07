@@ -139,18 +139,21 @@ pub fn factory_blank() -> (Document, Dag, Geom) {
     attach(doc)
 }
 
-/// 土木の新規プロジェクト: 形状のない空のモデル(地形・線形は `civil.*` コマンドで作る)
-pub fn road_blank() -> (Document, Dag, Geom) {
+/// 要素が 1 つもない空のモデル
+pub fn empty_blank() -> (Document, Dag, Geom) {
     let mut doc = Document::new();
     daidalos_testkit::register(&mut doc);
     attach(doc)
 }
 
+/// 土木の新規プロジェクト: 形状のない空のモデル(地形・線形は `civil.*` コマンドで作る)
+pub fn road_blank() -> (Document, Dag, Geom) {
+    empty_blank()
+}
+
 /// 機械設計・CAM の新規プロジェクト: 形状のない空のモデル(部品は `mech.new` で作る)
 pub fn mech_blank() -> (Document, Dag, Geom) {
-    let mut doc = Document::new();
-    daidalos_testkit::register(&mut doc);
-    attach(doc)
+    empty_blank()
 }
 
 /// プラントの新規プロジェクト: 建屋のない空の敷地(レベル・通り芯・形状のない model)。部品は `plant.add` で作る

@@ -1,0 +1,120 @@
+//! GUI の新しい操作(新規・複写・配列・鏡像・移動・削除・条件選択・窓選択・図面で指定)が、undo/redo と保存往復で成り立つこと。
+
+use daidalos_viewer::{App, Button, Input};
+
+fn app() -> App {
+    let mut a = App::dummy(0, (800, 600));
+    a.run_line("new arch").unwrap();
+    a
+}
+
+fn count(a: &App, kind: &str) -> usize {
+    a.candidates(kind).len()
+}
+
+fn digest(a: &App) -> Vec<(u64, String, Vec<u8>)> {
+    let mut v = Vec::new();
+    for id in a.doc.elements() {
+        for c in a.doc.component_names(id) {
+            if let Some(b) = a.doc.encode(id, &c) {
+                v.push((id.0, c, b));
+            }
+        }
+    }
+    v.sort();
+    v
+}
+
+#[test]
+fn core_new_makes_each_kind_and_empty_is_really_empty() {
+    let mut a = app();
+    a.command_args("core.new", serde_json::json!({"kind": "empty"}));
+    assert_eq!(a.doc.elements().len(), 0);
+    a.command_args("core.new", serde_json::json!({"kind": "arch"}));
+    assert!(count(&a, "Grid") >= 4 && count(&a, "Level") >= 2);
+}
+
+#[test]
+fn copy_array_mirror_move_delete_undo_and_roundtrip() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}"#)
+        .unwrap();
+    let w0 = count(&a, "Wall");
+    a.run_line("select 壁").ok();
+    let first = a
+        .doc
+        .elements()
+        .into_iter()
+        .find(|i| a.doc.get::<daidalos_core::components::Kind>(*i) == Some(&daidalos_core::components::Kind::Wall))
+        .unwrap();
+    a.view.selection = vec![first];
+    a.command_args("core.array", serde_json::json!({"nx": 1, "ny": 3, "dy": 2.0}));
+    assert_eq!(count(&a, "Wall"), w0 + 2);
+    let after_array = digest(&a);
+    a.command("core.undo");
+    assert_eq!(count(&a, "Wall"), w0);
+    a.command("core.redo");
+    assert_eq!(digest(&a), after_array);
+    // 鏡像の座標: x = 0 の線で反転
+    a.view.selection = vec![first];
+    a.command_args("core.mirror", serde_json::json!({"axis": "x", "at": 0.0, "copy": true}));
+    let walls = daidalos_arch::walls(&a.doc);
+    assert!(
+        walls
+            .iter()
+            .any(|w| w.1.start[0].abs() < 1e-9 && (w.1.end[0] + 4.0).abs() < 1e-9)
+    );
+    // 保存 → 開く → 再保存で一致
+    let p = std::env::temp_dir().join("daidalos-gui-ops.dai");
+    a.save_project(Some(&p)).unwrap();
+    let before = digest(&a);
+    let mut b = App::dummy(0, (800, 600));
+    b.open_project(&p).unwrap();
+    assert_eq!(digest(&b), before);
+    // 削除は 1 回の undo で戻る
+    let n = a.doc.elements().len();
+    a.view.selection = vec![first];
+    a.command("core.delete");
+    assert_eq!(a.doc.elements().len(), n - 1);
+    a.command("core.undo");
+    assert_eq!(a.doc.elements().len(), n);
+    let _ = std::fs::remove_file(p);
+}
+
+#[test]
+fn select_by_condition() {
+    let mut a = app();
+    a.command_args("core.select.by", serde_json::json!({"kind": "Grid", "pattern": "X"}));
+    assert_eq!(a.view.selection.len(), 2);
+}
+
+#[test]
+fn pick_point_and_polyline_in_plan() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.plan {}"#).ok();
+    a.start_pick("polyline");
+    a.run_line("wclick 0 0").unwrap();
+    a.run_line("wclick 5 0").unwrap();
+    a.run_line("key Enter").unwrap();
+    let r = a.pick_result.clone().flatten().expect("取れた");
+    assert_eq!(r.split(' ').count(), 2, "{r}");
+    a.start_pick("point");
+    a.run_line("key Esc").unwrap();
+    assert_eq!(a.pick_result, Some(None));
+}
+
+#[test]
+fn left_drag_is_window_select_and_alt_drag_orbits() {
+    let mut a = app();
+    let yaw0 = a.view.camera.yaw;
+    a.event(Input::Down(Button::Left, 100.0, 100.0));
+    a.event(Input::Move(300.0, 300.0));
+    assert!(a.marquee.is_some());
+    a.event(Input::Up(Button::Left, 300.0, 300.0));
+    assert!(a.marquee.is_none());
+    assert_eq!(a.view.camera.yaw, yaw0, "左ドラッグでは回らない");
+    a.event(Input::Down(Button::Middle, 100.0, 100.0));
+    a.event(Input::Move(160.0, 100.0));
+    a.event(Input::Up(Button::Middle, 160.0, 100.0));
+    assert_ne!(a.view.camera.yaw, yaw0, "中ドラッグで回る");
+}

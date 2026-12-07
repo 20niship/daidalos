@@ -82,10 +82,10 @@ pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     [
         doc.register::<Part>(c("PlantPart")),
-        doc.register::<Shape>(c("Shape")),
+        doc.register::<Shape>(c("Shape").coords(&[("a", daidalos_core::Coord::Xyz), ("b", daidalos_core::Coord::Xyz)])),
         doc.register::<PipeInfo>(c("PipeInfo")),
-        doc.register::<Nozzle>(c("Nozzle")),
-        doc.register::<Instr>(c("Instr")),
+        doc.register::<Nozzle>(c("Nozzle").coords(&[("at", daidalos_core::Coord::Xyz)])),
+        doc.register::<Instr>(c("Instr").coords(&[("at", daidalos_core::Coord::Xyz)])),
         doc.register::<Pid>(c("Pid")),
     ]
     .into_iter()

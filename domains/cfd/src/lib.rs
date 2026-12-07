@@ -116,10 +116,10 @@ pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     [
         doc.register::<CfdDomain>(c("CfdDomain")),
-        doc.register::<BoundaryCondition>(c("BoundaryCondition")),
-        doc.register::<HeatSource>(c("HeatSource")),
+        doc.register::<BoundaryCondition>(c("BoundaryCondition").coords(&[("at", daidalos_core::Coord::Xyz)])),
+        doc.register::<HeatSource>(c("HeatSource").coords(&[("at", daidalos_core::Coord::Xyz)])),
         doc.register::<CfdResult>(c("CfdResult")),
-        doc.register::<CfdProbe>(c("CfdProbe")),
+        doc.register::<CfdProbe>(c("CfdProbe").coords(&[("at", daidalos_core::Coord::Xyz)])),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()

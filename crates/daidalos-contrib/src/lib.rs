@@ -343,6 +343,7 @@ impl Host {
                     tier: m.tier,
                     plugin: m.id.clone(),
                     job: c.job,
+                    dialog: c.dialog,
                 };
                 self.registry.add(cmd).expect("ID の重複は上で除いた");
             }

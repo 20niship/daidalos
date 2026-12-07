@@ -1270,6 +1270,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-core-edit"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-core",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-dag"
 version = "0.1.0"
 dependencies = [
@@ -1698,6 +1707,7 @@ dependencies = [
  "daidalos-construct",
  "daidalos-contrib",
  "daidalos-core",
+ "daidalos-core-edit",
  "daidalos-dag",
  "daidalos-drawing",
  "daidalos-elec",

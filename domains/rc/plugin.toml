@@ -26,6 +26,9 @@ name = "at"
 type = "string"
 title = "位置(X1/YA または x,y)"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "b"
@@ -68,12 +71,18 @@ name = "start"
 type = "string"
 title = "始点(X1/YA)"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "end"
 type = "string"
 title = "終点(X2/YA)"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "z"

@@ -37,6 +37,7 @@ pub enum Input {
     Modifiers {
         shift: bool,
         ctrl: bool,
+        alt: bool,
     },
     /// 正規化したキー名(`F`、`Esc`、`Ctrl Z`、`Shift 1` など)
     Key(String),
@@ -68,6 +69,7 @@ struct Mouse {
     dragged: bool,
     shift: bool,
     ctrl: bool,
+    alt: bool,
 }
 
 pub struct App {
@@ -131,6 +133,10 @@ pub struct App {
     /// パストレーサ(`dd.render`)。進捗と画像を持つ
     pub render: daidalos_rd::Render,
     render_ver: u64,
+    /// 窓選択・交差選択の矩形(画面の座標。ドラッグ中だけ)
+    pub marquee: Option<([f64; 2], [f64; 2])>,
+    /// 「図面で指定」の結果。`Some(Some(文字列))` は取れた値、`Some(None)` は取消
+    pub pick_result: Option<Option<String>>,
 }
 
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
@@ -141,6 +147,8 @@ pub struct Tool {
     pub from: Option<[f64; 2]>,
     /// カーソル下のスナップ(平面の座標)
     pub hover: Option<daidalos_arch::Snap>,
+    /// `Pick` で取った点(折れ線・矩形)
+    pub pts: Vec<[f64; 2]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -149,6 +157,8 @@ pub enum ToolKind {
     Wall,
     /// `fac.place`: カタログ ID
     Place(String),
+    /// 引数ダイアログの「図面で指定」。モードは `point`・`point3d`・`polyline`・`rect`・`element`
+    Pick(String),
 }
 
 impl App {
@@ -215,6 +225,8 @@ impl App {
             sheet_kind: None,
             render,
             render_ver: 0,
+            pick_result: None,
+            marquee: None,
         }
         .with_jobs()
     }
@@ -328,8 +340,9 @@ impl App {
         let (title, m) = match kind {
             "arch" => ("新規(意匠)", domains::arch_blank()),
             "road" | "civil" => ("新規(土木)", domains::road_blank()),
+            "factory" => ("新規(工場)", domains::factory_blank()),
             "mech" => ("新規(機械)", domains::mech_blank()),
-            "empty" => ("新規(空)", domains::road_blank()),
+            "empty" => ("新規(空)", domains::empty_blank()),
             "plant" => ("新規(プラント)", domains::plant_blank()),
             _ => ("新規(工場)", domains::factory_blank()),
         };
@@ -401,6 +414,39 @@ impl App {
         (self.mouse.shift, self.mouse.ctrl)
     }
 
+    /// 引数の `ref` 宣言に対する候補(ドキュメントから取る)。種類の名前(`Wall` など)は汎用で、それ以外は domain の関数
+    pub fn candidates(&self, refs: &str) -> Vec<String> {
+        let d = &self.doc;
+        match refs {
+            "grid" => daidalos_core::components::names_of(d, Kind::Grid),
+            "grid-ref" => daidalos_struct::grid_refs(d),
+            "level" => daidalos_arch::levels(d).into_iter().map(|l| l.1).collect(),
+            "mech.feature" => daidalos_mech::feature_names(d, false),
+            "mech.sketch" => daidalos_mech::feature_names(d, true),
+            "cam.op" => daidalos_cam::job_of(d)
+                .map(|j| j.1.ops.into_iter().map(|o| o.name).collect())
+                .unwrap_or_default(),
+            "cam.tool" => daidalos_cam::job_of(d)
+                .map(|j| j.1.tools.into_iter().map(|t| t.no.to_string()).collect())
+                .unwrap_or_default(),
+            // 室・壁・スラブなどは Kind の名前。複数の種類は `Wall|Slab`
+            k => k
+                .split('|')
+                .filter_map(kind_from_name)
+                .flat_map(|k| daidalos_core::components::names_of(d, k))
+                .collect(),
+        }
+    }
+
+    /// 選択中の要素の名前
+    pub fn selected_names(&self) -> Vec<String> {
+        self.view
+            .selection
+            .iter()
+            .filter_map(|i| self.doc.get::<Name>(*i).map(|n| n.0.clone()))
+            .collect()
+    }
+
     pub fn element(&self, name: &str) -> Option<ElementId> {
         self.doc
             .query::<(&ElementId, &Name)>()
@@ -415,9 +461,10 @@ impl App {
                 self.size = (w.max(1), h.max(1));
                 self.sheet = None;
             }
-            Input::Modifiers { shift, ctrl } => {
+            Input::Modifiers { shift, ctrl, alt } => {
                 self.mouse.shift = shift;
                 self.mouse.ctrl = ctrl;
+                self.mouse.alt = alt;
             }
             Input::Down(b, x, y) => {
                 self.mouse.down = Some((b, [x, y]));
@@ -434,14 +481,29 @@ impl App {
                 }
                 self.mouse.dragged = true;
                 let (r3, r2) = self.rects();
-                if r2.is_some_and(|r| r.contains(p0)) {
-                    if let Some(s) = &mut self.sheet {
+                let in2d = r2.is_some_and(|r| r.contains(p0));
+                // 左ドラッグ = 窓選択(右→左は交差選択)。Alt+左・中ドラッグ = 回転(平面図は移動)、Shift+中ドラッグ = 移動
+                let (orbit, pan) = match b {
+                    Button::Middle => (!self.mouse.shift, self.mouse.shift),
+                    Button::Left if self.mouse.alt => (!self.mouse.shift, self.mouse.shift),
+                    _ => (false, false),
+                };
+                if b == Button::Left
+                    && !self.mouse.alt
+                    && self.tool.is_none()
+                    && (in2d || r3.is_some_and(|r| r.contains(p0)))
+                {
+                    self.marquee = Some((p0, [x, y]));
+                } else if in2d {
+                    if (orbit || pan)
+                        && let Some(s) = &mut self.sheet
+                    {
                         s.origin = [s.origin[0] + dx, s.origin[1] + dy];
                     }
                 } else if let Some(r) = r3 {
-                    if b == Button::Left && !self.mouse.shift {
+                    if orbit {
                         self.view.camera.orbit(dx, dy);
-                    } else {
+                    } else if pan {
                         self.view.camera.pan(dx, dy, r.h as f64);
                     }
                 }
@@ -449,6 +511,10 @@ impl App {
             Input::Up(b, x, y) => {
                 let click = self.mouse.down.is_some_and(|(d, _)| d == b) && !self.mouse.dragged;
                 self.mouse.down = None;
+                if let Some((p0, _)) = self.marquee.take() {
+                    self.select_marquee(p0, [x, y]);
+                    return;
+                }
                 if click && b == Button::Left {
                     self.click([x, y]);
                 }
@@ -469,7 +535,88 @@ impl App {
         }
     }
 
+    /// 矩形で要素を選ぶ。左から右へのドラッグは窓選択(収まるもの)、右から左は交差選択(触れるもの)。Shift で追加
+    fn select_marquee(&mut self, p0: [f64; 2], p1: [f64; 2]) {
+        let crossing = p1[0] < p0[0];
+        let (lo, hi) = (
+            [p0[0].min(p1[0]), p0[1].min(p1[1])],
+            [p0[0].max(p1[0]), p0[1].max(p1[1])],
+        );
+        let (r3, r2) = self.rects();
+        let ids: Vec<ElementId> = if let (Some(r), Some(d), Some(x)) = (r2, &self.plan, self.sheet)
+            && r.contains(p0)
+        {
+            let (a, b) = (x.inverse(lo), x.inverse(hi));
+            d.select_rect(
+                [a[0].min(b[0]), a[1].min(b[1])],
+                [a[0].max(b[0]), a[1].max(b[1])],
+                crossing,
+            )
+        } else if let Some(r) = r3 {
+            let cam = self.view.camera;
+            self.scene
+                .items
+                .iter()
+                .filter(|it| !self.view.hidden.contains(&it.id))
+                .filter_map(|it| {
+                    let (a, b) = (it.bounds.min, it.bounds.max);
+                    let mut bb = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                    for c in 0..8 {
+                        let q = [
+                            if c & 1 == 0 { a[0] } else { b[0] },
+                            if c & 2 == 0 { a[1] } else { b[1] },
+                            if c & 4 == 0 { a[2] } else { b[2] },
+                        ];
+                        let p = cam.project(q, r.w as f64, r.h as f64)?;
+                        for k in 0..2 {
+                            bb.0[k] = bb.0[k].min(p[k] + [r.x, r.y][k] as f64);
+                            bb.1[k] = bb.1[k].max(p[k] + [r.x, r.y][k] as f64);
+                        }
+                    }
+                    let hit = if crossing {
+                        (0..2).all(|k| bb.0[k] <= hi[k] && bb.1[k] >= lo[k])
+                    } else {
+                        (0..2).all(|k| bb.0[k] >= lo[k] && bb.1[k] <= hi[k])
+                    };
+                    hit.then_some(it.id)
+                })
+                .collect()
+        } else {
+            return;
+        };
+        if self.mouse.shift {
+            for i in ids {
+                if !self.view.selection.contains(&i) {
+                    self.view.selection.push(i);
+                }
+            }
+        } else {
+            self.view.selection = ids;
+        }
+        self.note_selection();
+        self.status = format!(
+            "{} 要素を{}で選択",
+            self.view.selection.len(),
+            if crossing { "交差" } else { "窓" }
+        );
+    }
+
     fn click(&mut self, p: [f64; 2]) {
+        if self
+            .tool
+            .as_ref()
+            .is_some_and(|t| t.kind == ToolKind::Pick("element".into()))
+        {
+            let (_, r2) = self.rects();
+            if let (Some(r), Some(d), Some(x)) = (r2, &self.plan, self.sheet)
+                && r.contains(p)
+                && let Some(id) = d.pick(x.inverse(p), 3.0 / x.scale)
+            {
+                let name = self.doc.get::<Name>(id).map(|n| n.0.clone());
+                self.finish_pick(name);
+            }
+            return;
+        }
         if self.tool.is_some() {
             if let Some(w) = self.world_at(p) {
                 self.tool_click(w);
@@ -595,9 +742,44 @@ impl App {
         daidalos_arch::snap(prev, &[], &daidalos_arch::grid_lines(&self.doc), &walls, w, 0.3)
     }
 
+    /// 引数ダイアログの「図面で指定」を始める。結果は `pick_result` に出る
+    pub fn start_pick(&mut self, mode: &str) {
+        self.pick_result = None;
+        self.tool = Some(Tool {
+            kind: ToolKind::Pick(mode.into()),
+            from: None,
+            hover: None,
+            pts: Vec::new(),
+        });
+        if self.layout == Layout::ThreeD {
+            self.set_layout(Layout::Plan);
+        }
+        self.status = match mode {
+            "polyline" => "図面で指定: 点を順にクリック、Enter で確定、Esc で取消",
+            "rect" => "図面で指定: 対角の 2 点をクリック(Esc で取消)",
+            "element" => "図面で指定: 要素をクリック(Esc で取消)",
+            _ => "図面で指定: 点をクリック(端点・交点・通り芯にスナップ、Esc で取消)",
+        }
+        .into();
+    }
+
+    fn finish_pick(&mut self, text: Option<String>) {
+        self.tool = None;
+        self.status = if text.is_some() {
+            "図面で指定: 取得した".into()
+        } else {
+            "図面で指定: 取消".into()
+        };
+        self.pick_result = Some(text);
+    }
+
     fn tool_hover(&mut self, p: [f64; 2]) {
         let Some(t) = &self.tool else { return };
-        let (w, from, wall) = (self.world_at(p), t.from, t.kind == ToolKind::Wall);
+        let (w, from, wall) = (
+            self.world_at(p),
+            t.pts.last().copied().or(t.from),
+            matches!(t.kind, ToolKind::Wall | ToolKind::Pick(_)),
+        );
         let hover = w.map(|w| {
             if wall {
                 self.snap_at(w, from)
@@ -636,6 +818,28 @@ impl App {
             ToolKind::Place(c) => {
                 self.command_args("fac.place", serde_json::json!({"catalog": c, "x": w[0], "y": w[1]}));
             }
+            ToolKind::Pick(mode) => {
+                let s = self.snap_at(w, t.pts.last().copied());
+                let q = |v: f64| (v * 1000.0).round() / 1000.0;
+                let p = [q(s.point[0]), q(s.point[1])];
+                let tool = self.tool.as_mut().expect("ある");
+                tool.pts.push(p);
+                let pts = tool.pts.clone();
+                match mode.as_str() {
+                    "polyline" => {
+                        self.status = format!("図面で指定: {} 点目(Enter で確定)", pts.len());
+                    }
+                    "rect" if pts.len() == 2 => {
+                        self.finish_pick(Some(format!("{},{},{},{}", pts[0][0], pts[0][1], pts[1][0], pts[1][1])));
+                    }
+                    "rect" => self.status = "図面で指定: 対角の点をクリック".into(),
+                    "point3d" => {
+                        let z = self.plan_level;
+                        self.finish_pick(Some(format!("{},{},{z}", p[0], p[1])));
+                    }
+                    _ => self.finish_pick(Some(format!("{},{}", p[0], p[1]))),
+                }
+            }
         }
     }
 
@@ -657,6 +861,9 @@ impl App {
                     Anchor::Left,
                 );
             }
+            if let Some(&a) = t.pts.last() {
+                d.line(None, col, a, h.point, 0.5 * mm);
+            }
             if let (ToolKind::Wall, Some(a)) = (&t.kind, t.from) {
                 d.line(None, col, a, h.point, 0.5 * mm);
                 d.text(
@@ -669,6 +876,12 @@ impl App {
             }
         }
         if let Some(a) = t.from {
+            d.circle(None, col, a, 1.6 * mm, 0.4 * mm);
+        }
+        for w in t.pts.windows(2) {
+            d.line(None, col, w[0], w[1], 0.5 * mm);
+        }
+        for &a in &t.pts {
             d.circle(None, col, a, 1.6 * mm, 0.4 * mm);
         }
         Some(d.items)
@@ -774,8 +987,34 @@ impl App {
 
     fn key(&mut self, k: &str) {
         let shifted = |n: usize| format!("Shift {n}");
-        if k == "Esc" && self.tool.take().is_some() {
+        if k == "Esc"
+            && let Some(t) = self.tool.take()
+        {
+            if matches!(t.kind, ToolKind::Pick(_)) {
+                self.pick_result = Some(None);
+            }
             self.status = "作図を終了".into();
+            return;
+        }
+        if matches!(k, "Enter" | "Return")
+            && let Some(Tool {
+                kind: ToolKind::Pick(m),
+                pts,
+                ..
+            }) = &self.tool
+            && m == "polyline"
+        {
+            let text = (pts.len() >= 2).then(|| {
+                pts.iter()
+                    .map(|p| format!("{},{}", p[0], p[1]))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            });
+            if text.is_some() {
+                self.finish_pick(text);
+            } else {
+                self.status = "図面で指定: 2 点以上クリックしてください".into();
+            }
             return;
         }
         match k {
@@ -919,6 +1158,11 @@ impl App {
             self.status = r.unwrap_or_else(|e| format!("{id} に失敗: {e}"));
             return;
         }
+        if id == "core.new" {
+            let kind = args.get("kind").and_then(|k| k.as_str()).unwrap_or("empty");
+            self.new_project(kind_id(kind));
+            return;
+        }
         // 座標のない arch.wall / fac.place は、平面図でクリックして作図するツールを始める
         let has = |k: &str| args.get(k).is_some();
         let tool = match id {
@@ -934,8 +1178,10 @@ impl App {
                 kind: kind.clone(),
                 from: None,
                 hover: None,
+                pts: Vec::new(),
             });
             self.status = match kind {
+                ToolKind::Pick(_) => unreachable!("Pick は start_pick から始める"),
                 ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc で終了)".into(),
                 ToolKind::Place(c) => format!("設備 {c}: 平面図をクリックして配置(Esc で終了)"),
             };
@@ -1056,9 +1302,17 @@ impl App {
                             .map(|(i, _)| *i)
                             .collect();
                     }
+                    "core.select.by" => {}
                     "core.isolate" => self.view.toggle_isolate(),
                     "core.section" => self.view.toggle_section(&self.scene.bounds),
                     _ => self.model_changed(),
+                }
+                if let Some(sel) = v.get("select").and_then(|s| s.as_array()) {
+                    self.view.selection = sel
+                        .iter()
+                        .filter_map(|i| i.as_u64().map(ElementId))
+                        .filter(|i| self.doc.contains(*i))
+                        .collect();
                 }
                 self.note_selection();
                 let msg = v.as_str().or_else(|| v.get("message").and_then(|m| m.as_str()));
@@ -1540,7 +1794,7 @@ impl App {
             );
         }
         // 下: 操作の一覧
-        let help = "左ドラッグ 回転 | 右・中ドラッグ / Shift+左 移動 | ホイール ズーム | クリック 選択(Shift 追加, Esc 解除) | F 全体 | Z 選択にズーム | 1-5 表示 | 6-9 上/正面/右/アイソメ | S 断面 | I 分離 | H 隠す U 戻す | P 平面図/分割 | E 梁の断面を下げる | Ctrl+Z / Ctrl+Y | V ビュー保存";
+        let help = "左ドラッグ 窓選択(右→左は交差選択) | 中ドラッグ / Alt+左ドラッグ 回転 | Shift+中ドラッグ 移動 | ホイール ズーム | クリック 選択(Shift 追加, Esc 解除) | Delete 削除 | Enter 直前のコマンドを繰り返す | F 全体 | Z 選択にズーム | 1-5 表示 | 6-9 上/正面/右/アイソメ | S 断面 | I 分離 | H 隠す U 戻す | P 平面図/分割 | E 梁の断面を下げる | Ctrl+Z / Ctrl+Y | V ビュー保存";
         let y = self.size.1 as f64 - 22.0;
         let hw = r.text.width(help, 12.0) as f64 + 20.0;
         panel(&mut d, 8.0, y - 12.0, 8.0 + hw, y + 12.0);
@@ -1550,6 +1804,23 @@ impl App {
 }
 
 /// リポジトリの根(`domains/` と `plugins/` の manifest を読む)
+fn kind_from_name(n: &str) -> Option<Kind> {
+    Kind::ALL.into_iter().find(|k| format!("{k:?}") == n)
+}
+
+/// `core.new` の kind(日本語の種類名や別名)を `new_project` の識別子にする
+fn kind_id(kind: &str) -> &str {
+    match kind {
+        "意匠" => "arch",
+        "工場" => "factory",
+        "土木" => "road",
+        "機械" => "mech",
+        "プラント" => "plant",
+        "空" => "empty",
+        k => k,
+    }
+}
+
 pub fn repo() -> PathBuf {
     std::env::var_os("DAIDALOS_ROOT")
         .map(PathBuf::from)

@@ -133,7 +133,11 @@ pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     [
         doc.register::<Equipment>(c("Equipment")),
-        doc.register::<FlowPath>(c("Flow").unit(daidalos_units::Unit::M)),
+        doc.register::<FlowPath>(
+            c("Flow")
+                .unit(daidalos_units::Unit::M)
+                .coords(&[("points", daidalos_core::Coord::XyList)]),
+        ),
         doc.register::<DesResult>(c("DesResult")),
         doc.register::<Zone>(c("Clearance").unit(daidalos_units::Unit::M)),
     ]

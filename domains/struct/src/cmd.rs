@@ -445,3 +445,22 @@ impl Struct {
         )))
     }
 }
+
+/// 通り芯の交点の候補(`X1/YA` の形。縦の通り芯 × 横の通り芯)
+pub fn grid_refs(doc: &Document) -> Vec<String> {
+    let mut v = Vec::new();
+    let mut h = Vec::new();
+    let mut names: Vec<_> = doc
+        .query::<(&Kind, &Name, &GridLine)>()
+        .iter()
+        .filter(|(k, ..)| **k == Kind::Grid)
+        .map(|(_, n, g)| (n.0.clone(), (g.start[0] - g.end[0]).abs() < 1e-9))
+        .collect();
+    names.sort();
+    for (n, vert) in names {
+        if vert { v.push(n) } else { h.push(n) }
+    }
+    v.iter()
+        .flat_map(|a| h.iter().map(move |b| format!("{a}/{b}")))
+        .collect()
+}

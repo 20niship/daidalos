@@ -8,7 +8,7 @@ pub mod section;
 mod timber;
 mod view;
 
-pub use cmd::{COMMANDS, Struct, View, frame_changes, parse_point};
+pub use cmd::{COMMANDS, Struct, View, frame_changes, grid_refs, parse_point};
 pub use model::*;
 pub use timber::{TimberCheck, WallBracing, WallQuantity, WallRow, wall_quantity};
 pub use view::{

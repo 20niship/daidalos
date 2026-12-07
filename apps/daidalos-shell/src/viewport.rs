@@ -15,6 +15,9 @@ fn key_name(k: Key, ctrl: bool, shift: bool) -> Option<String> {
     let base = match s.strip_prefix("Num") {
         Some(d) if d.len() == 1 => d.to_string(),
         _ if k == Key::Escape => "Esc".into(),
+        _ if k == Key::Delete => "Delete".into(),
+        _ if k == Key::Enter => "Enter".into(),
+        _ if k == Key::Space => "Space".into(),
         _ if s.len() == 1 => s,
         _ => return None,
     };
@@ -330,6 +333,10 @@ impl Shell {
                 _ => None,
             };
             if let Some(i) = input {
+                if matches!(&i, Input::Key(k) if matches!(k.as_str(), "Enter" | "Space")) && self.app.tool.is_none() {
+                    self.repeat_last();
+                    continue;
+                }
                 self.app.event(i);
             }
         }
@@ -340,6 +347,19 @@ impl Shell {
             self.app.frame(&mut self.r, &tg.view);
             let img = SizedTexture::new(tg.id, rect.size());
             egui::Image::new(img).paint_at(ui, rect);
+        }
+        if let Some((a, b)) = self.app.marquee {
+            let q = |p: [f64; 2]| pos2(rect.min.x + (p[0] as f32) / ppp, rect.min.y + (p[1] as f32) / ppp);
+            let r = Rect::from_two_pos(q(a), q(b));
+            let crossing = b[0] < a[0];
+            let col = if crossing {
+                egui::Color32::from_rgb(60, 180, 90)
+            } else {
+                egui::Color32::from_rgb(70, 130, 220)
+            };
+            let p = ui.painter();
+            p.rect_filled(r, 0.0, col.gamma_multiply(0.15));
+            p.rect_stroke(r, 0.0, Stroke::new(1.2, col), egui::StrokeKind::Inside);
         }
         self.cursor = hover.and_then(|p| self.world_at(rel(p), rel_y(p)));
         self.vertical_tools(ui, t, rect);
@@ -465,12 +485,13 @@ impl Shell {
     }
 
     fn sync_modifiers(&mut self, m: egui::Modifiers) {
-        let now = (m.shift, m.ctrl || m.command);
+        let now = (m.shift, m.ctrl || m.command, m.alt);
         if now != self.mods {
             self.mods = now;
             self.app.event(Input::Modifiers {
                 shift: now.0,
                 ctrl: now.1,
+                alt: now.2,
             });
         }
     }

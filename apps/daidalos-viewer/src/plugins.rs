@@ -9,7 +9,14 @@ use daidalos_core::ElementId;
 use serde_json::{Value, json};
 
 /// ビューアが実装しているコマンド。これ以外はレジストリに載るだけで「未実装」
-pub const IMPLEMENTED: [&str; 11] = [
+pub const IMPLEMENTED: [&str; 18] = [
+    "core.new",
+    "core.move",
+    "core.copy",
+    "core.array",
+    "core.mirror",
+    "core.delete",
+    "core.select.by",
     "core.project",
     "core.select.same",
     "core.measure",
@@ -142,7 +149,11 @@ impl Handler for Edit {
                     d[2].abs()
                 )))
             }
-            _ => Err(CommandError::NotImplemented(command.into())),
+            _ => {
+                let sel = self.0.lock().expect("lock").clone();
+                daidalos_core_edit::call(command, cx, &sel)
+                    .unwrap_or_else(|| Err(CommandError::NotImplemented(command.into())))
+            }
         }
     }
 }

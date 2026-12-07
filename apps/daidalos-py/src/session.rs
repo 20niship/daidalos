@@ -129,14 +129,8 @@ impl Session {
             cmd.args_schema = ArgSchema(vec![Arg {
                 name: "sets".into(),
                 ty: ArgType::String,
-                title: String::new(),
-                description: String::new(),
                 required: true,
-                default: None,
-                minimum: None,
-                maximum: None,
-                choices: Vec::new(),
-                format: None,
+                ..Default::default()
             }]);
             let args = json!({ "sets": serde_json::to_string(&sets).map_err(error::any)? });
             let n = sets.len();

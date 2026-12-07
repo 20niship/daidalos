@@ -77,6 +77,9 @@ pub struct CommandDef {
     /// 常にジョブで実行する
     #[serde(default)]
     pub job: bool,
+    /// 引数があっても、ダイアログを出さずに直接始める(クリックで作図するツールなど)
+    #[serde(default = "yes")]
+    pub dialog: bool,
 }
 
 fn all_workspaces() -> Vec<String> {

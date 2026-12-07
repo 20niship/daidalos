@@ -33,6 +33,9 @@ type = "string"
 title = "位置"
 description = "通り芯の交点(例: X2/YB)"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "base"
@@ -109,6 +112,9 @@ type = "string"
 title = "始点"
 description = "通り芯の交点(例: X1/YB)。X1/YB@RFL でレベルも指定"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "end"
@@ -116,12 +122,16 @@ type = "string"
 title = "終点"
 description = ""
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も高いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "section"
@@ -174,6 +184,9 @@ type = "string"
 title = "始点"
 description = "X1/YB@1FL の形(レベルつき)"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "end"
@@ -181,12 +194,16 @@ type = "string"
 title = "終点"
 description = "X2/YB@RFL"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "level"
 type = "string"
 title = "レベル"
 description = ""
+ref = "level"
 
 [[contributes.commands.args]]
 name = "section"
@@ -370,6 +387,7 @@ description = "例: 木外壁"
 name = "level"
 type = "string"
 title = "レベル"
+ref = "level"
 
 [[contributes.commands]]
 id = "struct.walls"

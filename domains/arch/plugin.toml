@@ -26,6 +26,7 @@ title = "壁"
 yomi = "かべ"
 group = "作成"
 workspaces = ["arch"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "x0"
@@ -77,6 +78,7 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "name"
@@ -116,6 +118,18 @@ name = "points"
 type = "string"
 title = "境界の点列"
 description = "\"x,y x,y x,y\"。省略すると選択した壁(なければ全部)の閉じた輪から作る"
+format = "table"
+pick = "polyline"
+
+[[contributes.commands.args.columns]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args.columns]]
+name = "y"
+type = "number"
+title = "Y"
 
 [[contributes.commands.args]]
 name = "offset"
@@ -137,6 +151,7 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "name"
@@ -180,6 +195,18 @@ name = "points"
 type = "string"
 title = "外形の点列"
 description = "省略すると壁の外接矩形"
+format = "table"
+pick = "polyline"
+
+[[contributes.commands.args.columns]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args.columns]]
+name = "y"
+type = "number"
+title = "Y"
 
 [[contributes.commands.args]]
 name = "slope"
@@ -215,6 +242,7 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "name"
@@ -243,6 +271,8 @@ name = "host"
 type = "string"
 title = "壁"
 description = "壁の名前。省略すると選択した壁"
+ref = "Wall"
+pick = "element"
 
 [[contributes.commands.args]]
 name = "offset"
@@ -296,6 +326,8 @@ name = "host"
 type = "string"
 title = "壁"
 description = "壁の名前。省略すると選択した壁"
+ref = "Wall"
+pick = "element"
 
 [[contributes.commands.args]]
 name = "offset"
@@ -350,6 +382,8 @@ name = "target"
 type = "string"
 title = "対象"
 description = "要素の名前。省略すると選択した壁・床・室"
+ref = "Room|Wall|Slab"
+pick = "element"
 
 [[contributes.commands.args]]
 name = "inner"
@@ -397,6 +431,7 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "names"
@@ -423,6 +458,7 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "name"
@@ -597,11 +633,13 @@ description = "+x / -x / +y / -y か角度(度)"
 name = "from"
 type = "string"
 title = "下のレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "to"
 type = "string"
 title = "上のレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "width"
@@ -642,6 +680,8 @@ name = "host"
 type = "string"
 title = "躯体"
 description = "底盤(床)・立上り(壁)の名前"
+ref = "Wall|Slab|Footing|Beam|Column"
+pick = "element"
 
 [[contributes.commands.args]]
 name = "kind"

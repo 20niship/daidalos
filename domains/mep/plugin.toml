@@ -33,6 +33,8 @@ type = "string"
 title = "始点"
 description = "x,y,z(m)。高さ z はダクトの中心"
 required = true
+format = "xyz"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "end"
@@ -40,6 +42,8 @@ type = "string"
 title = "終点"
 description = "x,y,z(m)"
 required = true
+format = "xyz"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "system"
@@ -88,6 +92,8 @@ type = "string"
 title = "始点"
 description = "x,y,z(m)"
 required = true
+format = "xyz"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "end"
@@ -95,6 +101,8 @@ type = "string"
 title = "終点"
 description = "x,y,z(m)"
 required = true
+format = "xyz"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "system"
@@ -438,6 +446,7 @@ description = "度"
 name = "level"
 type = "string"
 title = "レベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "name"

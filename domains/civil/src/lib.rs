@@ -107,7 +107,7 @@ impl Default for Corridor {
 pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     [
-        doc.register::<Tin>(c("Tin")),
+        doc.register::<Tin>(c("Tin").coords(&[("points", daidalos_core::Coord::XyzList)])),
         doc.register::<Alignment>(c("Alignment")),
         doc.register::<Profile>(c("Profile")),
         doc.register::<Corridor>(c("Corridor")),

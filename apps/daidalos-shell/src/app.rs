@@ -61,7 +61,7 @@ pub(crate) struct Shell {
     pub app: App,
     pub target: Option<Target>,
     pub dragging: bool,
-    pub mods: (bool, bool),
+    pub mods: (bool, bool, bool),
     pub settings: layout::Settings,
     pub saved: layout::Settings,
     pub themes: Themes,
@@ -72,6 +72,12 @@ pub(crate) struct Shell {
     pub ctx_tab: bool,
     pub palette: Option<PaletteState>,
     pub dialog: Option<crate::argdialog::ArgDialog>,
+    /// 「図面で指定」の間、隠しているダイアログ(取れたら戻す)と、その引数の添字
+    pub dialog_hidden: Option<(crate::argdialog::ArgDialog, usize)>,
+    /// コマンド ID ごとの前回の引数(ダイアログの初期値)
+    pub last_args: HashMap<String, serde_json::Value>,
+    /// 実行したコマンドと引数の履歴(操作履歴パネル・再実行・スクリプト書き出し)
+    pub history: Vec<(String, serde_json::Value)>,
     pub cmd_query: String,
     pub tabs: Vec<DocTab>,
     pub tab: usize,
@@ -158,7 +164,7 @@ impl Shell {
             app,
             target: None,
             dragging: false,
-            mods: (false, false),
+            mods: (false, false, false),
             saved: settings.clone(),
             settings,
             themes,
@@ -169,6 +175,9 @@ impl Shell {
             ctx_tab: false,
             palette: None,
             dialog: None,
+            dialog_hidden: None,
+            last_args: HashMap::new(),
+            history: Vec::new(),
             cmd_query: String::new(),
             tabs: vec![DocTab {
                 name: first.view.clone(),
@@ -250,22 +259,55 @@ impl Shell {
         } else {
             id
         };
-        let schema = self
-            .app
-            .host()
-            .registry()
-            .get(id)
-            .map(|c| (c.title.clone(), c.args_schema.0.clone()));
-        if let Some((title, args)) = schema.filter(|_| implemented(id))
-            && let Some(d) = crate::argdialog::ArgDialog::new(id, &title, &args)
+        let reg = self.app.host().registry().get(id);
+        let schema = reg.map(|c| (c.title.clone(), c.args_schema.0.clone(), c.dialog));
+        if let Some((title, args, true)) = schema.filter(|_| implemented(id))
+            && let Some(mut d) = crate::argdialog::ArgDialog::new(id, &title, &args)
         {
+            for (i, a) in args.iter().enumerate() {
+                if let Some(r) = &a.refs {
+                    d.cands[i] = self.app.candidates(r);
+                }
+            }
+            d.selected = self.app.selected_names();
+            if let Some(last) = self.last_args.get(id) {
+                // 前回の値が今の宣言で入らなければ、既定値のまま
+                let _ = d.form.set_all(last);
+            }
             self.dialog = Some(d);
             return;
         }
         self.run_args(id, serde_json::Value::Null);
     }
 
+    /// 直前のコマンドを同じ引数で開き直す(Enter / Space)。ダイアログがあるコマンドは前回の値が入る
+    pub fn repeat_last(&mut self) {
+        let Some((id, args)) = self.history.last().cloned() else {
+            return;
+        };
+        if self.dialog.is_some() || self.dialog_hidden.is_some() {
+            return;
+        }
+        let has_dialog = self
+            .app
+            .host()
+            .registry()
+            .get(&id)
+            .is_some_and(|c| c.dialog && !c.args_schema.0.is_empty());
+        if has_dialog {
+            self.run(&id);
+        } else {
+            self.run_args(&id, args);
+        }
+    }
+
     pub fn run_args(&mut self, id: &str, args: serde_json::Value) {
+        if !args.is_null() {
+            self.last_args.insert(id.into(), args.clone());
+        }
+        if !matches!(id, "core.undo" | "core.redo") {
+            self.history.push((id.into(), args.clone()));
+        }
         let (title, plugin) = self
             .app
             .host()
@@ -510,10 +552,24 @@ impl eframe::App for Shell {
         if let Some(mut d) = self.dialog.take() {
             let mut open = true;
             match d.show(&ctx, &mut open) {
-                Some(args) => self.run_args(&d.id, args),
-                None if open => self.dialog = Some(d),
-                None => {}
+                crate::argdialog::Action::Run(args) => self.run_args(&d.id, args),
+                crate::argdialog::Action::Pick(i, mode) => {
+                    self.app.start_pick(&mode);
+                    self.dialog_hidden = Some((d, i));
+                }
+                crate::argdialog::Action::None if open => self.dialog = Some(d),
+                crate::argdialog::Action::None => {}
             }
+        }
+        // 「図面で指定」が終わったらダイアログを戻す
+        if self.dialog_hidden.is_some()
+            && let Some(r) = self.app.pick_result.take()
+            && let Some((mut d, i)) = self.dialog_hidden.take()
+        {
+            if let Some(t) = r {
+                d.apply_pick(i, &t);
+            }
+            self.dialog = Some(d);
         }
         self.icon_gallery(&ctx, &t);
 
