@@ -3,15 +3,14 @@
 
 use std::collections::BTreeMap;
 
-use daidalos_arch::{
-    OpeningDef, OpeningKind, RebarSet, RoofDef, RoofKind, RoomDef, SlabDef, StairDef, WallDef, signed_area,
-};
+use daidalos_arch::{OpeningDef, OpeningKind, RoofDef, RoofKind, RoomDef, SlabDef, StairDef, WallDef, signed_area};
 use daidalos_core::components::{Category, Kind, Name};
 use daidalos_core::{Document, ElementId};
 use daidalos_elec::{Branch, Device};
 use daidalos_factory::Equipment;
+use daidalos_rebar::RebarSet;
 use daidalos_struct::section;
-use daidalos_testkit::{Diameter, Line, Section, System};
+use daidalos_testkit::{Diameter, Line, Section, Size, System};
 use serde::Deserialize;
 
 use crate::{Ctx, Origin, Row, len3, row};
@@ -20,15 +19,17 @@ use crate::{Ctx, Origin, Row, len3, row};
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Agg {
-    /// wall / slab / room / roof / opening / stair / member(柱・梁・ブレース)/ run(配管・ダクト)/ rebar / equipment / device / branch
+    /// wall / slab / room / roof / opening / stair / member(柱・梁・ブレース)/ run(配管・ダクト)/ rebar / equipment / device / branch(以上は意匠・設備の要素)/
+    /// element(`Kind` + `Line`・`Size` を持つ汎用の要素。`kinds` で絞る)
     pub on: String,
-    /// count / length / area / net_area / volume / volume_rect / hole_area / edge_area / max_top / min_bottom / sloped_area / mass_t / line_count
+    /// count / length / area / net_area / volume / volume_rect / hole_area / edge_area / sloped_area / mass_t / line_count /
+    /// element: wall_area(線の長さ × 高さ)/ size_area(幅 × 高さ)/ steel_t(鋼材の単位重量 × 長さ)。`max_` `min_` で始まる測度(max_top・min_x など)は和でなく最大・最小
     pub measure: String,
     pub cat: Option<String>,
     pub cats: Vec<String>,
     pub not_cats: Vec<String>,
     pub not_name_prefix: Vec<String>,
-    /// member: column / beam / brace、run: pipe / duct
+    /// member: column / beam / brace、run: pipe / duct、element: wall / opening / column / beam / brace / pipe / duct / equipment
     pub kinds: Vec<String>,
     pub label_prefix: Option<String>,
     pub not_label_prefix: Option<String>,
@@ -71,8 +72,12 @@ pub struct RuleSet {
     pub id: String,
     pub title: String,
     pub when: Vec<Agg>,
-    /// 適用するとき、汎用の建築ルール(外壁・屋根・基礎・意匠の壁など)の代わりにする
+    /// 適用するとき、汎用の意匠の拾い(`arch`: 壁・床・屋根・建具)と、`fallback` の規則表の代わりにする
     pub replaces_generic: bool,
+    /// 建築の拾い。土木など建築の数量を出さないモデル(`register_skip_building`)では使わない
+    pub building: bool,
+    /// 既定の規則表。`replaces_generic` の規則表が当てはまらないときだけ使う
+    pub fallback: bool,
     /// 単価 CSV(規則表のあるフォルダからの相対パス)
     pub prices: String,
     pub rules: Vec<Rule>,
@@ -105,7 +110,8 @@ impl RuleSet {
 }
 
 fn check(a: &Agg) -> Result<(), String> {
-    const ON: [&str; 11] = [
+    const ON: [&str; 12] = [
+        "element",
         "wall",
         "slab",
         "room",
@@ -183,10 +189,11 @@ fn fold(a: &Agg, c: &Ctx, dims: &[String]) -> BTreeMap<Vec<(String, String)>, Ac
         let e = out.entry(key).or_default();
         e.n += 1;
         e.len += len;
-        match (a.measure.as_str(), e.init) {
-            ("max_top", true) => e.v = e.v.max(v),
-            ("min_bottom", true) => e.v = e.v.min(v),
-            ("max_top" | "min_bottom", false) => e.v = v,
+        let m = a.measure.as_str();
+        match (m.starts_with("max_"), m.starts_with("min_"), e.init) {
+            (true, _, true) => e.v = e.v.max(v),
+            (_, true, true) => e.v = e.v.min(v),
+            (true, _, false) | (_, true, false) => e.v = v,
             _ => e.v += v,
         }
         e.init = true;
@@ -366,7 +373,7 @@ fn fold(a: &Agg, c: &Ctx, dims: &[String]) -> BTreeMap<Vec<(String, String)>, Ac
                     }
                     let v = match m {
                         "mass_t" => g.mass() / 1000.0,
-                        "line_count" => g.lines.len() as f64,
+                        "line_count" => g.bars.len() as f64,
                         "length" => g.length(),
                         _ => 1.0,
                     };
@@ -389,6 +396,56 @@ fn fold(a: &Agg, c: &Ctx, dims: &[String]) -> BTreeMap<Vec<(String, String)>, Ac
         "device" => {
             for x in d.query::<&Device>().iter() {
                 push(vec![("g", x.kind.clone())], 1.0, 0.0);
+            }
+        }
+        "element" => {
+            for (id, k) in d.query::<(&ElementId, &Kind)>().iter() {
+                let ks = match k {
+                    Kind::Wall => "wall",
+                    Kind::Opening => "opening",
+                    Kind::Column => "column",
+                    Kind::Beam => "beam",
+                    Kind::Brace => "brace",
+                    Kind::Pipe => "pipe",
+                    Kind::Duct => "duct",
+                    Kind::Equipment => "equipment",
+                    _ => continue,
+                };
+                if (!a.kinds.is_empty() && !a.kinds.iter().any(|x| x == ks)) || !cat_ok(a, cat(d, *id)) {
+                    continue;
+                }
+                let (line, size) = (d.get::<Line>(*id), d.get::<Size>(*id));
+                let v = match (m, line, size) {
+                    ("count", ..) => 1.0,
+                    ("length", Some(l), _) => len3(l),
+                    ("wall_area", Some(l), Some(s)) => len3(l) * s.0[2],
+                    ("size_area", _, Some(s)) => s.0[0] * s.0[2],
+                    ("min_x", Some(l), _) | ("max_x", Some(l), _) => l.start[0],
+                    ("min_y", Some(l), _) | ("max_y", Some(l), _) => l.start[1],
+                    ("steel_t", Some(l), _) => {
+                        let name = (c.section)(*id).or_else(|| d.get_inherited::<Section>(*id).map(|s| s.0.clone()));
+                        let Some(p) = name
+                            .and_then(|n| section::lookup(&n))
+                            .filter(|p| p.shape != section::Shape::Rect)
+                        else {
+                            continue;
+                        };
+                        p.w * len3(l) / 1000.0
+                    }
+                    _ => continue,
+                };
+                let one = |x: f64| format!("{x:.1}");
+                push(
+                    vec![
+                        ("cat", cat(d, *id).into()),
+                        ("name", d.get::<Name>(*id).map_or(String::new(), |n| n.0.clone())),
+                        ("sys", d.get::<System>(*id).map_or(String::new(), |s| s.0.clone())),
+                        ("sw", size.map_or(String::new(), |s| one(s.0[0]))),
+                        ("sh", size.map_or(String::new(), |s| one(s.0[2]))),
+                    ],
+                    v,
+                    line.map_or(0.0, len3),
+                );
             }
         }
         "branch" => {
@@ -574,8 +631,8 @@ fn rule_rows(r: &Rule, c: &Ctx) -> Vec<Row> {
     for (k, x) in &vars {
         let a = r.vars.get(k).or(r.agg.as_ref());
         let v = match a.map(|a| a.measure.as_str()) {
-            Some("max_top") if !x.init => f64::NEG_INFINITY,
-            Some("min_bottom") if !x.init => f64::INFINITY,
+            Some(m) if m.starts_with("max_") && !x.init => f64::NEG_INFINITY,
+            Some(m) if m.starts_with("min_") && !x.init => f64::INFINITY,
             _ => x.v,
         };
         nums.insert(k.clone(), v);

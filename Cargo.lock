@@ -1155,6 +1155,7 @@ dependencies = [
  "daidalos-core",
  "daidalos-dag",
  "daidalos-geom",
+ "daidalos-rebar",
  "daidalos-testkit",
  "daidalos-units",
  "daidalos-view",
@@ -1296,6 +1297,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-drawing"
+version = "0.1.0"
+dependencies = [
+ "daidalos-arch",
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-io",
+ "daidalos-mep",
+ "daidalos-rebar",
+ "daidalos-testkit",
+ "daidalos-view",
+]
+
+[[package]]
 name = "daidalos-elec"
 version = "0.1.0"
 dependencies = [
@@ -1365,14 +1380,12 @@ version = "0.1.0"
 dependencies = [
  "acadrust",
  "cfb",
- "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-dag",
  "daidalos-geom",
  "daidalos-job",
- "daidalos-mep",
  "daidalos-store",
  "daidalos-testkit",
  "daidalos-view",
@@ -1503,6 +1516,7 @@ dependencies = [
  "daidalos-elec",
  "daidalos-factory",
  "daidalos-rc",
+ "daidalos-rebar",
  "daidalos-struct",
  "daidalos-testkit",
  "rust_xlsxwriter",
@@ -1519,6 +1533,7 @@ dependencies = [
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-geom",
+ "daidalos-rebar",
  "daidalos-struct",
  "serde",
  "serde_json",
@@ -1539,6 +1554,15 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "daidalos-rebar"
+version = "0.1.0"
+dependencies = [
+ "daidalos-core",
+ "daidalos-geom",
+ "serde",
 ]
 
 [[package]]
@@ -1675,6 +1699,7 @@ dependencies = [
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-dag",
+ "daidalos-drawing",
  "daidalos-elec",
  "daidalos-env",
  "daidalos-factory",
@@ -1689,6 +1714,7 @@ dependencies = [
  "daidalos-qto",
  "daidalos-rc",
  "daidalos-rd",
+ "daidalos-rebar",
  "daidalos-render",
  "daidalos-store",
  "daidalos-struct",

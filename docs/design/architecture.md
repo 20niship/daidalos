@@ -32,7 +32,7 @@
 - Python は再生成スレッドで動かさない。変更はコマンドキューに積む
 - データは列で渡す(Arrow)。要素オブジェクトは必要になったときだけ作る
 
-### M6 で決めたこと(`crates/daidalos-py`)
+### M6 で決めたこと(`apps/daidalos-py`)
 
 - **Backend の切り替え**: Python の API は 1 つの層(`python/daidalos/`)に書き、裏は `daidalos._native.Session`。`Session` の各メソッドは「`Env`(Document・Host・Context)を受け取るクロージャ」を持ち主のスレッドで実行する。持ち主はヘッドレス(`Local`、Mutex で持つ)とアプリ内(`Bridge`、チャンネルで UI スレッドへ送る。UI が毎フレーム `Console::pump` で処理)の 2 通りで、同じテストが両方を通る。別プロセスの RPC(B)は同じ `Session` の第 3 の持ち主として足せる
 - **コマンドキュー**: Python スレッドは結果が返るまで待つ(GIL は手放す。60 秒でタイムアウト)。変更はすべて `daidalos_command::execute`(`Source::Python`)を通る。`doc.transaction` は `py.tx`、`dd.run` は `Host::execute`

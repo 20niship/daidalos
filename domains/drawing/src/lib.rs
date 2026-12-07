@@ -1153,11 +1153,11 @@ fn foundation_sheet(doc: &Document, geom: &Geom, scale: f64, no: &str) -> Sheet 
         }
     }
     // アンカーボルト
-    for (id, set) in doc.query::<(&ElementId, &daidalos_arch::RebarSet)>().iter() {
+    for (id, set) in doc.query::<(&ElementId, &daidalos_rebar::RebarSet)>().iter() {
         let _ = id;
         for g in &set.groups {
             if g.label.starts_with("アンカー") {
-                for l in &g.lines {
+                for l in g.bars.iter().filter(|l| l.len() >= 2) {
                     d.circle(None, ORANGE, [l[0][0], l[0][1]], 1.2 * mm, 0.2 * mm);
                     d.line(
                         None,
@@ -1850,7 +1850,7 @@ pub fn write_all(
             let path = dir.join(format!("{stem}.{f}"));
             let bytes: Vec<u8> = match *f {
                 "svg" => s.d.to_svg(1000.0 / s.scale * 1000.0).into_bytes(),
-                "dxf" => crate::dxf::drawing_to_dxf(&s.d, doc, s.scale).into_bytes(),
+                "dxf" => daidalos_io::dxf::drawing_to_dxf(&s.d, doc, s.scale).into_bytes(),
                 "pdf" => daidalos_view::pdf::sheet(&s.d.items, &format!("{} {}", s.no, s.title)),
                 _ => continue,
             };
@@ -1859,4 +1859,20 @@ pub fn write_all(
         }
     }
     Ok((n, sheets.iter().map(|s| format!("{} {}", s.no, s.title)).collect()))
+}
+
+/// `io.drawings` の実装(`daidalos_io::SheetSet`)。アプリが `core.io` に渡す
+pub struct Sheets;
+
+impl daidalos_io::SheetSet for Sheets {
+    fn write_all(
+        &self,
+        doc: &Document,
+        geom: &Geom,
+        scale: f64,
+        dir: &Path,
+        formats: &[&str],
+    ) -> Result<(usize, Vec<String>), String> {
+        write_all(doc, geom, scale, dir, formats)
+    }
 }

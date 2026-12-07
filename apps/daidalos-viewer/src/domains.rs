@@ -17,6 +17,7 @@ pub fn register_all(doc: &mut Document) {
     if doc.component_info("Geometry").is_none() {
         daidalos_geom::register(doc);
     }
+    daidalos_rebar::register(doc);
     daidalos_arch::register(doc);
     daidalos_factory::register(doc);
     daidalos_struct::register(doc);
@@ -51,6 +52,7 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
     let geom = Geom::new(
         Arc::new(|d, i| {
             daidalos_arch::spec(d, i)
+                .or_else(|| daidalos_rebar::spec(d, i))
                 .or_else(|| daidalos_plant::spec(d, i))
                 .or_else(|| daidalos_factory::spec(d, i))
                 .or_else(|| daidalos_mech::spec(d, i))
@@ -66,6 +68,7 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
         .chain(&daidalos_mech::GEOM_INPUTS)
         .chain(&daidalos_plant::GEOM_INPUTS)
         .chain(&daidalos_rc::GEOM_INPUTS)
+        .chain(&daidalos_rebar::GEOM_INPUTS)
     {
         if !inputs.contains(i) {
             inputs.push(i);

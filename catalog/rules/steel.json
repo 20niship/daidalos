@@ -1,0 +1,85 @@
+{
+ "id": "base",
+ "title": "鉄骨・プロセス配管の拾い(標準)",
+ "building": true,
+ "when": [],
+ "rules": [
+  {
+   "key": "steel.column",
+   "work": "鉄骨",
+   "name": "柱",
+   "unit": "t",
+   "origin": "model",
+   "note": "モデル {v.n} 本",
+   "agg": {
+    "on": "element",
+    "measure": "steel_t",
+    "kinds": [
+     "column"
+    ]
+   }
+  },
+  {
+   "key": "steel.beam",
+   "work": "鉄骨",
+   "name": "大梁 H形鋼",
+   "unit": "t",
+   "origin": "model",
+   "note": "モデル {v.n} 本",
+   "agg": {
+    "on": "element",
+    "measure": "steel_t",
+    "kinds": [
+     "beam"
+    ]
+   }
+  },
+  {
+   "key": "steel.brace",
+   "work": "鉄骨",
+   "name": "ブレース",
+   "unit": "t",
+   "origin": "model",
+   "note": "モデル {v.n} 本",
+   "agg": {
+    "on": "element",
+    "measure": "steel_t",
+    "kinds": [
+     "brace"
+    ]
+   }
+  },
+  {
+   "key": "steel.joint",
+   "work": "鉄骨",
+   "name": "接合部・ボルト",
+   "unit": "t",
+   "origin": "manual",
+   "note": "鋼材の 8%",
+   "vars": {
+    "c": {
+     "on": "element",
+     "measure": "steel_t",
+     "kinds": [
+      "column"
+     ]
+    },
+    "b": {
+     "on": "element",
+     "measure": "steel_t",
+     "kinds": [
+      "beam"
+     ]
+    },
+    "r": {
+     "on": "element",
+     "measure": "steel_t",
+     "kinds": [
+      "brace"
+     ]
+    }
+   },
+   "expr": "(c+b+r)*0.08"
+  }
+ ]
+}

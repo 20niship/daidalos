@@ -30,6 +30,8 @@ daidalos-mep = { workspace = true }
 daidalos-mech = { workspace = true }
 daidalos-cam = { workspace = true }
 daidalos-rc = { workspace = true }
+daidalos-drawing = { workspace = true }
+daidalos-rebar = { workspace = true }
 daidalos-cfd = { workspace = true }
 daidalos-env = { workspace = true }
 daidalos-rd = { workspace = true }

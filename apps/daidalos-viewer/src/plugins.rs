@@ -37,7 +37,10 @@ impl Loader for Builtin {
     fn load(&self, m: &Manifest, _: &Path) -> Result<Arc<dyn NativePlugin>, String> {
         match m.id.as_str() {
             "core.edit" => Ok(Arc::new(Edit(self.selection.clone()))),
-            "core.io" => Ok(daidalos_io::register_shared(self.geom.clone())),
+            "core.io" => Ok(daidalos_io::register_with_sheets(
+                self.geom.clone(),
+                Arc::new(daidalos_drawing::Sheets),
+            )),
             "dd.struct" => Ok(Arc::new(daidalos_struct::Struct::new(
                 self.selection.clone(),
                 self.view.clone(),

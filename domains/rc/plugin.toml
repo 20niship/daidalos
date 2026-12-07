@@ -10,7 +10,7 @@ activation = ["onCommand:rc.*"]
 
 [permissions]
 read = ["Kind", "Name", "Slab", "Wall", "TypeRef", "GridLine"]
-write = ["RcMember", "RcRebarSet", "Excavation"]
+write = ["RcMember", "RebarSet", "Excavation"]
 net = false
 fs = []
 

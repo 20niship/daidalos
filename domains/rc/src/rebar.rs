@@ -4,27 +4,11 @@ pub type P = [f64; 3];
 pub type Bars = Vec<Vec<P>>;
 
 pub const COVER: f64 = 0.04;
-/// 鉄筋の呼び径(m)→ 単位質量(kg/m)
-pub fn unit_mass(dia: f64) -> f64 {
-    match (dia * 1000.0).round() as i64 {
-        ..=10 => 0.56,
-        11..=13 => 0.995,
-        14..=16 => 1.56,
-        17..=19 => 2.25,
-        20..=22 => 3.04,
-        _ => 3.98,
-    }
-}
+pub use daidalos_rebar::length;
 
-pub fn length(b: &[P]) -> f64 {
-    b.windows(2)
-        .map(|w| (0..3).map(|k| (w[1][k] - w[0][k]).powi(2)).sum::<f64>().sqrt())
-        .sum()
-}
-
-/// 鉄筋の質量(kg)
+/// 鉄筋の質量(kg)。`dia` は m
 pub fn mass(bars: &Bars, dia: f64) -> f64 {
-    bars.iter().map(|b| length(b)).sum::<f64>() * unit_mass(dia)
+    bars.iter().map(|b| length(b)).sum::<f64>() * daidalos_rebar::unit_mass(dia * 1000.0)
 }
 
 /// 等間隔の位置(両端を含み、間隔が `pitch` 以下)
@@ -208,6 +192,3 @@ pub fn wall(s: [f64; 2], e: [f64; 2], z0: f64, z1: f64, t: f64, d: f64, pitch: f
     }
     out
 }
-
-/// 折れ線に太さをつけたメッシュ(意匠の配筋と共通)
-pub use daidalos_arch::sweep;

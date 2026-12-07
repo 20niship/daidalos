@@ -259,7 +259,6 @@ pub fn register(doc: &mut Document) {
         doc.register::<SlabDef>(c("Slab")),
         doc.register::<RoofDef>(c("Roof")),
         doc.register::<StairDef>(c("Stair")),
-        doc.register::<crate::rebar::RebarSet>(c("RebarSet")),
         doc.register::<OpeningDef>(c("Opening")),
         doc.register::<Finish>(c("Finish")),
         doc.register::<RoomDef>(c("Room")),
@@ -282,7 +281,7 @@ pub fn rules(dag: &mut Dag, doc: &Document) -> Result<(), DagError> {
 }
 
 /// 形状が読む component(`daidalos_geom::Geom::rule` の `inputs` に足す)
-pub const GEOM_INPUTS: [&str; 6] = ["Wall", "Slab", "Roof", "Opening", "Stair", "RebarSet"];
+pub const GEOM_INPUTS: [&str; 5] = ["Wall", "Slab", "Roof", "Opening", "Stair"];
 
 /// 形状の作り方。壁 → 段 B の壁、開口 → 段 B の開口、床 → スラブ、屋根 → 断面を押し出した段 A
 pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
@@ -321,7 +320,6 @@ pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
         }
         Kind::Roof => roof_spec(doc.get::<RoofDef>(id)?),
         Kind::Stair => stair_spec(doc.get::<StairDef>(id)?),
-        Kind::Rebar => Some(Spec::Tri(crate::rebar::mesh(doc.get::<crate::rebar::RebarSet>(id)?))),
         _ => None,
     }
 }

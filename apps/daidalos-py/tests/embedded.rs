@@ -89,9 +89,9 @@ fn console_reads_edits_and_undoes_the_document() {
     mock_samples_run_in_console(&mut c, &mut doc, &mut host);
 }
 
-/// モックのサンプル 4 本(`crates/daidalos-shell/samples/`)がアプリ内コンソールで動く。2 は 1 つの Undo、3 のコマンドはリボンから呼べる、4 は選択に効く
+/// モックのサンプル 4 本(`apps/daidalos-shell/samples/`)がアプリ内コンソールで動く。2 は 1 つの Undo、3 のコマンドはリボンから呼べる、4 は選択に効く
 fn mock_samples_run_in_console(c: &mut Console, doc: &mut daidalos_core::Document, host: &mut Host) {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/daidalos-shell/samples");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/daidalos-shell/samples");
     let sample = |n: &str| std::fs::read_to_string(dir.join(n)).expect("サンプルがある");
     let (c, doc, host) = (c, doc, host);
     let out = run_until_done(c, doc, host, &sample("01_query.py"));

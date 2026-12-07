@@ -2,131 +2,32 @@
 //! 1 つの要素に同じ部位の鉄筋をまとめ(`RebarSet`)、メッシュ 1 枚で描く。だから本数が多くても重くならない。
 
 use daidalos_command::{CommandError, Exec};
-use daidalos_core::bevy_ecs::component::Component;
 use daidalos_core::components::{Kind, Level};
-use daidalos_core::{Document, ElementId, bevy_ecs};
-use daidalos_geom::Mesh;
-use serde::{Deserialize, Serialize};
+use daidalos_rebar::{RebarGroup, RebarSet};
 use serde_json::{Value, json};
 
 use crate::cmd::by_name;
 use crate::model::{SlabDef, WallDef};
 
-type V = [f64; 3];
+type V = daidalos_rebar::V;
 
-/// 同じ径・ピッチの鉄筋の組。`lines` は鉄筋の中心線(m)
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct RebarGroup {
-    pub label: String,
-    /// 径(mm)
-    pub dia: f64,
-    /// ピッチ(mm)。ピッチを持たない組(アンカーボルトなど)は 0
-    pub pitch: f64,
-    pub lines: Vec<[V; 2]>,
+/// 生成の途中の鉄筋の組(直線の鉄筋)。できあがりは共通の `daidalos_rebar::RebarGroup`
+struct Grp {
+    label: String,
+    dia: f64,
+    pitch: f64,
+    lines: Vec<[V; 2]>,
 }
 
-/// 配筋(1 部位分)
-#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct RebarSet {
-    pub host: String,
-    /// かぶり厚さ(mm)
-    pub cover: f64,
-    pub groups: Vec<RebarGroup>,
-}
-
-fn len(l: &[V; 2]) -> f64 {
-    (0..3).map(|k| (l[1][k] - l[0][k]).powi(2)).sum::<f64>().sqrt()
-}
-
-impl RebarGroup {
-    pub fn length(&self) -> f64 {
-        self.lines.iter().map(len).sum()
-    }
-
-    /// 質量(kg)。鋼の密度 7850 kg/m³
-    pub fn mass(&self) -> f64 {
-        self.length() * std::f64::consts::FRAC_PI_4 * (self.dia / 1e3).powi(2) * 7850.0
-    }
-}
-
-impl RebarSet {
-    pub fn length(&self) -> f64 {
-        self.groups.iter().map(RebarGroup::length).sum()
-    }
-
-    pub fn mass(&self) -> f64 {
-        self.groups.iter().map(RebarGroup::mass).sum()
-    }
-
-    pub fn bars(&self) -> usize {
-        self.groups.iter().map(|g| g.lines.len()).sum()
-    }
-}
-
-/// 折れ線に太さをつけたメッシュ(断面は正六角形、折れ点は各区間を別の柱として継ぐ)
-pub fn sweep(bars: &[Vec<V>], dia: f64) -> Mesh {
-    let r = dia / 2.0;
-    let mut m = Mesh::default();
-    for b in bars {
-        for w in b.windows(2) {
-            let (p, q) = (w[0], w[1]);
-            let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            if l < 1e-9 {
-                continue;
-            }
-            let z = d.map(|v| v / l);
-            let a = if z[2].abs() < 0.9 {
-                [0.0, 0.0, 1.0]
-            } else {
-                [1.0, 0.0, 0.0]
-            };
-            let x = {
-                let c = [
-                    z[1] * a[2] - z[2] * a[1],
-                    z[2] * a[0] - z[0] * a[2],
-                    z[0] * a[1] - z[1] * a[0],
-                ];
-                let n = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
-                c.map(|v| v / n)
-            };
-            let y = [
-                z[1] * x[2] - z[2] * x[1],
-                z[2] * x[0] - z[0] * x[2],
-                z[0] * x[1] - z[1] * x[0],
-            ];
-            let base = m.positions.len() as u32;
-            for end in [p, q] {
-                for i in 0..6 {
-                    let t = std::f64::consts::TAU * i as f64 / 6.0;
-                    m.positions
-                        .push([0, 1, 2].map(|k| end[k] + r * (t.cos() * x[k] + t.sin() * y[k])));
-                }
-            }
-            for i in 0..6u32 {
-                let j = (i + 1) % 6;
-                m.triangles.push([base + i, base + j, base + 6 + j]);
-                m.triangles.push([base + i, base + 6 + j, base + 6 + i]);
-            }
-            for i in 1..5u32 {
-                m.triangles.push([base, base + i + 1, base + i]);
-                m.triangles.push([base + 6, base + 6 + i, base + 6 + i + 1]);
-            }
+impl From<Grp> for RebarGroup {
+    fn from(g: Grp) -> RebarGroup {
+        RebarGroup {
+            label: g.label,
+            dia: g.dia,
+            pitch: g.pitch,
+            bars: g.lines.into_iter().map(|l| l.to_vec()).collect(),
         }
     }
-    m
-}
-
-/// 配筋のメッシュ(局所座標 = ワールド座標)
-pub fn mesh(set: &RebarSet) -> Mesh {
-    let mut m = Mesh::default();
-    for g in &set.groups {
-        let part = sweep(&g.lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(), g.dia / 1e3);
-        let o = m.positions.len() as u32;
-        m.positions.extend(part.positions);
-        m.triangles.extend(part.triangles.iter().map(|t| t.map(|i| i + o)));
-    }
-    m
 }
 
 fn steps(from: f64, to: f64, pitch: f64) -> Vec<f64> {
@@ -147,7 +48,7 @@ fn text(cx: &Exec, k: &str) -> Option<String> {
 }
 
 /// ベタ基礎の底盤: 上下 2 段・縦横 2 方向のベース筋。かぶりは下面・側面とも 60 mm(既定)
-fn slab_groups(s: &SlabDef, dia: f64, pitch: f64, cover: f64) -> Vec<RebarGroup> {
+fn slab_groups(s: &SlabDef, dia: f64, pitch: f64, cover: f64) -> Vec<Grp> {
     let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
     for p in &s.outline {
         for k in 0..2 {
@@ -180,7 +81,7 @@ fn slab_groups(s: &SlabDef, dia: f64, pitch: f64, cover: f64) -> Vec<RebarGroup>
                     [a, b]
                 })
                 .collect();
-            RebarGroup {
+            Grp {
                 label: format!("ベース筋 {label}"),
                 dia,
                 pitch,
@@ -191,15 +92,7 @@ fn slab_groups(s: &SlabDef, dia: f64, pitch: f64, cover: f64) -> Vec<RebarGroup>
 }
 
 /// 立上り: 上下の主筋(両面)、あばら筋、底盤へ定着する縦筋(曲げ上げ・曲げ下げの L 形)
-fn wall_groups(
-    w: &WallDef,
-    dia: f64,
-    pitch: f64,
-    cover: f64,
-    stirrup: f64,
-    spitch: f64,
-    slab_t: f64,
-) -> Vec<RebarGroup> {
+fn wall_groups(w: &WallDef, dia: f64, pitch: f64, cover: f64, stirrup: f64, spitch: f64, slab_t: f64) -> Vec<Grp> {
     let l = w.length();
     let d = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
     let n = [-d[1], d[0]];
@@ -244,19 +137,19 @@ fn wall_groups(
         })
         .collect();
     vec![
-        RebarGroup {
+        Grp {
             label: "主筋(上端・下端、両面)".into(),
             dia,
             pitch: 0.0,
             lines: main,
         },
-        RebarGroup {
+        Grp {
             label: "あばら筋".into(),
             dia: stirrup,
             pitch: spitch,
             lines: stirrups,
         },
-        RebarGroup {
+        Grp {
             label: "縦筋(底盤へ定着、先端 L 形)".into(),
             dia,
             pitch: pitch * 2.0,
@@ -266,7 +159,7 @@ fn wall_groups(
 }
 
 /// アンカーボルト: 立上りの天端から 250 mm 埋め込み、土台を貫いて 20 mm 出す。両端から 300 mm、間隔は 2.0 m 以下
-fn anchor_groups(w: &WallDef, dia: f64) -> Vec<RebarGroup> {
+fn anchor_groups(w: &WallDef, dia: f64) -> Vec<Grp> {
     let l = w.length();
     let d = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
     let n = ((l - 0.6) / 2.0).ceil().max(1.0) as usize;
@@ -278,7 +171,7 @@ fn anchor_groups(w: &WallDef, dia: f64) -> Vec<RebarGroup> {
             [[p[0], p[1], top - 0.25], [p[0], p[1], top + 0.105 + 0.02]]
         })
         .collect();
-    vec![RebarGroup {
+    vec![Grp {
         label: format!("アンカーボルト M{dia:.0}"),
         dia,
         pitch: 0.0,
@@ -340,28 +233,17 @@ pub fn command(cx: &mut Exec) -> Result<Value, CommandError> {
         return fail("鉄筋が 1 本も入りません(寸法・かぶりを確かめてください)".into());
     }
     let set = RebarSet {
-        host: host.clone(),
+        host: hid,
         cover,
-        groups,
+        groups: groups.into_iter().map(RebarGroup::from).collect(),
     };
     let name =
         text(cx, "name").unwrap_or_else(|| format!("{}配筋 {host}", if kind == "anchor" { "アンカー" } else { "" }));
     let lv = cx.doc().get::<Level>(hid).map(|l| l.0);
-    let (n, mass, length) = (set.bars(), set.mass(), set.length());
+    let (n, mass, length) = (set.count(), set.mass(), set.length());
     let id = cx.create(Some(Kind::Rebar), &name, cat, lv)?;
     cx.set(id, set)?;
     Ok(
         json!({"message": format!("{name}: {n} 本・延べ {length:.0} m・{mass:.0} kg(かぶり {cover:.0} mm)"), "id": id.0, "kg": mass}),
     )
-}
-
-/// 配筋の要素の一覧(ID 順)
-pub fn sets(doc: &Document) -> Vec<(ElementId, RebarSet)> {
-    let mut v: Vec<_> = doc
-        .query::<(&ElementId, &RebarSet)>()
-        .iter()
-        .map(|(i, s)| (*i, s.clone()))
-        .collect();
-    v.sort_by_key(|x| x.0);
-    v
 }

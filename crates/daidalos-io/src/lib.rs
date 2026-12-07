@@ -2,7 +2,6 @@
 
 pub mod cad;
 pub mod commands;
-pub mod drawings;
 pub mod dxf;
 pub mod export;
 pub mod gltf;
@@ -13,7 +12,7 @@ pub mod pdf;
 pub mod rvt;
 pub mod step;
 
-pub use commands::{COMMANDS, register, register_shared};
+pub use commands::{COMMANDS, SheetSet, register, register_shared, register_with_sheets};
 
 use daidalos_core::bevy_ecs::component::Component;
 use daidalos_core::{ComponentInfo, Document, bevy_ecs};

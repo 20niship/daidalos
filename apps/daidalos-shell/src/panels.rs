@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::app::{Bottom, Shell, implemented};
 
-/// モックの Python サンプル 4 本(`crates/daidalos-shell/samples/`)。コンソールには `dd` と `doc`(= `dd.active()`)が入っている
+/// モックの Python サンプル 4 本(`apps/daidalos-shell/samples/`)。コンソールには `dd` と `doc`(= `dd.active()`)が入っている
 pub(crate) const PY_SAMPLES: [(&str, &str); 4] = [
     ("1 クエリと集計", include_str!("../samples/01_query.py")),
     ("2 トランザクションで変更", include_str!("../samples/02_transaction.py")),

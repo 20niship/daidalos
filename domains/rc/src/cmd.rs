@@ -8,7 +8,8 @@ use daidalos_core::{Document, ElementId};
 use serde_json::{Value, json};
 
 use crate::rebar::{self, Bars};
-use crate::{Excavation, RcMember, RebarSet, kind_of};
+use crate::{Excavation, RcMember, kind_of};
+use daidalos_rebar::{RebarGroup, RebarSet};
 
 pub const COMMANDS: [&str; 6] = [
     "rc.column",
@@ -345,9 +346,13 @@ fn rebar_set(
         id,
         RebarSet {
             host,
-            role: role.into(),
-            dia,
-            bars,
+            cover: rebar::COVER * 1000.0,
+            groups: vec![RebarGroup {
+                label: role.into(),
+                dia: dia * 1000.0,
+                pitch: 0.0,
+                bars,
+            }],
         },
     )
 }

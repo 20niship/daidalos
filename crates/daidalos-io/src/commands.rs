@@ -176,7 +176,21 @@ fn import_landxml(path: &Path, out: &str) -> Result<String, String> {
     Ok(msg)
 }
 
+/// 図面一式の書き出し(`io.drawings`)。意匠・設備の知識は io に持たせず、アプリが domain の実装を渡す
+pub trait SheetSet: Send + Sync {
+    /// 書いたファイルの数と、図面の「番号 名前」の一覧
+    fn write_all(
+        &self,
+        doc: &Document,
+        geom: &Geom,
+        scale: f64,
+        dir: &Path,
+        formats: &[&str],
+    ) -> Result<(usize, Vec<String>), String>;
+}
+
 struct Io {
+    sheets: Option<Arc<dyn SheetSet>>,
     /// アプリが開き直すと(新規・ファイルを開く)形状の置き場が入れ替わるので、呼ぶたびに最新を取る
     geom: Arc<Mutex<Geom>>,
 }
@@ -210,7 +224,10 @@ impl Io {
                     f => f,
                 };
                 let formats: Vec<&str> = fmts.split(',').map(str::trim).collect();
-                let (n, names) = crate::drawings::write_all(doc, &geom, scale, &dir, &formats)?;
+                let Some(sheets) = &self.sheets else {
+                    return Err("図面一式の実装が組み込まれていません".into());
+                };
+                let (n, names) = sheets.write_all(doc, &geom, scale, &dir, &formats)?;
                 format!(
                     "図面一式 {} 枚({}・縮尺 1:{scale:.0})を {} に書き出しました(ファイル {n} 個): {}",
                     names.len(),
@@ -286,5 +303,13 @@ pub fn register(geom: &Geom) -> Arc<dyn NativePlugin> {
 
 /// アプリが形状の置き場を差し替えても追従する版。`geom` を差し替えるたびに中身を入れ替える
 pub fn register_shared(geom: Arc<Mutex<Geom>>) -> Arc<dyn NativePlugin> {
-    Arc::new(Io { geom })
+    Arc::new(Io { geom, sheets: None })
+}
+
+/// `io.drawings` の実装つき(アプリが domain の `SheetSet` を渡す)
+pub fn register_with_sheets(geom: Arc<Mutex<Geom>>, sheets: Arc<dyn SheetSet>) -> Arc<dyn NativePlugin> {
+    Arc::new(Io {
+        geom,
+        sheets: Some(sheets),
+    })
 }

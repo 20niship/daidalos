@@ -50,7 +50,9 @@ fn layer(dir: &str) -> &str {
 }
 
 /// 基盤(どの domain も知らない)
-const FOUNDATION: [&str; 13] = [
+const FOUNDATION: [&str; 15] = [
+    "daidalos-rebar",
+    "daidalos-io",
     "daidalos-units",
     "daidalos-core",
     "daidalos-dag",
@@ -66,13 +68,8 @@ const FOUNDATION: [&str; 13] = [
     "daidalos-kernel",
 ];
 
-/// 今は層を跨いでいるが、直すまで許す依存(増やさない。減ったらここからも消す)
-const KNOWN: [(&str, &str); 4] = [
-    ("daidalos-io", "daidalos-arch"),
-    ("daidalos-io", "daidalos-mep"),
-    ("daidalos-py", "daidalos-struct"),
-    ("daidalos-shell", "daidalos-viewer"),
-];
+/// 今は層を跨いでいるが、直すまで許す依存(増やさない。今は無い)
+const KNOWN: [(&str, &str); 0] = [];
 
 #[test]
 fn examples_に依存するクレートがない() {
@@ -179,7 +176,16 @@ fn src_と_cargo_toml_が_examples_を参照しない() {
 /// 現場固有の名前(寸法・ライン番号・工事名)を domain の src に書かない。例の名前が出たら examples のデータへ
 #[test]
 fn domain_の_src_に現場固有の名前がない() {
-    const SITE: [&str; 6] = ["国道 M14", "蒸留ユニット", "P-1001", "C-101", "木造2階建", "物置"];
+    const SITE: [&str; 8] = [
+        "国道 M14",
+        "蒸留ユニット",
+        "P-1001",
+        "C-101",
+        "木造2階建",
+        "物置",
+        "ALC 外壁",
+        "折板屋根",
+    ];
     let mut bad = Vec::new();
     for layer in ["crates", "domains"] {
         let mut files = Vec::new();

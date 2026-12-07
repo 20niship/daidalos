@@ -525,7 +525,8 @@ fn 検索_キーバインド_ワークスペース切替が壊れていない() 
 #[test]
 fn rc集合住宅_地下基礎と実形状の配筋が入り_数量に反映され_表示切替と断面クリップが効く() {
     use daidalos_core::components::Kind;
-    use daidalos_rc::{RcMember, RebarSet};
+    use daidalos_rc::RcMember;
+    use daidalos_rebar::RebarSet;
     let mut app = App::factory2((1000, 700));
     app.workspace = "arch".into();
     let t = std::time::Instant::now();
@@ -547,21 +548,22 @@ fn rc集合住宅_地下基礎と実形状の配筋が入り_数量に反映さ�
             .doc
             .query::<&RebarSet>()
             .iter()
-            .filter(|r| r.host == *id && r.role == "主筋")
+            .filter(|r| r.host == *id && r.groups[0].label == "主筋")
         {
-            for p in r.bars.iter().flatten() {
+            let (bars, dia) = (&r.groups[0].bars, r.groups[0].dia / 1000.0);
+            for p in bars.iter().flatten() {
                 assert!(
-                    (p[0] - m.start[0]).abs() <= m.w / 2.0 - 0.04 + 1e-9 + 12.0 * r.dia,
+                    (p[0] - m.start[0]).abs() <= m.w / 2.0 - 0.04 + 1e-9 + 12.0 * dia,
                     "{p:?}"
                 );
                 assert!(
-                    (p[1] - m.start[1]).abs() <= m.h / 2.0 - 0.04 + 1e-9 + 12.0 * r.dia,
+                    (p[1] - m.start[1]).abs() <= m.h / 2.0 - 0.04 + 1e-9 + 12.0 * dia,
                     "{p:?}"
                 );
             }
-            assert!(r.bars.len() >= 8, "{}", r.bars.len());
+            assert!(bars.len() >= 8, "{}", bars.len());
             // 定着・継手で部材より長い
-            let zs: Vec<f64> = r.bars.iter().flatten().map(|p| p[2]).collect();
+            let zs: Vec<f64> = bars.iter().flatten().map(|p| p[2]).collect();
             assert!(zs.iter().cloned().fold(f64::MAX, f64::min) < m.start[2] - 0.5);
             assert!(zs.iter().cloned().fold(f64::MIN, f64::max) > m.end[2] + 0.5);
         }

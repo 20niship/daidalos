@@ -8,11 +8,11 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use daidalos_arch::{OpeningDef, OpeningKind, RoofDef, SlabDef, WallDef};
-use daidalos_core::components::{Category, Kind, Name, TypeRef};
+use daidalos_core::components::{Name, TypeRef};
 use daidalos_core::{Document, ElementId};
-use daidalos_rc::{Excavation, RcMember, RebarSet};
-use daidalos_struct::section;
-use daidalos_testkit::{Diameter, Line, Section, Size};
+use daidalos_rc::{Excavation, RcMember};
+use daidalos_rebar::RebarSet;
+use daidalos_testkit::Line;
 
 pub use cmd::{COMMANDS, Qto};
 pub use report::{center_panel, side_panel, to_xlsx};
@@ -95,165 +95,6 @@ fn row(key: &str, work: &str, name: &str, qty: f64, unit: &str, origin: Origin, 
 
 fn len3(l: &Line) -> f64 {
     (0..3).map(|k| (l.end[k] - l.start[k]).powi(2)).sum::<f64>().sqrt()
-}
-
-/// 鉄骨重量(t)。単位重量 × 長さ。`ctx.section` で断面を差し替えられる
-fn steel(c: &Ctx) -> Vec<Row> {
-    let mut by: HashMap<Kind, (f64, usize)> = HashMap::new();
-    for (id, k, l) in c.doc.query::<(&ElementId, &Kind, &Line)>().iter() {
-        if !matches!(k, Kind::Column | Kind::Beam | Kind::Brace) {
-            continue;
-        }
-        let name = (c.section)(*id).or_else(|| c.doc.get_inherited::<Section>(*id).map(|s| s.0.clone()));
-        let Some(p) = name
-            .and_then(|n| section::lookup(&n))
-            .filter(|p| p.shape != section::Shape::Rect)
-        else {
-            continue;
-        };
-        let e = by.entry(*k).or_default();
-        e.0 += p.w * len3(l) / 1000.0;
-        e.1 += 1;
-    }
-    let mut out = Vec::new();
-    for (k, key, name) in [
-        (Kind::Column, "steel.column", "柱"),
-        (Kind::Beam, "steel.beam", "大梁 H形鋼"),
-        (Kind::Brace, "steel.brace", "ブレース"),
-    ] {
-        if let Some((t, n)) = by.get(&k) {
-            out.push(row(key, "鉄骨", name, *t, "t", Origin::Model, format!("モデル {n} 本")));
-        }
-    }
-    let total: f64 = by.values().map(|v| v.0).sum();
-    if total > 0.0 {
-        out.push(row(
-            "steel.joint",
-            "鉄骨",
-            "接合部・ボルト",
-            total * 0.08,
-            "t",
-            Origin::Manual,
-            "鋼材の 8%".into(),
-        ));
-    }
-    out
-}
-
-/// 外壁面積 = 壁の面積 − 開口、シャッター、屋根・基礎・土間(柱の外形から導出)、配管
-fn building(c: &Ctx, pipes_only: bool) -> Vec<Row> {
-    let d = c.doc;
-    let (mut area, mut walls) = (0.0, 0);
-    for (k, l, s) in d.query::<(&Kind, &Line, &Size)>().iter() {
-        if *k == Kind::Wall {
-            area += len3(l) * s.0[2];
-            walls += 1;
-        }
-    }
-    let mut shutters: HashMap<String, usize> = HashMap::new();
-    let mut open_area = 0.0;
-    for (k, s) in d.query::<(&Kind, &Size)>().iter() {
-        if *k == Kind::Opening {
-            open_area += s.0[0] * s.0[2];
-            *shutters.entry(format!("{:.1}×{:.1}", s.0[0], s.0[2])).or_default() += 1;
-        }
-    }
-    let mut out = Vec::new();
-    if walls > 0 {
-        out.push(row(
-            "ext.wall",
-            "外装",
-            "ALC 外壁 t100",
-            area - open_area,
-            "m²",
-            Origin::Model,
-            format!("モデル 壁 {walls} 面"),
-        ));
-    }
-    let mut sh: Vec<_> = shutters.into_iter().collect();
-    sh.sort();
-    for (size, n) in sh {
-        out.push(row(
-            "ext.shutter",
-            "外装",
-            &format!("シャッター {size}"),
-            n as f64,
-            "基",
-            Origin::Model,
-            "モデル 開口".into(),
-        ));
-    }
-    let cols: Vec<[f64; 2]> = d
-        .query::<(&Kind, &Line)>()
-        .iter()
-        .filter(|(k, _)| **k == Kind::Column)
-        .map(|(_, l)| [l.start[0], l.start[1]])
-        .collect();
-    if let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
-        cols.iter().map(|p| p[0]).reduce(f64::min),
-        cols.iter().map(|p| p[0]).reduce(f64::max),
-        cols.iter().map(|p| p[1]).reduce(f64::min),
-        cols.iter().map(|p| p[1]).reduce(f64::max),
-    ) {
-        let foot = (x1 - x0) * (y1 - y0);
-        out.push(row(
-            "roof.main",
-            "屋根",
-            "折板屋根+断熱",
-            foot,
-            "m²",
-            Origin::Derived,
-            "柱の外形から導出".into(),
-        ));
-        out.push(row(
-            "base.footing",
-            "躯体",
-            "独立基礎",
-            cols.len() as f64,
-            "箇所",
-            Origin::Derived,
-            "柱から導出".into(),
-        ));
-        out.push(row(
-            "base.slab",
-            "躯体",
-            "土間コンクリート t200",
-            foot * 0.2,
-            "m³",
-            Origin::Derived,
-            "床面積 × 厚さ".into(),
-        ));
-    }
-    if pipes_only {
-        out.clear();
-    }
-    let mut pipes: HashMap<String, f64> = HashMap::new();
-    let mut system: HashMap<String, String> = HashMap::new();
-    for (k, l, n, _, sys, cat) in d
-        .query::<(&Kind, &Line, &Name, &Diameter, &daidalos_testkit::System, &Category)>()
-        .iter()
-    {
-        // プラントの配管(プロセス配管)は継手・弁と合わせて配管 MTO の数量ルールで拾う
-        if *k == Kind::Pipe && cat.0 == "配管" {
-            *pipes.entry(n.0.clone()).or_default() += len3(l);
-            system.insert(n.0.clone(), sys.0.clone());
-        }
-    }
-    let mut pv: Vec<_> = pipes.into_iter().collect();
-    pv.sort_by(|a, b| a.0.cmp(&b.0));
-    for (name, len) in pv {
-        let sys = system[&name].clone();
-        out.push(row(
-            &format!("pipe.{sys}"),
-            "設備",
-            &name,
-            len,
-            "m",
-            Origin::Model,
-            "モデル 配管".into(),
-        ));
-    }
-    out
 }
 
 fn poly_area(p: &[[f64; 2]]) -> f64 {
@@ -366,7 +207,7 @@ fn arch(c: &Ctx) -> Vec<Row> {
 }
 
 /// RC 躯体: 根切り・山留め・コンクリート(部材別)・杭・鉄筋(径別、実形状の折れ線の長さ × 単位質量)
-fn rc(c: &Ctx) -> Vec<Row> {
+fn rc(c: &Ctx, skip_rebar: bool) -> Vec<Row> {
     let d = c.doc;
     let mut out = Vec::new();
     let ex: f64 = d
@@ -437,51 +278,74 @@ fn rc(c: &Ctx) -> Vec<Row> {
             format!("モデル {n} 本"),
         ));
     }
-    let mut bars: std::collections::BTreeMap<i64, (f64, usize)> = Default::default();
-    for r in d.query::<&RebarSet>().iter() {
-        let e = bars.entry((r.dia * 1000.0).round() as i64).or_default();
-        e.0 += daidalos_rc::rebar::mass(&r.bars, r.dia) / 1000.0;
-        e.1 += r.bars.len();
-    }
-    for (dia, (t, n)) in bars {
-        out.push(row(
-            &format!("rc.rebar.D{dia}"),
-            "鉄筋",
-            &format!("異形鉄筋 D{dia}"),
-            t,
-            "t",
-            Origin::Model,
-            format!("モデル {n} 本"),
-        ));
+    if !skip_rebar {
+        let mut bars: std::collections::BTreeMap<i64, (f64, usize)> = Default::default();
+        for r in d.query::<&RebarSet>().iter() {
+            for g in r.groups.iter().filter(|g| !g.label.starts_with("アンカー")) {
+                let e = bars.entry(g.dia.round() as i64).or_default();
+                e.0 += g.mass() / 1000.0;
+                e.1 += g.bars.len();
+            }
+        }
+        for (dia, (t, n)) in bars {
+            out.push(row(
+                &format!("rc.rebar.D{dia}"),
+                "鉄筋",
+                &format!("異形鉄筋 D{dia}"),
+                t,
+                "t",
+                Origin::Model,
+                format!("モデル {n} 本"),
+            ));
+        }
     }
     out
 }
 
-/// 数量を拾う(汎用ルールと、他のプラグインが足したルール)
+/// 組み込みの規則表(`catalog/rules/`: 鉄骨・プロセス配管・工場建屋の既定)
+pub fn builtin_rules() -> &'static [RuleSet] {
+    static R: std::sync::OnceLock<Vec<RuleSet>> = std::sync::OnceLock::new();
+    R.get_or_init(|| {
+        [
+            include_str!("../../../catalog/rules/steel.json"),
+            include_str!("../../../catalog/rules/process-pipes.json"),
+            include_str!("../../../catalog/rules/factory-building.json"),
+        ]
+        .iter()
+        .map(|t| RuleSet::parse(t).expect("組み込みの規則表"))
+        .collect()
+    })
+}
+
+/// 数量を拾う(組み込みの規則表と、他のプラグインが足したルール)
 pub fn take(doc: &Document, section: &dyn Fn(ElementId) -> Option<String>) -> Vec<Row> {
     take_with(doc, section, &[])
 }
 
-/// 数量を拾う。`sets`(`qto.rules` で読んだ規則表)のうち、モデルに当てはまるものも使う
+/// 数量を拾う。組み込みの規則表に加えて `sets`(`qto.rules` で読んだ規則表)のうち、モデルに当てはまるものを使う
 pub fn take_with(doc: &Document, section: &dyn Fn(ElementId) -> Option<String>, sets: &[RuleSet]) -> Vec<Row> {
     let c = Ctx { doc, section };
     let civil = skip_building(doc);
-    let mut rows = if civil { Vec::new() } else { steel(&c) };
-    let hit: Vec<&RuleSet> = sets.iter().filter(|s| !civil && s.applies(&c)).collect();
-    if hit.iter().any(|s| s.replaces_generic) {
-        for s in &hit {
-            rows.extend(s.rows(&c));
-        }
-    } else {
-        rows.extend(building(&c, civil));
-        if !civil {
-            rows.extend(arch(&c));
-        }
-        for s in &hit {
-            rows.extend(s.rows(&c));
-        }
+    let mut hit: Vec<&RuleSet> = builtin_rules()
+        .iter()
+        .chain(sets)
+        .filter(|s| !(civil && s.building) && !s.fallback && s.applies(&c))
+        .collect();
+    let replaced = hit.iter().any(|s| s.replaces_generic);
+    if !replaced {
+        hit.extend(
+            builtin_rules()
+                .iter()
+                .chain(sets)
+                .filter(|s| s.fallback && !(civil && s.building) && s.applies(&c)),
+        );
     }
-    rows.extend(rc(&c));
+    let mut rows: Vec<Row> = hit.iter().flat_map(|s| s.rows(&c)).collect();
+    if !civil && !replaced {
+        rows.extend(arch(&c));
+    }
+    // 規則表が配筋を拾うときは、汎用の鉄筋の集計は重ねない
+    rows.extend(rc(&c, replaced));
     for f in EXTRA.lock().expect("lock").iter() {
         rows.extend(f(&c));
     }
@@ -653,6 +517,9 @@ pub(crate) fn thousands(v: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use daidalos_core::components::Kind;
+    use daidalos_struct::section;
+
     use super::*;
 
     fn est() -> Estimate {
