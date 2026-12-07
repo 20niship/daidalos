@@ -7,7 +7,7 @@ mod report;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use daidalos_core::components::{Kind, Name};
+use daidalos_core::components::{Category, Kind, Name};
 use daidalos_core::{Document, ElementId};
 use daidalos_struct::section;
 use daidalos_testkit::{Diameter, Line, Section, Size};
@@ -226,11 +226,12 @@ fn building(c: &Ctx, pipes_only: bool) -> Vec<Row> {
     }
     let mut pipes: HashMap<String, f64> = HashMap::new();
     let mut system: HashMap<String, String> = HashMap::new();
-    for (k, l, n, _, sys) in d
-        .query::<(&Kind, &Line, &Name, &Diameter, &daidalos_testkit::System)>()
+    for (k, l, n, _, sys, cat) in d
+        .query::<(&Kind, &Line, &Name, &Diameter, &daidalos_testkit::System, &Category)>()
         .iter()
     {
-        if *k == Kind::Pipe {
+        // プラントの配管(プロセス配管)は継手・弁と合わせて配管 MTO の数量ルールで拾う
+        if *k == Kind::Pipe && cat.0 == "配管" {
             *pipes.entry(n.0.clone()).or_default() += len3(l);
             system.insert(n.0.clone(), sys.0.clone());
         }

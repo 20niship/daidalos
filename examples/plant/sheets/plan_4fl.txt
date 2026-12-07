@@ -1,0 +1,2 @@
+# 施工図 plan:4FL を画面に出す
+cmd plant.sheet {"key": "plan:4FL"}

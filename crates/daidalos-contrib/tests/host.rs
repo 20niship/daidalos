@@ -53,14 +53,14 @@ fn host_with(extra: &[&str]) -> Host {
 fn mock_plugins_all_registered() {
     let h = Host::load(&roots());
     assert!(h.broken().is_empty(), "{:?}", h.broken());
-    assert_eq!(h.plugins().len(), 20);
+    assert_eq!(h.plugins().len(), 21);
     assert!(
         h.plugins().iter().all(|p| p.is_enabled()),
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)
-    assert_eq!(h.registry().len(), 177);
+    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)+ M14 の dd.plant 6
+    assert_eq!(h.registry().len(), 183);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -93,16 +93,23 @@ fn mock_plugins_all_registered() {
     assert_eq!(
         h.conflicts(),
         [
-            w("BeamLoad", &["dd.civil", "dd.struct"]),
-            w("Diameter", &["dd.civil", "dd.mep"]),
+            w("BeamLoad", &["dd.civil", "dd.plant", "dd.struct"]),
+            w("Diameter", &["dd.civil", "dd.mep", "dd.plant"]),
             w("EndCond", &["dd.civil", "dd.struct"]),
-            w("Equipment", &["dd.elec", "dd.factory", "dd.mep"]),
-            w("Line", &["dd.civil", "dd.mep", "dd.struct"]),
+            w("Equipment", &["dd.elec", "dd.factory", "dd.mep", "dd.plant"]),
+            w("GridLine", &["dd.arch", "dd.plant"]),
+            w("Line", &["dd.civil", "dd.mep", "dd.plant", "dd.struct"]),
             w("Load", &["dd.civil", "dd.struct"]),
-            w("Section", &["dd.civil", "dd.struct", "acme.beam-opt"]),
-            w("Size", &["dd.civil", "dd.mep"]),
-            w("System", &["dd.civil", "dd.elec", "dd.mep"]),
-            w("Transform", &["dd.civil", "dd.elec", "dd.factory", "dd.mep"]),
+            w("Mass", &["dd.civil", "dd.plant"]),
+            w("MepClash", &["dd.mep", "dd.plant"]),
+            w("Section", &["dd.civil", "dd.plant", "dd.struct", "acme.beam-opt"]),
+            w("Size", &["dd.civil", "dd.mep", "dd.plant"]),
+            w("System", &["dd.civil", "dd.elec", "dd.mep", "dd.plant"]),
+            w("Tint", &["dd.plant", "dd.pointcloud"]),
+            w(
+                "Transform",
+                &["dd.civil", "dd.elec", "dd.factory", "dd.mep", "dd.plant"]
+            ),
         ]
     );
     let r = h.registry();
@@ -509,8 +516,8 @@ fn two_hundred_dummy_plugins_load_fast() {
     let t = Instant::now();
     let h = Host::load(&roots);
     let dt = t.elapsed();
-    assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 177 + 1000);
+    assert_eq!(h.plugins().len(), 221);
+    assert_eq!(h.registry().len(), 183 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

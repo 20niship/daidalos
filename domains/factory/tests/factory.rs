@@ -117,8 +117,8 @@ impl W {
 }
 
 #[test]
-fn カタログは_8_種類で寸法と保守エリアと接続を持つ() {
-    assert_eq!(catalog().len(), 8);
+fn カタログは_12_種類で寸法と保守エリアと接続を持つ() {
+    assert_eq!(catalog().len(), 12);
     for (c, id) in catalog().iter().zip(CATALOG_IDS) {
         assert_eq!(c.id, id);
         assert!(c.size.iter().all(|v| *v > 0.0) && c.mass > 0.0);
@@ -438,7 +438,7 @@ fn fac_des_はジョブで走り_結果が設備の色になり_undo_で戻る()
     assert!(w.doc.get::<DesResult>(ids[0]).is_none() && w.doc.get::<Tint>(ids[0]).is_none());
     // パネルの内容
     assert!(result_panel(&w.doc)["children"].as_array().unwrap().len() >= 2);
-    assert_eq!(catalog_panel()["children"].as_array().unwrap().len(), 1 + 8);
+    assert_eq!(catalog_panel()["children"].as_array().unwrap().len(), 1 + 12);
     // 工程が足りなければ失敗(ジョブ側のエラーはログに出る)
     let mut w2 = world();
     w2.place("nc-lathe", 0.0, 0.0);

@@ -33,7 +33,7 @@ type = "string"
 title = "カタログ"
 description = "catalog/equipment の ID"
 required = true
-enum = ["nc-lathe", "machining-center", "press-200t", "injection-molder", "washer", "inspection", "conveyor", "pallet-rack"]
+enum = ["nc-lathe", "machining-center", "press-200t", "injection-molder", "washer", "inspection", "conveyor", "pallet-rack", "pump-11kw", "pump-37kw", "pump-75kw", "compressor-132kw"]
 
 [[contributes.commands.args]]
 name = "x"

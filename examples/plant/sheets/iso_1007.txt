@@ -1,0 +1,2 @@
+# 施工図 iso:P-1007-80-A1A-N を画面に出す
+cmd plant.sheet {"key": "iso:P-1007-80-A1A-N"}

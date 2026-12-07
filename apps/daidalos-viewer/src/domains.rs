@@ -26,6 +26,7 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     daidalos_cfd::register(&mut doc);
     daidalos_env::register(&mut doc);
     daidalos_rd::register(&mut doc);
+    daidalos_plant::register(&mut doc);
     wire(doc)
 }
 
@@ -39,6 +40,7 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
     let geom = Geom::new(
         Arc::new(|d, i| {
             daidalos_arch::spec(d, i)
+                .or_else(|| daidalos_plant::spec(d, i))
                 .or_else(|| daidalos_factory::spec(d, i))
                 .or_else(|| daidalos_mech::spec(d, i))
                 .or_else(|| daidalos_testkit::spec(d, i))
@@ -50,6 +52,7 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
         .iter()
         .chain(&daidalos_factory::GEOM_INPUTS)
         .chain(&daidalos_mech::GEOM_INPUTS)
+        .chain(&daidalos_plant::GEOM_INPUTS)
     {
         if !inputs.contains(i) {
             inputs.push(i);
@@ -79,6 +82,7 @@ pub fn open(path: &std::path::Path) -> Result<(Document, Dag, Geom), String> {
     daidalos_cfd::register(&mut doc);
     daidalos_env::register(&mut doc);
     daidalos_rd::register(&mut doc);
+    daidalos_plant::register(&mut doc);
     daidalos_io::register_components(&mut doc);
     let mut store = daidalos_store::Store::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     store.load(&mut doc).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -146,5 +150,21 @@ pub fn road_blank() -> (Document, Dag, Geom) {
 pub fn mech_blank() -> (Document, Dag, Geom) {
     let mut doc = Document::new();
     daidalos_testkit::register(&mut doc);
+    attach(doc)
+}
+
+/// プラントの新規プロジェクト: 建屋のない空の敷地(レベル・通り芯・形状のない model)。部品は `plant.add` で作る
+pub fn plant_blank() -> (Document, Dag, Geom) {
+    let mut doc = Document::new();
+    daidalos_testkit::register(&mut doc);
+    let mut tx = doc.begin("新規プロジェクト");
+    for (n, z) in [("GL", 0.0), ("2FL", 4.5), ("3FL", 9.0), ("4FL", 13.5), ("RF", 18.0)] {
+        let id = tx.spawn();
+        tx.set(id, Kind::Level).unwrap();
+        tx.set(id, Name(n.into())).unwrap();
+        tx.set(id, Category("レベル".into())).unwrap();
+        tx.set(id, Elevation(z)).unwrap();
+    }
+    tx.commit(Op::new("新規プロジェクト", Source::Api));
     attach(doc)
 }

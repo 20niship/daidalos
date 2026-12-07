@@ -1,0 +1,7 @@
+# 電気: 受電(6.6 kV・250 MVA)、変圧器 500 kVA、回路(ポンプ 4 台・圧縮機)の負荷・ケーブル・遮断器・短絡・保護協調
+cmd el.place {"type": "source", "kv": 6.6, "sc_mva": 250}
+cmd el.place {"type": "transformer", "kva": 500, "x": -20, "y": -11.5, "name": "TR-1"}
+cmd el.load {"demand": 0.8}
+cmd el.cable {}
+cmd el.short
+cmd el.coord

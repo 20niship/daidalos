@@ -1,0 +1,26 @@
+[package]
+name = "daidalos-plant"
+description = "プラント dd.plant: 蒸留系ユニットなどの作り込み(架構・機器・ノズル・配管と継手・計装・電気)、干渉・MTO・施工図の出力"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-testkit = { workspace = true }
+daidalos-struct = { workspace = true }
+daidalos-qto = { workspace = true }
+daidalos-factory = { workspace = true }
+daidalos-mep = { workspace = true }
+daidalos-io = { workspace = true }
+daidalos-env = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

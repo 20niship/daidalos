@@ -1,0 +1,21 @@
+# 設備カタログ: プロセスポンプ 37kW(プラントの回転機)
+id = "pump-37kw"
+name = "プロセスポンプ 37kW"
+role = "transport"
+size = [2.5, 0.95, 1.05]
+mass = 1100
+power = 37.0
+
+[clearance]
+front = 1.2
+back = 0.6
+side = 0.8
+
+[cycle]
+mean = 0
+sd = 0
+
+[[connections]]
+kind = "electric"
+pos = [1.05, 0.0]
+dia = 0

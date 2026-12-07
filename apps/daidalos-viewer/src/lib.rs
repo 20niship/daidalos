@@ -330,6 +330,7 @@ impl App {
             "road" | "civil" => ("新規(土木)", domains::road_blank()),
             "mech" => ("新規(機械)", domains::mech_blank()),
             "empty" => ("新規(空)", domains::road_blank()),
+            "plant" => ("新規(プラント)", domains::plant_blank()),
             _ => ("新規(工場)", domains::factory_blank()),
         };
         self.replace(title, m);
@@ -558,6 +559,15 @@ impl App {
                     _ => return Err(format!("section x0 y0 z0 x1 y1 z1 の形で書いてください: {line}")),
                 };
                 self.plan = None;
+            }
+            // `cam <注視点 x y z> <方位 度> <仰角 度> <距離 m>`: 3D の視点を決める(画面確認・台本用)
+            "cam" => {
+                let v: Vec<f64> = rest.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                let [x, y, z, yaw, pitch, dist] = v[..] else {
+                    return Err(format!("cam は x y z 方位 仰角 距離 の 6 つです: {line}"));
+                };
+                let c = &mut self.view.camera;
+                (c.target, c.yaw, c.pitch, c.distance) = ([x, y, z], yaw.to_radians(), pitch.to_radians(), dist);
             }
             _ => return Err(format!("不明な操作: {line}")),
         }
@@ -956,10 +966,12 @@ impl App {
                             .map_or(self.plan_level, |l| l.2);
                     }
                     // 流体・環境・パースは専用の図面が主ビュー(切り替えはせず、種類だけ変える)
-                    _ if v
-                        .get("view")
-                        .and_then(|x| x.as_str())
-                        .is_some_and(|k| k.starts_with("cfd:") || k.starts_with("env:") || k.starts_with("rd:")) =>
+                    _ if v.get("view").and_then(|x| x.as_str()).is_some_and(|k| {
+                        k.starts_with("cfd:")
+                            || k.starts_with("env:")
+                            || k.starts_with("rd:")
+                            || k.starts_with("plant:")
+                    }) =>
                     {
                         self.sheet_kind = v["view"].as_str().map(String::from);
                         self.plan = None;
@@ -1114,6 +1126,9 @@ impl App {
     /// 設備の系統図・電気の単線結線図などの、平面図の代わりに出す図面
     fn domain_sheet(&self) -> Option<Vec<daidalos_view::Item>> {
         let k = self.sheet_kind.as_deref();
+        if let Some(k) = k.filter(|k| k.starts_with("plant:") && self.workspace == "factory") {
+            return daidalos_plant::sheet(&self.doc, k);
+        }
         match self.workspace.as_str() {
             "civil" => daidalos_civil::sheet_of(&self.doc, k.filter(|k| k.starts_with("civil:"))?),
             "cfd" => daidalos_cfd::sheet(&self.doc, k.unwrap_or("cfd:contour")),

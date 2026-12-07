@@ -119,6 +119,7 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_cfd::COMMANDS.contains(&id)
         || daidalos_env::COMMANDS.contains(&id)
         || daidalos_rd::COMMANDS.contains(&id)
+        || daidalos_plant::COMMANDS.contains(&id)
 }
 
 pub(crate) fn fill(c: Rgb) -> Frame {

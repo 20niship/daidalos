@@ -1,0 +1,21 @@
+# 設備カタログ: 往復圧縮機 132kW(プラントの回転機)
+id = "compressor-132kw"
+name = "往復圧縮機 132kW"
+role = "transport"
+size = [4.2, 2.4, 2.2]
+mass = 6800
+power = 132.0
+
+[clearance]
+front = 1.2
+back = 0.6
+side = 0.8
+
+[cycle]
+mean = 0
+sd = 0
+
+[[connections]]
+kind = "electric"
+pos = [1.90, 0.0]
+dia = 0
