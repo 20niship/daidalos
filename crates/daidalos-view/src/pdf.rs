@@ -1,121 +1,192 @@
-//! 図面(ベクタ)を A3 横の PDF 1 枚にする。文字は埋め込まずに、標準の日本語フォント(HeiseiKakuGo-W5、UCS2 の文字コード)を指す
-//! ので、ビューアが手元の日本語フォントで描く。
+//! 図面(`Drawing`)の PDF 書き出し(ベクタ、1 図面 = 1 ページ。`daidalos-io`・各ドメインから共通で使う)。日本語は埋め込まずに標準の CJK フォント(UniJIS-UCS2-H)を名前で指す。
 
-use crate::{Anchor, Drawing, Item, Shape};
+use std::fmt::Write;
 
-const W: f64 = 1190.55;
-const H: f64 = 841.89;
-const MARGIN: f64 = 40.0;
+use crate::drawing::{Anchor, Drawing, Shape};
 
-fn color(c: [f32; 4]) -> [f32; 3] {
-    // 透明度は白い紙に混ぜる
-    [0, 1, 2].map(|k| c[k] * c[3] + (1.0 - c[3]))
+/// ページの長辺(pt)。A1 横の 2384 pt
+const LONG: f64 = 2384.0;
+const MARGIN: f64 = 24.0;
+
+fn rgb(c: [f32; 4]) -> String {
+    // 透明度は白との合成で表す(PDF の透明を使わず、どのビューアでも同じ見た目にする)
+    let a = c[3].clamp(0.0, 1.0);
+    let m = |v: f32| 1.0 - a + a * v;
+    format!("{:.3} {:.3} {:.3}", m(c[0]), m(c[1]), m(c[2]))
 }
 
-fn hex16(s: &str) -> String {
-    s.encode_utf16().map(|u| format!("{u:04X}")).collect()
+/// UCS-2 の 16 進文字列(BMP 外は '?')
+fn ucs2(s: &str) -> String {
+    s.chars().fold(String::new(), |mut o, c| {
+        let _ = write!(o, "{:04X}", if (c as u32) < 0x10000 { c as u32 } else { '?' as u32 });
+        o
+    })
 }
 
-/// 文字列の幅の見積もり(全角 1 em、半角 0.5 em)
-fn text_w(s: &str, size: f64) -> f64 {
-    s.chars().map(|c| if c.is_ascii() { 0.5 } else { 1.0 }).sum::<f64>() * size
+fn text_width(s: &str, size: f64) -> f64 {
+    s.chars().map(|c| if c.is_ascii() { 0.55 } else { 1.0 }).sum::<f64>() * size
 }
 
-pub fn sheet(items: &[Item], title: &str) -> Vec<u8> {
-    let d = Drawing { items: items.to_vec() };
+/// ページ 1 枚分の内容ストリームと、MediaBox の幅・高さ
+fn page(d: &Drawing) -> (String, f64, f64) {
     let (lo, hi) = d.bounds();
-    let top = 30.0;
-    let s = ((W - 2.0 * MARGIN) / (hi[0] - lo[0]).max(1e-9)).min((H - 2.0 * MARGIN - top) / (hi[1] - lo[1]).max(1e-9));
-    let px = |p: [f64; 2]| ((p[0] - lo[0]) * s + MARGIN, (p[1] - lo[1]) * s + MARGIN);
-    let mut c = String::new();
-    c.push_str(&format!(
-        "BT /F1 14 Tf {MARGIN} {} Td <{}> Tj ET\n",
-        H - MARGIN,
-        hex16(title)
-    ));
-    for it in items {
-        let col = color(it.color);
+    let (w, h) = ((hi[0] - lo[0]).max(1e-9), (hi[1] - lo[1]).max(1e-9));
+    let k = (LONG - 2.0 * MARGIN) / w.max(h);
+    let (pw, ph) = (w * k + 2.0 * MARGIN, h * k + 2.0 * MARGIN);
+    let p = |q: [f64; 2]| format!("{:.2} {:.2}", (q[0] - lo[0]) * k + MARGIN, (q[1] - lo[1]) * k + MARGIN);
+    let mut o = String::new();
+    for it in &d.items {
         match &it.shape {
-            Shape::Line { a, b, width, dashed } => {
-                let ((x0, y0), (x1, y1)) = (px(*a), px(*b));
-                let dash = if *dashed { "[4 3] 0 d" } else { "[] 0 d" };
-                c.push_str(&format!(
-                    "{dash} {:.3} {:.3} {:.3} RG {:.3} w {x0:.2} {y0:.2} m {x1:.2} {y1:.2} l S\n",
-                    col[0],
-                    col[1],
-                    col[2],
-                    (width * s).max(0.3)
-                ));
-            }
             Shape::Fill { rings, .. } => {
-                c.push_str(&format!("{:.3} {:.3} {:.3} rg\n", col[0], col[1], col[2]));
+                let _ = writeln!(o, "{} rg", rgb(it.color));
                 for r in rings {
-                    for (i, p) in r.iter().enumerate() {
-                        let (x, y) = px(*p);
-                        c.push_str(&format!("{x:.2} {y:.2} {}\n", if i == 0 { "m" } else { "l" }));
+                    for (i, q) in r.iter().enumerate() {
+                        let _ = writeln!(o, "{} {}", p(*q), if i == 0 { "m" } else { "l" });
                     }
-                    c.push_str("h\n");
+                    o.push_str("h\n");
                 }
-                c.push_str("f*\n");
+                o.push_str("f*\n");
             }
-            Shape::Circle { c: ce, r, width } => {
-                let ((x, y), r) = (px(*ce), r * s);
-                // 4 つのベジェで円
-                let k = 0.5523 * r;
-                c.push_str(&format!(
-                    "{:.3} {:.3} {:.3} RG {:.3} w {:.2} {y:.2} m {:.2} {:.2} {:.2} {:.2} {x:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {y:.2} c {:.2} {:.2} {:.2} {:.2} {x:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {y:.2} c S\n",
-                    col[0], col[1], col[2], (width * s).max(0.3),
-                    x + r,
-                    x + r, y + k, x + k, y + r, y + r,
-                    x - k, y + r, x - r, y + k, x - r,
-                    x - r, y - k, x - k, y - r, y - r,
-                    x + k, y - r, x + r, y - k, x + r,
-                ));
+            Shape::Line { a, b, width, dashed } => {
+                let lw = (width * k).max(0.25);
+                let _ = writeln!(o, "{} RG {lw:.2} w", rgb(it.color));
+                if *dashed {
+                    let _ = writeln!(o, "[{:.1} {:.1}] 0 d", lw * 4.0 + 2.0, lw * 2.0 + 2.0);
+                }
+                let _ = writeln!(o, "{} m {} l S", p(*a), p(*b));
+                if *dashed {
+                    o.push_str("[] 0 d\n");
+                }
+            }
+            Shape::Circle { c, r, width } => {
+                let (cx, cy, rr) = (
+                    (c[0] - lo[0]) * k + MARGIN,
+                    (c[1] - lo[1]) * k + MARGIN,
+                    (r * k).max(0.5),
+                );
+                let kk = 0.5523 * rr;
+                let _ = writeln!(o, "{} RG {:.2} w", rgb(it.color), (width * k).max(0.25));
+                let _ = writeln!(
+                    o,
+                    "{:.2} {:.2} m {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c S",
+                    cx + rr,
+                    cy,
+                    cx + rr,
+                    cy + kk,
+                    cx + kk,
+                    cy + rr,
+                    cx,
+                    cy + rr,
+                    cx - kk,
+                    cy + rr,
+                    cx - rr,
+                    cy + kk,
+                    cx - rr,
+                    cy,
+                    cx - rr,
+                    cy - kk,
+                    cx - kk,
+                    cy - rr,
+                    cx,
+                    cy - rr,
+                    cx + kk,
+                    cy - rr,
+                    cx + rr,
+                    cy - kk,
+                    cx + rr,
+                    cy,
+                );
             }
             Shape::Text { at, size, text, anchor } => {
-                let fs = (size * s).max(2.0);
-                let (x, y) = px(*at);
-                let x = match anchor {
-                    Anchor::Center => x - text_w(text, fs) / 2.0,
-                    Anchor::Left => x,
-                };
-                c.push_str(&format!(
-                    "{:.3} {:.3} {:.3} rg BT /F1 {fs:.2} Tf {x:.2} {:.2} Td <{}> Tj ET\n",
-                    col[0],
-                    col[1],
-                    col[2],
-                    y - fs * 0.35,
-                    hex16(text)
-                ));
+                if text.is_empty() {
+                    continue;
+                }
+                let fs = (size * k).max(1.0);
+                let (mut x, y) = ((at[0] - lo[0]) * k + MARGIN, (at[1] - lo[1]) * k + MARGIN - fs * 0.35);
+                if *anchor == Anchor::Center {
+                    x -= text_width(text, fs) / 2.0;
+                }
+                let _ = writeln!(
+                    o,
+                    "{} rg BT /F1 {fs:.2} Tf {x:.2} {y:.2} Td <{}> Tj ET",
+                    rgb(it.color),
+                    ucs2(text)
+                );
             }
         }
     }
-    let objs = [
-        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {W} {H}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"),
-        format!("<< /Length {} >>\nstream\n{c}endstream", c.len()),
-        "<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiKakuGo-W5 /Encoding /UniJIS-UCS2-H /DescendantFonts [6 0 R] >>".into(),
-        "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiKakuGo-W5 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /FontDescriptor 7 0 R /DW 1000 /W [1 95 500] >>".into(),
-        "<< /Type /FontDescriptor /FontName /HeiseiKakuGo-W5 /Flags 4 /FontBBox [-92 -250 1010 922] /ItalicAngle 0 /Ascent 752 /Descent -271 /CapHeight 737 /StemV 114 >>".into(),
-    ];
-    let mut out = b"%PDF-1.4\n".to_vec();
+    (o, pw, ph)
+}
+
+/// `(題名, 図面)` を 1 ページずつの PDF にする
+pub fn drawings_to_pdf(pages: &[(String, Drawing)]) -> Vec<u8> {
+    // オブジェクト: 1 = Catalog、2 = Pages、3 = Type0 フォント、4 = CIDFont、5 = 記述子、6 以降 = ページと内容
+    let mut objs: Vec<String> = vec![String::new(); 5];
+    let mut kids = Vec::new();
+    for (title, d) in pages {
+        let (content, w, h) = page(d);
+        let n = objs.len() + 1;
+        objs.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.1} {h:.1}] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",
+            n + 1
+        ));
+        objs.push(format!("<< /Length {} >>\nstream\n{content}endstream", content.len()));
+        kids.push(format!("{n} 0 R"));
+        let _ = title;
+    }
+    objs[0] = "<< /Type /Catalog /Pages 2 0 R >>".into();
+    objs[1] = format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), pages.len());
+    objs[2] = "<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiKakuGo-W5 /Encoding /UniJIS-UCS2-H /DescendantFonts [4 0 R] >>".into();
+    objs[3] = "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiKakuGo-W5 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /FontDescriptor 5 0 R /DW 1000 /W [1 94 500] >>".into();
+    objs[4] = "<< /Type /FontDescriptor /FontName /HeiseiKakuGo-W5 /Flags 4 /FontBBox [-92 -250 1010 922] /ItalicAngle 0 /Ascent 752 /Descent -271 /CapHeight 737 /StemV 114 >>".into();
+    let mut out: Vec<u8> = b"%PDF-1.4\n".to_vec();
     let mut offs = Vec::new();
     for (i, o) in objs.iter().enumerate() {
         offs.push(out.len());
-        out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).bytes());
+        out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
     }
-    let xref = out.len();
-    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).bytes());
+    let x = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
     for o in offs {
-        out.extend(format!("{o:010} 00000 n \n").bytes());
+        out.extend(format!("{o:010} 00000 n \n").as_bytes());
     }
     out.extend(
         format!(
-            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n",
             objs.len() + 1
         )
-        .bytes(),
+        .as_bytes(),
     );
     out
+}
+
+/// 1 枚の図面を題名つきで PDF にする(題名は図面の上に置く)
+pub fn sheet(items: &[crate::Item], title: &str) -> Vec<u8> {
+    let mut d = Drawing { items: items.to_vec() };
+    let (lo, hi) = d.bounds();
+    let h = (hi[1] - lo[1]).max(1e-9);
+    d.text(
+        [0.0, 0.0, 0.0, 1.0],
+        [lo[0], hi[1] + 0.02 * h],
+        0.025 * h,
+        title,
+        Anchor::Left,
+    );
+    drawings_to_pdf(&[(title.to_string(), d)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 図面を_pdf_にでき_ページ数とフォントが入る() {
+        let mut d = Drawing::default();
+        d.line(None, [0.0; 4], [0.0, 0.0], [10.0, 5.0], 0.1);
+        d.text([0.0, 0.0, 0.0, 1.0], [1.0, 1.0], 1.0, "平面図 No.3", Anchor::Left);
+        let b = drawings_to_pdf(&[("a".into(), d.clone()), ("b".into(), d)]);
+        let s = String::from_utf8_lossy(&b);
+        assert!(s.starts_with("%PDF-1.4") && s.contains("/Count 2") && s.contains("UniJIS-UCS2-H"));
+        assert!(s.contains("<5E735A62") || s.contains("5E73"));
+    }
 }
