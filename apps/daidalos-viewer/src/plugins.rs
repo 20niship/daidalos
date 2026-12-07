@@ -9,7 +9,8 @@ use daidalos_core::ElementId;
 use serde_json::{Value, json};
 
 /// ビューアが実装しているコマンド。これ以外はレジストリに載るだけで「未実装」
-pub const IMPLEMENTED: [&str; 10] = [
+pub const IMPLEMENTED: [&str; 11] = [
+    "core.project",
     "core.select.same",
     "core.measure",
     "core.save",
@@ -76,6 +77,37 @@ impl Handler for Edit {
             } else {
                 "やり直す操作がない"
             })),
+            // 図面の表題欄に出す工事名・脚注。同じカテゴリの要素があれば名前を書き換える
+            "core.project" => {
+                use daidalos_core::components::{Category, Name, PROJECT_NOTE, PROJECT_TITLE};
+                let get = |k: &str| {
+                    cx.args()
+                        .get(k)
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from)
+                };
+                let (title, note) = (get("title"), get("note"));
+                if title.is_none() && note.is_none() {
+                    return Err(CommandError::Failed("title(工事名)か note(脚注)が必要です".into()));
+                }
+                for (cat, v) in [(PROJECT_TITLE, title), (PROJECT_NOTE, note)] {
+                    let Some(v) = v else { continue };
+                    let old = cx
+                        .doc()
+                        .query::<(&ElementId, &Category)>()
+                        .iter()
+                        .find(|(_, c)| c.0 == cat)
+                        .map(|(i, _)| *i);
+                    match old {
+                        Some(id) => cx.set(id, Name(v))?,
+                        None => {
+                            cx.create(None, &v, cat, None)?;
+                        }
+                    }
+                }
+                Ok(json!("工事名・脚注を設定しました"))
+            }
             // 表示だけを変えるコマンド。状態はビューアが持つ
             "core.select.none" | "core.select.same" | "core.isolate" | "core.section" => Ok(Value::Null),
             // 選択した 2 要素(1 つなら原点)の外接箱の中心の距離

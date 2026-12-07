@@ -182,24 +182,14 @@ impl S {
         self.ln(INK_C, [bx + 105.0 * t, by], [bx + 105.0 * t, by + 20.0 * t], 0.25);
         self.ln(INK_C, [bx + 150.0 * t, by], [bx + 150.0 * t, by + 20.0 * t], 0.25);
         self.tl(GRAY, [bx + 3.0 * t, by + 36.0 * t], 2.5, "工事名");
-        self.tl(
-            INK_C,
-            [bx + 3.0 * t, by + 28.0 * t],
-            4.0,
-            &proj,
-        );
+        self.tl(INK_C, [bx + 3.0 * t, by + 28.0 * t], 4.0, &proj);
         self.tl(GRAY, [bx + 3.0 * t, by + 16.0 * t], 2.5, "図名");
         self.tl(INK_C, [bx + 3.0 * t, by + 8.0 * t], 5.0, title);
         self.tl(GRAY, [bx + 108.0 * t, by + 16.0 * t], 2.5, "縮尺");
         self.tl(INK_C, [bx + 108.0 * t, by + 8.0 * t], 3.0, scale);
         self.tl(GRAY, [bx + 153.0 * t, by + 16.0 * t], 2.5, "図面番号");
         self.tl(INK_C, [bx + 153.0 * t, by + 8.0 * t], 4.0, no);
-        self.tl(
-            GRAY,
-            [x0 + 8.0 * t, y0 + 8.0 * t],
-            2.5,
-            &foot,
-        );
+        self.tl(GRAY, [x0 + 8.0 * t, y0 + 8.0 * t], 2.5, &foot);
         std::mem::take(&mut self.d.items)
     }
 }

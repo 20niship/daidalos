@@ -82,7 +82,7 @@ fn extent(d: &Drawing) -> (P, P) {
 }
 
 /// 図枠と表題欄をつける
-fn frame(d: &mut Drawing, no: &str, title: &str, scale: f64) {
+fn frame(doc: &Document, d: &mut Drawing, no: &str, title: &str, scale: f64) {
     let mm = scale / 1000.0;
     let (lo, hi) = extent(d);
     let m = 14.0 * mm;
@@ -105,8 +105,9 @@ fn frame(d: &mut Drawing, no: &str, title: &str, scale: f64) {
     let (by0, by1) = (y0 + 3.0 * mm, y0 + 3.0 * mm + strip - 3.0 * mm);
     d.line(None, INK, [x0 + 3.0 * mm, by1], [x1 - 3.0 * mm, by1], 0.35 * mm);
     let w = x1 - x0 - 6.0 * mm;
+    let proj = daidalos_core::components::project_text(doc, daidalos_core::components::PROJECT_TITLE);
     let cells = [
-        ("工事名", "木造2階建て住宅 新築工事", 0.30),
+        ("工事名", proj.as_str(), 0.30),
         ("図面名", title, 0.32),
         ("図面番号", no, 0.1),
         ("縮尺", &format!("1 : {scale:.0}(A3)"), 0.1),
@@ -327,7 +328,7 @@ fn plan_sheet(doc: &Document, geom: &Geom, elevation: f64, scale: f64, no: &str,
             .find(|(_, e, k)| **k == Kind::Level && (e.0 - elevation).abs() < 1e-6)
             .map_or("".into(), |(n, ..)| n.0.clone())
     );
-    frame(&mut d, no, &title, scale);
+    frame(doc, &mut d, no, &title, scale);
     Sheet {
         no: no.into(),
         title,
@@ -460,7 +461,7 @@ fn elevation_sheet(doc: &Document, geom: &Geom, dir: &str, scale: f64, no: &str)
     // 建具(外壁の手前側のもの)
     let (mut xlo, mut xhi) = (f64::INFINITY, f64::NEG_INFINITY);
     for (id, w) in doc.query::<(&ElementId, &WallDef)>().iter() {
-        if cat(doc, *id) == "外壁" && !name_of(doc, *id).starts_with("物置") {
+        if cat(doc, *id) == "外壁" && !name_of(doc, *id).starts_with(daidalos_core::components::ANNEX_PREFIX) {
             for p in [w.start, w.end] {
                 xlo = xlo.min(sx([p[0], p[1], 0.0]));
                 xhi = xhi.max(sx([p[0], p[1], 0.0]));
@@ -479,7 +480,7 @@ fn elevation_sheet(doc: &Document, geom: &Geom, dir: &str, scale: f64, no: &str)
     for (id, o) in doc.query::<(&ElementId, &OpeningDef)>().iter() {
         let _ = id;
         let Some(w) = doc.get::<WallDef>(o.host) else { continue };
-        if cat(doc, o.host) != "外壁" || name_of(doc, o.host).starts_with("物置") {
+        if cat(doc, o.host) != "外壁" || name_of(doc, o.host).starts_with(daidalos_core::components::ANNEX_PREFIX) {
             continue;
         }
         let (c, dp) = (w.at(o.offset), depth([w.at(o.offset)[0], w.at(o.offset)[1], 0.0]));
@@ -605,7 +606,7 @@ fn elevation_sheet(doc: &Document, geom: &Geom, dir: &str, scale: f64, no: &str)
         &format!("S = 1 : {scale}"),
         Anchor::Center,
     );
-    frame(&mut d, no, &title, scale);
+    frame(doc, &mut d, no, &title, scale);
     Sheet {
         no: no.into(),
         title,
@@ -799,7 +800,7 @@ fn section_sheet(doc: &Document, geom: &Geom, a: P, b: P, scale: f64, no: &str, 
         &format!("S = 1 : {scale}"),
         Anchor::Left,
     );
-    frame(&mut d, no, title, scale);
+    frame(doc, &mut d, no, title, scale);
     Sheet {
         no: no.into(),
         title: title.into(),
@@ -930,7 +931,7 @@ fn development_sheet(doc: &Document, rooms: &[&str], scale: f64, no: &str) -> Sh
         y0 -= h + 34.0 * mm;
     }
     let title = "展開図(主要な室)".to_string();
-    frame(&mut d, no, &title, scale);
+    frame(doc, &mut d, no, &title, scale);
     Sheet {
         no: no.into(),
         title,
@@ -1049,7 +1050,7 @@ fn schedule_sheet(doc: &Document, scale: f64, no: &str) -> Sheet {
         "符号: D = ドア  W = 窓  SD = シャッター。平面図・立面図・展開図の符号と一致する",
         Anchor::Left,
     );
-    frame(&mut d, no, "建具表", scale);
+    frame(doc, &mut d, no, "建具表", scale);
     Sheet {
         no: no.into(),
         title: "建具表".into(),
@@ -1221,7 +1222,7 @@ fn foundation_sheet(doc: &Document, geom: &Geom, scale: f64, no: &str) -> Sheet 
         &format!("S = 1 : {scale}"),
         Anchor::Left,
     );
-    frame(&mut d, no, "基礎伏図", scale);
+    frame(doc, &mut d, no, "基礎伏図", scale);
     Sheet {
         no: no.into(),
         title: "基礎伏図".into(),
@@ -1400,7 +1401,7 @@ fn frame_sheet(doc: &Document, gname: &str, scale: f64, no: &str) -> Option<Shee
         &format!("S = 1 : {scale}"),
         Anchor::Left,
     );
-    frame(&mut d, no, &title, scale);
+    frame(doc, &mut d, no, &title, scale);
     Some(Sheet {
         no: no.into(),
         title,
@@ -1691,7 +1692,7 @@ fn mep_sheet(
         &format!("S = 1 : {scale}"),
         Anchor::Left,
     );
-    frame(&mut d, no, title, scale);
+    frame(doc, &mut d, no, title, scale);
     Sheet {
         no: no.into(),
         title: title.into(),
@@ -1703,7 +1704,7 @@ fn mep_sheet(
 const AMB: [f32; 4] = [0.8, 0.55, 0.05, 1.0];
 
 /// 図面リスト
-fn index_sheet(sheets: &[Sheet], scale: f64) -> Sheet {
+fn index_sheet(doc: &Document, sheets: &[Sheet], scale: f64) -> Sheet {
     let mm = scale / 1000.0;
     let mut d = Drawing::default();
     d.text(INK, [0.0, 10.0 * mm], 5.0 * mm, "図面リスト", Anchor::Left);
@@ -1720,7 +1721,7 @@ fn index_sheet(sheets: &[Sheet], scale: f64) -> Sheet {
         &rows,
         6.0,
     );
-    frame(&mut d, "A-00", "図面リスト", scale);
+    frame(doc, &mut d, "A-00", "図面リスト", scale);
     Sheet {
         no: "A-00".into(),
         title: "図面リスト".into(),
@@ -1827,7 +1828,7 @@ pub fn all(doc: &Document, geom: &Geom, scale: f64) -> Vec<Sheet> {
         "E-02",
         "2階 電気設備図",
     ));
-    let idx = index_sheet(&v, scale);
+    let idx = index_sheet(doc, &v, scale);
     v.insert(0, idx);
     v
 }

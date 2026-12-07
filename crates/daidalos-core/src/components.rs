@@ -43,6 +43,19 @@ pub fn is_annex(name: &str) -> bool {
     name.starts_with(ANNEX_PREFIX)
 }
 
+/// 図面の表題欄に出す工事名・脚注を持つ要素のカテゴリ(`core.project` が作る。要素の `Name` が文字列)
+pub const PROJECT_TITLE: &str = "工事情報";
+pub const PROJECT_NOTE: &str = "図面注記";
+
+/// 工事名(`PROJECT_TITLE`)か脚注(`PROJECT_NOTE`)。無ければ空
+pub fn project_text(doc: &crate::Document, category: &str) -> String {
+    doc.query::<(&Category, &Name)>()
+        .iter()
+        .find(|(c, _)| c.0 == category)
+        .map(|(_, n)| n.0.clone())
+        .unwrap_or_default()
+}
+
 /// 要素が属するレベル要素
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Level(pub ElementId);

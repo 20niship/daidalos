@@ -372,13 +372,7 @@ pub fn sld(doc: &Document) -> Option<Vec<Item>> {
     let mut d = Drawing::default();
     let step = 22.0;
     let w = step * bs.len() as f64;
-    d.text(
-        ink,
-        [0.0, 4.0],
-        7.0,
-        "単線結線図(単相 3 線 100/200 V)",
-        Anchor::Left,
-    );
+    d.text(ink, [0.0, 4.0], 7.0, "単線結線図(単相 3 線 100/200 V)", Anchor::Left);
     // 引込から母線まで
     let cx = w / 2.0;
     let box_ = |d: &mut Drawing, c: [f64; 2], hw: f64, hh: f64, label: &str, sub: &str| {

@@ -77,7 +77,10 @@ impl Qto {
         let prices = if set.prices.is_empty() {
             None
         } else {
-            let f = std::path::Path::new(p).parent().unwrap_or(std::path::Path::new(".")).join(&set.prices);
+            let f = std::path::Path::new(p)
+                .parent()
+                .unwrap_or(std::path::Path::new("."))
+                .join(&set.prices);
             let t = std::fs::read_to_string(&f).map_err(|e| fail(format!("単価 {} を読めません: {e}", f.display())))?;
             Some(parse_master(&t).map_err(fail)?)
         };

@@ -142,9 +142,26 @@ fn house_の数量は規則表から出て_全項目に単価がある() {
     let e = app.qto.estimate(&app.doc, &|_| None);
     let q = |k: &str| e.items.iter().find(|i| i.row.key == k).map(|i| i.row.qty);
     assert!(q("floor.total").is_some_and(|a| a > 100.0), "延べ床面積");
-    for k in ["wood.column", "wood.beam", "found.concrete", "ext.siding", "int.wall", "roof.hip", "stair", "elec.wire"] {
+    for k in [
+        "wood.column",
+        "wood.beam",
+        "found.concrete",
+        "ext.siding",
+        "int.wall",
+        "roof.hip",
+        "stair",
+        "elec.wire",
+    ] {
         assert!(q(k).is_some_and(|v| v > 0.0), "{k} が拾えていない");
     }
-    assert!(e.items.iter().all(|i| i.price.is_some()), "単価のない項目: {:?}", e.items.iter().filter(|i| i.price.is_none()).map(|i| &i.row.key).collect::<Vec<_>>());
+    assert!(
+        e.items.iter().all(|i| i.price.is_some()),
+        "単価のない項目: {:?}",
+        e.items
+            .iter()
+            .filter(|i| i.price.is_none())
+            .map(|i| &i.row.key)
+            .collect::<Vec<_>>()
+    );
     assert!(e.floor_area > 100.0 && e.total > 1e6);
 }

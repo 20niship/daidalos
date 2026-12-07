@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use daidalos_arch::{OpeningDef, OpeningKind, RebarSet, RoofDef, RoofKind, RoomDef, SlabDef, StairDef, WallDef, signed_area};
+use daidalos_arch::{
+    OpeningDef, OpeningKind, RebarSet, RoofDef, RoofKind, RoomDef, SlabDef, StairDef, WallDef, signed_area,
+};
 use daidalos_core::components::{Category, Kind, Name};
 use daidalos_core::{Document, ElementId};
 use daidalos_elec::{Branch, Device};
@@ -104,7 +106,17 @@ impl RuleSet {
 
 fn check(a: &Agg) -> Result<(), String> {
     const ON: [&str; 11] = [
-        "wall", "slab", "room", "roof", "opening", "stair", "member", "run", "rebar", "equipment", "device",
+        "wall",
+        "slab",
+        "room",
+        "roof",
+        "opening",
+        "stair",
+        "member",
+        "run",
+        "rebar",
+        "equipment",
+        "device",
     ];
     if !ON.contains(&a.on.as_str()) && a.on != "branch" {
         return Err(format!("on {:?} は {ON:?} か branch のどれかです", a.on));
@@ -343,8 +355,12 @@ fn fold(a: &Agg, c: &Ctx, dims: &[String]) -> BTreeMap<Vec<(String, String)>, Ac
         "rebar" => {
             for s in d.query::<&RebarSet>().iter() {
                 for g in &s.groups {
-                    if a.label_prefix.as_ref().is_some_and(|p| !g.label.starts_with(p.as_str()))
-                        || a.not_label_prefix.as_ref().is_some_and(|p| g.label.starts_with(p.as_str()))
+                    if a.label_prefix
+                        .as_ref()
+                        .is_some_and(|p| !g.label.starts_with(p.as_str()))
+                        || a.not_label_prefix
+                            .as_ref()
+                            .is_some_and(|p| g.label.starts_with(p.as_str()))
                     {
                         continue;
                     }
@@ -360,7 +376,10 @@ fn fold(a: &Agg, c: &Ctx, dims: &[String]) -> BTreeMap<Vec<(String, String)>, Ac
         }
         "equipment" => {
             for e in d.query::<&Equipment>().iter() {
-                let Some(g) = a.catalog_prefix.as_deref().map_or(Some(e.catalog_id.as_str()), |p| e.catalog_id.strip_prefix(p))
+                let Some(g) = a
+                    .catalog_prefix
+                    .as_deref()
+                    .map_or(Some(e.catalog_id.as_str()), |p| e.catalog_id.strip_prefix(p))
                 else {
                     continue;
                 };
@@ -428,11 +447,19 @@ fn expr_eval(s: &str, vars: &BTreeMap<String, f64>) -> Result<f64, String> {
             }
             if self.eat('(') {
                 let a = self.sum()?;
-                return if self.eat(')') { Ok(a) } else { Err("')' がありません".into()) };
+                return if self.eat(')') {
+                    Ok(a)
+                } else {
+                    Err("')' がありません".into())
+                };
             }
             self.ws();
             let st = self.i;
-            while self.t.get(self.i).is_some_and(|c| c.is_alphanumeric() || matches!(c, '.' | '_')) {
+            while self
+                .t
+                .get(self.i)
+                .is_some_and(|c| c.is_alphanumeric() || matches!(c, '.' | '_'))
+            {
                 self.i += 1;
             }
             let w: String = self.t[st..self.i].iter().collect();
@@ -450,7 +477,10 @@ fn expr_eval(s: &str, vars: &BTreeMap<String, f64>) -> Result<f64, String> {
                 }
                 return Ok(if w == "max" { a.max(b) } else { a.min(b) });
             }
-            self.v.get(&w).copied().ok_or_else(|| format!("式の変数 {w:?} がありません"))
+            self.v
+                .get(&w)
+                .copied()
+                .ok_or_else(|| format!("式の変数 {w:?} がありません"))
         }
     }
     let mut p = P {
@@ -474,7 +504,9 @@ fn fill(tpl: &str, get: &dyn Fn(&str) -> Option<String>, num: &dyn Fn(&str) -> O
         out.push_str(&rest[..i]);
         let Some(j) = rest[i..].find('}') else { break };
         let tag = &rest[i + 1..i + j];
-        let (name, prec) = tag.split_once(":.").map_or((tag, None), |(n, p)| (n, p.parse::<usize>().ok()));
+        let (name, prec) = tag
+            .split_once(":.")
+            .map_or((tag, None), |(n, p)| (n, p.parse::<usize>().ok()));
         match (get(name), num(name)) {
             (Some(s), _) => out.push_str(&s),
             (None, Some(v)) => out.push_str(&format!("{:.*}", prec.unwrap_or(0), v)),
@@ -529,7 +561,11 @@ fn rule_rows(r: &Rule, c: &Ctx) -> Vec<Row> {
             })
             .collect();
     }
-    let mut vars: BTreeMap<String, Acc> = r.vars.iter().map(|(k, a)| (k.clone(), fold(a, c, &[]).remove(&vec![]).unwrap_or_default())).collect();
+    let mut vars: BTreeMap<String, Acc> = r
+        .vars
+        .iter()
+        .map(|(k, a)| (k.clone(), fold(a, c, &[]).remove(&vec![]).unwrap_or_default()))
+        .collect();
     if let Some(a) = &r.agg {
         vars.insert("v".into(), fold(a, c, &[]).remove(&vec![]).unwrap_or_default());
     }

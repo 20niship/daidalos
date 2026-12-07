@@ -23,7 +23,7 @@ pub const ORANGE: u32 = 0xc07020;
 pub struct Pen {
     pub d: Drawing,
     pub mm: f64,
-    /// 表題欄の工事名(`plant.add` の `meta` から。無ければ空)
+    /// 表題欄の工事名(`core.project`。無ければ空)
     pub project: String,
 }
 
@@ -38,7 +38,7 @@ impl Pen {
 
     /// 表題欄の工事名を、文書の `meta` から取る
     pub fn with_doc(mut self, doc: &Document) -> Pen {
-        self.project = meta(doc, "title");
+        self.project = daidalos_core::components::project_text(doc, daidalos_core::components::PROJECT_TITLE);
         self
     }
 

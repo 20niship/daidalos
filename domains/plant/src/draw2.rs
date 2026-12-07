@@ -1200,7 +1200,14 @@ pub fn steel_detail(doc: &Document) -> Drawing {
     p.d
 }
 
-fn sheet_table(doc: &Document, title: &str, no: &str, heads: &[&str], rows: Vec<Vec<String>>, widths: &[f64]) -> Drawing {
+fn sheet_table(
+    doc: &Document,
+    title: &str,
+    no: &str,
+    heads: &[&str],
+    rows: Vec<Vec<String>>,
+    widths: &[f64],
+) -> Drawing {
     let mut p = Pen::new(1000.0).with_doc(doc);
     p.text(INK, [0.0, 8.0], 6.0, title, Anchor::Left);
     p.table([0.0, 0.0], heads, &rows, widths, 6.0);

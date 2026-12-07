@@ -37,6 +37,7 @@ BF = -0.55  # 基礎底盤の上端
 
 comment("木造2階建て住宅 作り込みモデル(gen_house.py が書き出す)")
 out.append("new empty")
+cmd("core.project", title="木造2階建て住宅 新築工事")
 
 # ---- レベル・通り芯 ----
 comment("レベル・通り芯")

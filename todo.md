@@ -1231,3 +1231,10 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 - **ディスク使用量が大きい。** solidcraft を含むビルドで target が数十 GB になる。手元では `CARGO_INCREMENTAL=0` と debuginfo なしでビルドしている。
 - **未決事項:** Undo の履歴をファイルを開き直した後も残すかどうか。テストモデル名 `factory2`(第2工場)をより分かりやすい名前に変えるかどうか。
 
+## アーキテクチャ整理(M14 統合 PR)
+
+- [x] 現場固有(住宅の数量ルール・単価、工事名)を `examples/` のデータに移し、domain は汎用エンジンにする(`qto.rules`・`core.project`・`plant.add` の `meta`)。`docs/design/layering.md`
+- [x] 層の規則を `apps/daidalos-viewer/tests/architecture.rs` で自動検査(examples への依存・参照、core ← 基盤 ← domain ← apps、domain の src に現場固有の名前)
+- [ ] 既知の層またぎを解消する: `daidalos-io` → arch/mep、`daidalos-py` → struct、`daidalos-shell` → viewer
+- [ ] 工場の数量ルール(`daidalos-qto` の `building`: ALC 外壁 t100・折板屋根・土間 t200)と testkit の `factory2` を、`qto.rules` の規則表と examples のデータにする
+- [ ] 土木の配筋図の寸法注記(D19 @125 など)と RC・電気の標準表(VVF・需要率)を、データ(規則表)から読めるようにする

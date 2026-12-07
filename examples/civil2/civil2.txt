@@ -1,7 +1,7 @@
 # M14 土木: 道路 + 鋼橋 + 擁壁・盛土 + 排水・埋設管・照明 の造成プロジェクト。`$DATA` は DAIDALOS_DATA(なければ target/example-data)
 # 図面一式は $DATA/civil-drawings に、IFC・LandXML・出来形の点群は $DATA に書き出す。
 new road
-cmd civil.project {"title": "国道 M14 号 道路改良・橋梁架設工事(サンプル)", "note": "daidalos 土木 (M14) 2026-12 作成 / 座標は m、標高は T.P.+ m"}
+cmd core.project {"title": "国道 M14 号 道路改良・橋梁架設工事(サンプル)", "note": "daidalos 土木 (M14) 2026-12 作成 / 座標は m、標高は T.P.+ m"}
 cmd civil.tin {"demo": "valley", "name": "現況地盤"}
 cmd civil.align {"ips": "10,110 150,170,150,50 320,150,200,60 470,230", "name": "本線"}
 cmd civil.profile {"pvis": "0,30.5,0 140,31,60 300,32.5,100 490,28.8,0"}

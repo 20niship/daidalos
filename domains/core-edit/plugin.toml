@@ -64,6 +64,25 @@ ctx = true
 undo = false
 
 [[contributes.commands]]
+id = "core.project"
+title = "工事名・脚注を設定"
+yomi = "こうじめい・きゃくちゅうをせってい"
+group = "図面"
+workspaces = ["*"]
+
+[[contributes.commands.args]]
+name = "title"
+type = "string"
+title = "工事名"
+description = "図面の表題欄に出す"
+
+[[contributes.commands.args]]
+name = "note"
+type = "string"
+title = "脚注"
+description = "図面の左下に出す(座標系・標高の基準など)"
+
+[[contributes.commands]]
 id = "core.measure"
 title = "距離を測る"
 yomi = "きょりをはかる"
@@ -145,6 +164,10 @@ at = "ribbon/*/選択"
 
 [[contributes.menus]]
 command = "core.isolate"
+at = "ribbon/*/表示"
+
+[[contributes.menus]]
+command = "core.project"
 at = "ribbon/*/表示"
 
 [[contributes.menus]]

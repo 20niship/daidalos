@@ -555,8 +555,7 @@ def grids():
 
 
 def main():
-    emit({"op": "meta", "attrs": {"title": "蒸留ユニット(daidalos plant・M14 受け入れ)",
-                                  "pid_title": "蒸留ユニット(フィード → 蒸留塔 → 製品・缶出)"}})
+    emit({"op": "meta", "attrs": {"pid_title": "蒸留ユニット(フィード → 蒸留塔 → 製品・缶出)"}})
     flush("図面情報")
     grids()
     structure()
@@ -572,6 +571,7 @@ def main():
     out = sys.stdout
     out.write("# 蒸留ユニット(M14 プラント受け入れ)の台本。`python3 examples/plant/gen_plant.py` で作り直す\n")
     out.write("new plant\n")
+    out.write("cmd core.project " + json.dumps({"title": "蒸留ユニット(daidalos plant・M14 受け入れ)"}, ensure_ascii=False) + "\n")
     for title, ops in ops_groups:
         out.write(f"# {title}({len(ops)} 部品)\n")
         # 1 行が長くなりすぎないよう 40 部品ずつ

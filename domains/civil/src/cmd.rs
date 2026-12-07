@@ -10,8 +10,7 @@ use crate::tin::{Surface, delaunay};
 use crate::{Alignment, Corridor, Ip, Profile, Pvi, Tin, align, section};
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 22] = [
-    "civil.project",
+pub const COMMANDS: [&str; 21] = [
     "civil.tin",
     "civil.align",
     "civil.profile",
@@ -101,7 +100,6 @@ impl Handler for Civil {
             "civil.pave" => crate::works::pave(cx),
             "civil.machine" => crate::works::machine(cx),
             "civil.asbuilt" => crate::works::asbuilt(cx),
-            "civil.project" => project(cx),
             "civil.sheet" => crate::sheets::sheet_cmd(cx),
             "civil.drawings" => crate::sheets::drawings_cmd(cx),
             "civil.ifc" => ifc(cx),
@@ -367,30 +365,4 @@ fn ifc(cx: &mut Exec) -> R {
     Ok(
         json!({"message": format!("道路の IFC 4.3(地形・線形・縦断)を書き出しました({} バイト) → {path}", ifc.len()), "path": path}),
     )
-}
-
-/// `civil.project`: 図面の表題欄に出す工事名(`title`)と脚注(`note`)。同じ種類の要素があれば名前を書き換える
-fn project(cx: &mut Exec) -> R {
-    use daidalos_core::components::{Category, Name};
-    use daidalos_core::ElementId;
-    let (title, note) = (text(cx, "title"), text(cx, "note"));
-    if title.is_none() && note.is_none() {
-        return fail("title(工事名)か note(脚注)が必要です");
-    }
-    for (cat, v) in [(crate::PROJECT_TITLE, title), (crate::PROJECT_NOTE, note)] {
-        let Some(v) = v else { continue };
-        let old = cx
-            .doc()
-            .query::<(&ElementId, &Category)>()
-            .iter()
-            .find(|(_, c)| c.0 == cat)
-            .map(|(i, _)| *i);
-        match old {
-            Some(id) => cx.set(id, Name(v))?,
-            None => {
-                cx.create(None, &v, cat, None)?;
-            }
-        }
-    }
-    Ok(json!("図面の工事名・脚注を設定しました"))
 }
