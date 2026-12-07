@@ -1,0 +1,11 @@
+# 点群: 合成 PLY(柱 4 本 + 床)を読み込み、外れ値除去・柱当てはめ・設計との差。LAS も読む
+new arch
+cmd struct.column {"at": "X1/YA", "section": "□-300×300×12"}
+cmd struct.column {"at": "X2/YA", "section": "□-300×300×12"}
+cmd struct.column {"at": "X1/YB", "section": "□-300×300×12"}
+cmd struct.column {"at": "X2/YB", "section": "□-300×300×12"}
+cmd pc.import {"path": "$DATA/vf-scan.ply", "name": "scan"}
+cmd pc.filter {"mode": "outlier", "sigma": 3.0}
+cmd pc.fit {}
+cmd pc.compare {"tol_mm": 20}
+cmd pc.import {"path": "$DATA/vf-scan.las", "name": "scan-las"}

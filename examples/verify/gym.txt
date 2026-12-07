@@ -1,0 +1,24 @@
+# 体育館(大スパン): 折板屋根を鉄骨トラス梁で支える。柱 4 本・大梁 2 本・ブレース
+new arch
+cmd arch.wall {"x0": 0, "y0": 0, "x1": 10, "y1": 0, "type": "ALC100", "height": 3}
+cmd arch.wall {"x0": 10, "y0": 0, "x1": 10, "y1": 8, "type": "ALC100", "height": 3}
+cmd arch.wall {"x0": 10, "y0": 8, "x1": 0, "y1": 8, "type": "ALC100", "height": 3}
+cmd arch.wall {"x0": 0, "y0": 8, "x1": 0, "y1": 0, "type": "ALC100", "height": 3}
+cmd arch.slab {"points": "0,0 10,0 10,8 0,8", "thickness": 0.25, "level": "1FL"}
+cmd arch.roof {"kind": "Folded", "points": "-0.5,-0.5 10.5,-0.5 10.5,8.5 -0.5,8.5", "slope": 0.1, "level": "RFL"}
+cmd struct.column {"at": "X1/YA", "section": "□-400×400×19"}
+cmd struct.column {"at": "X2/YA", "section": "□-400×400×19"}
+cmd struct.column {"at": "X1/YB", "section": "□-400×400×19"}
+cmd struct.column {"at": "X2/YB", "section": "□-400×400×19"}
+cmd struct.beam {"start": "X1/YA@RFL", "end": "X1/YB@RFL", "section": "H-500×200"}
+cmd struct.beam {"start": "X2/YA@RFL", "end": "X2/YB@RFL", "section": "H-500×200"}
+cmd struct.brace {"start": "X1/YA@1FL", "end": "X1/YB@RFL"}
+select 壁 1
+cmd arch.door {"offset": 4.0, "kind": "Shutter", "width": 3.0, "height": 2.5}
+cmd arch.room {"name": "アリーナ", "ceiling_h": 3.0}
+cmd struct.loads {"dead": 0.5, "live": 0.3}
+cmd struct.frame
+cmd struct.check
+cmd qto.take
+cmd io.ifc {"path": "$DATA/vf-gym.ifc"}
+cmd io.gltf {"path": "$DATA/vf-gym.glb"}

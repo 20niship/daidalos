@@ -1,0 +1,13 @@
+# 設備: 幹線ダクト + 枝 + 吹出口、配管、サイズ・圧損・干渉・負荷
+new factory
+cmd mep.terminal {"role": "ahu", "x": 30, "y": 0, "z": 10.9, "flow": 0, "system": "SA-1", "esp": 450}
+cmd mep.duct {"start": "30,0,10.9", "end": "10,0,10.9", "system": "SA-1", "width": 1000, "height": 500}
+cmd mep.duct {"start": "10,0,10.9", "end": "10,6,10.9", "system": "SA-1", "width": 500, "height": 400}
+cmd mep.terminal {"role": "supply", "x": 10, "y": 6, "z": 10.9, "flow": 3000, "system": "SA-1"}
+cmd mep.pipe {"start": "0,-5,5", "end": "0,5,5", "system": "CW", "diameter": 100}
+cmd mep.route {"system": "SA-2", "start": "30,0,10.9", "end": "-10,5,10.9", "width": 400, "height": 300}
+cmd mep.size {"system": "SA-1"}
+cmd mep.pressure {"system": "SA-1"}
+cmd mep.load
+cmd mep.clash
+cmd mep.system

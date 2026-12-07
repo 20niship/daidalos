@@ -1,0 +1,21 @@
+# 倉庫: ALC 外壁・片流れ屋根・シャッター 2 か所、柱梁
+new arch
+cmd arch.wall {"x0": 0, "y0": 0, "x1": 10, "y1": 0, "type": "ALC100", "height": 3}
+cmd arch.wall {"x0": 10, "y0": 0, "x1": 10, "y1": 8, "type": "ALC100", "height": 3}
+cmd arch.wall {"x0": 10, "y0": 8, "x1": 0, "y1": 8, "type": "ALC100", "height": 3}
+cmd arch.wall {"x0": 0, "y0": 8, "x1": 0, "y1": 0, "type": "ALC100", "height": 3}
+cmd arch.slab {"points": "0,0 10,0 10,8 0,8", "thickness": 0.2, "level": "1FL"}
+cmd arch.roof {"kind": "Shed", "points": "-0.3,-0.3 10.3,-0.3 10.3,8.3 -0.3,8.3", "slope": 0.1, "level": "RFL"}
+select 壁 1
+cmd arch.door {"offset": 1.5, "kind": "Shutter", "width": 3.0, "height": 2.6}
+select 壁 1
+cmd arch.door {"offset": 6.0, "kind": "Shutter", "width": 3.0, "height": 2.6}
+cmd struct.column {"at": "X1/YA", "section": "□-300×300×12"}
+cmd struct.column {"at": "X2/YA", "section": "□-300×300×12"}
+cmd struct.column {"at": "X1/YB", "section": "□-300×300×12"}
+cmd struct.column {"at": "X2/YB", "section": "□-300×300×12"}
+cmd struct.beam {"start": "X1/YA@RFL", "end": "X2/YA@RFL"}
+cmd struct.beam {"start": "X1/YB@RFL", "end": "X2/YB@RFL"}
+cmd arch.room {"name": "保管エリア"}
+cmd qto.take
+cmd io.ifc {"path": "$DATA/vf-wh.ifc"}

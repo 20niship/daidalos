@@ -1,0 +1,14 @@
+# 電気: factory2 の設備から負荷・ケーブル・短絡・協調、盤の配置と単線結線図、照度
+new factory
+cmd fac.place {"catalog": "machining-center", "x": -8, "y": 5}
+cmd fac.place {"catalog": "washer", "x": 0, "y": 5}
+cmd fac.place {"catalog": "press-200t", "x": 10, "y": 5}
+cmd el.place {"type": "transformer", "name": "TR1", "kva": 500, "x": -40, "y": 15, "kv": 6.6}
+cmd el.place {"type": "source", "name": "LP-1", "kva": 100, "x": -38, "y": 15}
+cmd el.load
+cmd el.cable
+cmd el.short
+cmd el.coord
+cmd el.light {"target": 500, "height": 3.5, "flux": 4000, "watt": 36, "m": 0.7, "x0": -20, "y0": -10, "x1": 20, "y1": 10}
+cmd el.sld
+cmd el.panel {"path": "$DATA/vf-panel.csv"}
