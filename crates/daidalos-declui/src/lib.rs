@@ -29,6 +29,9 @@ pub enum Node {
     Table {
         columns: Vec<String>,
         rows: Vec<Vec<String>>,
+        /// セルの編集。指定した列のセルを書き換えると、行の要素を選んでコマンドを実行する
+        #[serde(default)]
+        edit: Option<TableEdit>,
     },
     Chart {
         kind: ChartKind,
@@ -73,10 +76,25 @@ pub enum Node {
 pub enum Action {
     Command(String),
     Set { id: String, value: String },
+    /// 表のセル編集: `select` の要素を選んで `command` を `args` で実行する
+    TableEdit {
+        command: String,
+        args: serde_json::Value,
+        select: Vec<u64>,
+    },
 }
 
 /// 入力欄・ラジオ・チェックの今の値(id → 文字列)
 pub type State = HashMap<String, String>;
+
+/// 表のセル編集の宣言。`args` は列ごとの引数名(`null` の列は編集できない)、`select` は行ごとの対象要素の ID
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TableEdit {
+    pub command: String,
+    pub args: Vec<Option<String>>,
+    #[serde(default)]
+    pub select: Vec<Vec<u64>>,
+}
 
 pub fn parse(json: &str) -> Result<Node, serde_json::Error> {
     serde_json::from_str(json)
@@ -94,7 +112,7 @@ pub fn commands(n: &Node) -> Vec<&str> {
 /// 表の行の列数が列見出しと合っているか
 pub fn check_tables(n: &Node) -> Result<(), String> {
     match n {
-        Node::Table { columns, rows } => match rows.iter().position(|r| r.len() != columns.len()) {
+        Node::Table { columns, rows, .. } => match rows.iter().position(|r| r.len() != columns.len()) {
             Some(i) => Err(format!("表の {} 行目の列数が見出しと違います", i + 1)),
             None => Ok(()),
         },
@@ -194,16 +212,16 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Ac
                 );
             }
         }
-        Node::Table { columns, rows } => {
+        Node::Table { columns, rows, edit } => {
             let w = ui.available_width() - 16.0;
             let nc = columns.len().max(1);
             let first = (w * 0.34).max(60.0).min(w);
             let other = (w - first) / (nc.max(2) - 1) as f32;
             let width = |i: usize| if i == 0 { first } else { other };
-            let draw_row = |ui: &mut Ui, cells: &[String], head: bool| {
+            let mut draw_row = |ui: &mut Ui, cells: &[String], head: bool, ri: usize| {
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
                 let mut x = r.left() + 8.0;
-                let p = ui.painter();
+                let p = ui.painter().clone();
                 if head {
                     p.rect_filled(
                         egui::Rect::from_min_size(egui::pos2(x, r.top()), vec2(w, 20.0)),
@@ -225,7 +243,31 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Ac
                     } else {
                         mono_if_ascii(c, 11.0)
                     };
-                    if i == 0 {
+                    let col_arg = edit.as_ref().filter(|_| !head).and_then(|e| e.args.get(i).cloned().flatten());
+                    if let (Some(e), Some(arg)) = (edit.as_ref(), col_arg) {
+                        let cell = egui::Rect::from_min_size(egui::pos2(x + 2.0, r.top() + 1.0), vec2(cw - 4.0, 18.0));
+                        let key = format!("{:x}:{ri}:{i}", ui.scope_id().value());
+                        let mut buf = st.get(&key).cloned().unwrap_or_else(|| c.clone());
+                        let resp = ui.put(
+                            cell,
+                            egui::TextEdit::singleline(&mut buf)
+                                .font(f.clone())
+                                .align(egui::Align2::RIGHT_CENTER)
+                                .desired_width(cw - 4.0),
+                        );
+                        if resp.has_focus() {
+                            st.insert(key, buf.clone());
+                        } else {
+                            st.remove(&key);
+                        }
+                        if resp.lost_focus() && buf != *c && !buf.trim().is_empty() {
+                            out.push(Action::TableEdit {
+                                command: e.command.clone(),
+                                args: serde_json::json!({ arg: buf.trim() }),
+                                select: e.select.get(ri).cloned().unwrap_or_default(),
+                            });
+                        }
+                    } else if i == 0 {
                         let f = if head { f } else { egui::FontId::proportional(11.0) };
                         p.text(
                             egui::pos2(x + 5.0, r.center().y),
@@ -247,9 +289,9 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Ac
                 }
             };
             ui.add_space(6.0);
-            draw_row(ui, columns, true);
-            for r in rows {
-                draw_row(ui, r, false);
+            draw_row(ui, columns, true, 0);
+            for (ri, r) in rows.iter().enumerate() {
+                draw_row(ui, r, false, ri);
             }
             ui.add_space(6.0);
         }

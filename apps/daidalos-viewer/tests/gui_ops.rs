@@ -164,3 +164,20 @@ fn core_set_edits_any_component_field_in_one_tx() {
     a.command("core.undo");
     assert!((a.doc.get::<daidalos_arch::WallDef>(w).unwrap().thickness - 0.2).abs() < 1e-9);
 }
+
+#[test]
+fn schedule_cell_edit_changes_the_doors_and_the_table_follows() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":6,"y1":0,"snap":false}"#).unwrap();
+    a.view.selection = vec![a.element("壁 1").unwrap()];
+    a.command_args("arch.door", serde_json::json!({"offset": 2.0, "width": 0.9, "height": 2.1}));
+    let panel = daidalos_arch::panel(&a.doc).to_string();
+    let node = daidalos_declui::parse(&panel).unwrap();
+    assert!(panel.contains("\"edit\""), "{panel}");
+    let ids = daidalos_arch::schedule_ids(&a.doc);
+    assert_eq!(ids.len(), daidalos_arch::schedule_table(&a.doc).1.len());
+    let _ = node;
+    a.view.selection = ids[0].iter().map(|i| daidalos_core::ElementId(*i)).collect();
+    a.command_args("arch.edit", serde_json::json!({"dim": "1000×2200"}));
+    assert_eq!(daidalos_arch::schedule_table(&a.doc).1[0][2], "1000×2200");
+}

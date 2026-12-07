@@ -719,6 +719,17 @@ impl Arch {
             get("sill")?,
             get("ceiling_h")?,
         );
+        // 建具表のセル編集: `dim` は「幅×高さ」(mm)
+        let (width, height) = match text(cx, "dim") {
+            Some(d) => {
+                let v: Vec<f64> = d.split(['×', 'x', 'X']).filter_map(|t| t.trim().parse::<f64>().ok()).collect();
+                let [w, h] = v[..] else {
+                    return fail("寸法は 幅×高さ(mm、例: 900×2100)で入れてください");
+                };
+                (Some(w / 1000.0), Some(h / 1000.0))
+            }
+            None => (width, height),
+        };
         let tname = text(cx, "type");
         let mut n = 0;
         for id in sel {

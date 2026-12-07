@@ -947,6 +947,11 @@ impl Shell {
     /// ボタンのコマンドは `<id>` か `<id> <JSON の引数>`
     fn declui_actions(&mut self, acts: Vec<daidalos_declui::Action>) {
         for a in acts {
+            if let daidalos_declui::Action::TableEdit { command, args, select } = &a {
+                self.app.view.selection = select.iter().map(|i| daidalos_core::ElementId(*i)).collect();
+                self.run_args(command, args.clone());
+                continue;
+            }
             if let daidalos_declui::Action::Command(c) = a {
                 match c.split_once(' ').map(|(i, a)| (i, serde_json::from_str(a))) {
                     Some((id, Ok(args))) => self.run_args(id, args),

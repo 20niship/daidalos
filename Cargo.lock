@@ -1709,6 +1709,7 @@ dependencies = [
  "daidalos-core",
  "daidalos-core-edit",
  "daidalos-dag",
+ "daidalos-declui",
  "daidalos-drawing",
  "daidalos-elec",
  "daidalos-env",

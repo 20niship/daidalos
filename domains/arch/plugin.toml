@@ -558,6 +558,12 @@ name = "ceiling_h"
 type = "string"
 title = "天井高 m"
 
+[[contributes.commands.args]]
+name = "dim"
+type = "string"
+title = "寸法(幅×高さ mm)"
+description = "建具表のセル編集で使う。選択した建具の幅と高さをまとめて変える"
+
 [[contributes.commands]]
 id = "arch.level"
 title = "レベル"
