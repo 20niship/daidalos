@@ -1420,6 +1420,41 @@ fn cat_color(c: &str) -> [f32; 4] {
     }
 }
 
+/// 文字の置き場所の重なりを避ける。すでに置いた文字と重なるなら上下にずらし、置き場がなければ `false`(置かない)
+fn place_text(
+    d: &mut Drawing,
+    placed: &mut Vec<([f64; 2], [f64; 2])>,
+    color: [f32; 4],
+    at: [f64; 2],
+    size: f64,
+    text: &str,
+    anchor: Anchor,
+    must: bool,
+) -> bool {
+    let w: f64 = text.chars().map(|c| if c.is_ascii() { 0.55 } else { 1.0 }).sum::<f64>() * size;
+    let x0 = match anchor {
+        Anchor::Left => at[0],
+        _ => at[0] - w / 2.0,
+    };
+    let hit = |y: f64, placed: &[([f64; 2], [f64; 2])]| {
+        placed
+            .iter()
+            .any(|(lo, hi)| x0 < hi[0] && x0 + w > lo[0] && y - 0.2 * size < hi[1] && y + size > lo[1])
+    };
+    for k in [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0] {
+        let y = at[1] + k * 1.2 * size;
+        if !hit(y, placed) {
+            placed.push(([x0, y - 0.2 * size], [x0 + w, y + size]));
+            d.text(color, [at[0], y], size, text, anchor);
+            return true;
+        }
+    }
+    if must {
+        d.text(color, at, size, text, anchor);
+    }
+    must
+}
+
 /// 設備図(給排水・空調換気): 平面図の上に、配管・ダクト・器具を系統の色で重ねる
 fn mep_sheet(
     doc: &Document,
@@ -1442,7 +1477,26 @@ fn mep_sheet(
     d.items.extend(over);
     let in_range = |z: f64| z >= zrange.0 && z < zrange.1;
     let mut legend: BTreeMap<String, [f32; 4]> = BTreeMap::new();
+    // 室名などすでにある文字の場所を除ける
+    let mut placed: Vec<([f64; 2], [f64; 2])> = d
+        .items
+        .iter()
+        .filter_map(|i| match &i.shape {
+            daidalos_view::Shape::Text { at, size, text, anchor } => {
+                let w: f64 = text.chars().map(|c| if c.is_ascii() { 0.55 } else { 1.0 }).sum::<f64>() * size;
+                let x0 = if *anchor == Anchor::Left {
+                    at[0]
+                } else {
+                    at[0] - w / 2.0
+                };
+                Some(([x0, at[1] - 0.2 * size], [x0 + w, at[1] + size]))
+            }
+            _ => None,
+        })
+        .collect();
     if !electrical {
+        // 器具・給排気口の名前を先に置く(配管の注記より優先する)。配管の注記は重なるなら省く
+        let mut notes: Vec<([f32; 4], [f64; 2], String)> = Vec::new();
         // 配管・ダクト
         for (id, k, l) in doc.query::<(&ElementId, &Kind, &Line)>().iter() {
             if !matches!(k, Kind::Pipe | Kind::Duct) || !in_range((l.start[2] + l.end[2]) / 2.0) {
@@ -1466,13 +1520,7 @@ fn mep_sheet(
             if len >= 0.8 {
                 let sys = doc.get::<System>(*id).map_or("", |s| s.0.as_str());
                 let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0 + 2.5 * mm];
-                d.text(
-                    col,
-                    mid,
-                    2.2 * mm,
-                    &format!("{sys} φ{:.0}", dia * 1000.0),
-                    Anchor::Center,
-                );
+                notes.push((col, mid, format!("{sys} φ{:.0}", dia * 1000.0)));
             }
             legend.insert(c.to_string(), col);
         }
@@ -1493,12 +1541,15 @@ fn mep_sheet(
             ];
             d.fill(Some(*id), [0.93, 0.95, 0.98, 1.0], vec![ring.clone()]);
             d.outline(Some(*id), BLUE, &[ring], 0.3 * mm);
-            d.text(
+            place_text(
+                &mut d,
+                &mut placed,
                 BLUE,
                 [(b.min[0] + b.max[0]) / 2.0, (b.min[1] + b.max[1]) / 2.0],
                 2.4 * mm,
                 &name_of(doc, *id),
                 Anchor::Center,
+                true,
             );
         }
         // 給気口・排気口・換気ファン
@@ -1523,13 +1574,19 @@ fn mep_sheet(
                 [c[0] + 2.1 * mm, c[1] - 2.1 * mm],
                 0.2 * mm,
             );
-            d.text(
+            place_text(
+                &mut d,
+                &mut placed,
                 GREEN,
                 [c[0], c[1] - 5.0 * mm],
                 2.2 * mm,
                 &format!("{}  {:.0} m³/h", name_of(doc, *id), t.flow),
                 Anchor::Center,
+                true,
             );
+        }
+        for (col, at, t) in notes {
+            place_text(&mut d, &mut placed, col, at, 2.2 * mm, &t, Anchor::Center, false);
         }
     } else {
         // 電気: 照明・コンセント・スイッチ・分電盤を記号で
