@@ -768,6 +768,7 @@ impl Shell {
             self.declui(ui, t, &n, &mut acts);
         }
         self.declui_actions(acts);
+        self.workflow_guide(ui, t);
         let (r, _) = st::row(ui, 8.0, Sense::hover());
         let _ = r;
         note(
@@ -1136,6 +1137,43 @@ impl Shell {
         if let Some(i) = rerun {
             let (id, a) = self.history[i].clone();
             self.run_args(&id, a);
+        }
+    }
+}
+
+impl Shell {
+    /// 「次の手順」: ワークスペースの手順を、実行済み(✓)・次(▶)・未着手で並べ、押すとコマンドを開く
+    fn workflow_guide(&mut self, ui: &mut Ui, t: &Theme) {
+        let wfs: Vec<_> = self
+            .app
+            .host()
+            .workflows()
+            .into_iter()
+            .filter(|w| w.workspace == self.ws_id)
+            .cloned()
+            .collect();
+        let mut run: Option<String> = None;
+        for w in wfs {
+            pcat(ui, t, &format!("次の手順: {}", w.title), "workflow");
+            let ids: Vec<String> = w.steps.iter().map(|s| s.command.clone()).collect();
+            let done = |id: &str| self.history.iter().any(|(h, _)| h == id);
+            let st = crate::workflow::progress(&ids, &done);
+            for (s, st) in w.steps.iter().zip(st) {
+                let mark = match st {
+                    crate::workflow::State::Done => "✓",
+                    crate::workflow::State::Next => "▶",
+                    crate::workflow::State::Todo => "・",
+                };
+                if ui
+                    .add(egui::Button::new(format!("{mark} {}", s.title)).frame(false))
+                    .clicked()
+                {
+                    run = Some(s.command.clone());
+                }
+            }
+        }
+        if let Some(id) = run {
+            self.run(&id);
         }
     }
 }

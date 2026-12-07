@@ -318,3 +318,32 @@ at = "ribbon/cfd/結果"
 [[contributes.menus]]
 command = "cfd.probe"
 at = "ribbon/cfd/結果"
+
+[[contributes.workflows]]
+id = "cfd.basic"
+title = "解析の手順"
+workspace = "cfd"
+
+[[contributes.workflows.steps]]
+command = "cfd.domain"
+title = "領域"
+
+[[contributes.workflows.steps]]
+command = "cfd.mesh"
+title = "格子"
+
+[[contributes.workflows.steps]]
+command = "cfd.bc"
+title = "境界"
+
+[[contributes.workflows.steps]]
+command = "cfd.heat"
+title = "発熱源"
+
+[[contributes.workflows.steps]]
+command = "cfd.run"
+title = "解析"
+
+[[contributes.workflows.steps]]
+command = "cfd.contour"
+title = "結果"

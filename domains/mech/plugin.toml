@@ -702,3 +702,32 @@ command = "mech.extrude"
 [[contributes.keybindings]]
 key = "H"
 command = "mech.hole"
+
+[[contributes.workflows]]
+id = "mech.basic"
+title = "部品づくりの手順"
+workspace = "mech"
+
+[[contributes.workflows.steps]]
+command = "mech.new"
+title = "部品"
+
+[[contributes.workflows.steps]]
+command = "mech.param"
+title = "パラメータ"
+
+[[contributes.workflows.steps]]
+command = "mech.sketch"
+title = "スケッチ"
+
+[[contributes.workflows.steps]]
+command = "mech.extrude"
+title = "押し出し"
+
+[[contributes.workflows.steps]]
+command = "mech.fillet"
+title = "フィレット"
+
+[[contributes.workflows.steps]]
+command = "mech.info"
+title = "諸元"

@@ -53,6 +53,7 @@ type = "number"
 title = "向き"
 description = "度(z 軸まわり、反時計回り)"
 default = 0.0
+option = true
 
 [[contributes.commands.args]]
 name = "name"
@@ -101,6 +102,7 @@ type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
 ref = "level"
+option = true
 
 [[contributes.commands]]
 id = "fac.align"

@@ -41,6 +41,7 @@ pub struct Contributes {
     pub workspaces: Vec<WorkspaceDef>,
     pub inspectors: Vec<InspectorDef>,
     pub panels: Vec<PanelDef>,
+    pub workflows: Vec<WorkflowDef>,
     // 以下は読み込んで保持するだけ。中身の型は使う側(M5 以降)で決める
     pub tools: Vec<toml::Table>,
     pub components: Vec<toml::Table>,
@@ -201,4 +202,22 @@ fn parse_requirement(r: &str) -> Result<(&str, VersionReq), String> {
     let (id, req) = r.trim().split_once(char::is_whitespace).unwrap_or((r.trim(), "*"));
     let req = VersionReq::parse(req.trim()).map_err(|e| format!("requires {r:?} の版が読めません: {e}"))?;
     Ok((id, req))
+}
+
+/// 手順のガイド。コマンド ID を順に並べるだけの汎用の宣言(現場固有の値は書かない)
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowDef {
+    pub id: String,
+    pub title: String,
+    pub workspace: String,
+    pub steps: Vec<WorkflowStep>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowStep {
+    pub command: String,
+    #[serde(default)]
+    pub title: String,
 }

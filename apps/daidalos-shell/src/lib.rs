@@ -18,6 +18,7 @@ pub mod theme;
 pub mod tree;
 pub mod viewgeom;
 mod viewport;
+pub mod workflow;
 pub mod workspace;
 
 pub use app::run;

@@ -50,6 +50,8 @@ impl Layout {
 pub struct Settings {
     pub layout: Layout,
     pub theme: String,
+    /// クイックアクセスに足したコマンド ID(取り消し・やり直しの後ろに並ぶ)
+    pub favorites: Vec<String>,
 }
 
 impl Default for Settings {
@@ -57,6 +59,7 @@ impl Default for Settings {
         Settings {
             layout: Layout::default(),
             theme: "dark".into(),
+            favorites: Vec::new(),
         }
     }
 }
@@ -121,6 +124,7 @@ mod tests {
                 bottom: 120.0,
             },
             theme: "light".into(),
+            favorites: vec!["core.save".into()],
         };
         l.save(&p).unwrap();
         assert_eq!(Settings::load(&p), l);

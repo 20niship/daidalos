@@ -149,6 +149,8 @@ pub struct App {
     /// パストレーサ(`dd.render`)。進捗と画像を持つ
     pub render: daidalos_rd::Render,
     render_ver: u64,
+    /// 作図ツール中にオプションバーで決めた引数(次の配置の引数に足される)
+    pub tool_opts: serde_json::Map<String, serde_json::Value>,
     /// 窓選択・交差選択の矩形(画面の座標。ドラッグ中だけ)
     pub marquee: Option<([f64; 2], [f64; 2])>,
     /// 「図面で指定」の結果。`Some(Some(文字列))` は取れた値、`Some(None)` は取消
@@ -165,6 +167,9 @@ pub struct Tool {
     pub hover: Option<daidalos_arch::Snap>,
     /// `Pick` で取った点(折れ線・矩形)
     pub pts: Vec<[f64; 2]>,
+    /// ダイナミック入力: 長さ・角度(度)の入力文字列と、入力中の欄(0 = 長さ、1 = 角度)
+    pub input: [String; 2],
+    pub field: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -243,6 +248,7 @@ impl App {
             render_ver: 0,
             pick_result: None,
             marquee: None,
+            tool_opts: Default::default(),
         }
         .with_jobs()
     }
@@ -758,6 +764,55 @@ impl App {
         daidalos_arch::snap(prev, &[], &daidalos_arch::grid_lines(&self.doc), &walls, w, 0.3)
     }
 
+    /// ダイナミック入力。始点を取った後の数字キーで長さ(Tab で角度)を入れ、Enter でその点を取る。処理したら真
+    fn dynamic_input(&mut self, k: &str) -> bool {
+        let Some(t) = &mut self.tool else { return false };
+        let start = match t.kind {
+            ToolKind::Wall => t.from,
+            ToolKind::Pick(_) => t.pts.last().copied(),
+            ToolKind::Place(_) => None,
+        };
+        let Some(from) = start else { return false };
+        let f = t.field;
+        match k {
+            "Tab" => t.field = 1 - f,
+            "Backspace" => {
+                t.input[f].pop();
+            }
+            _ if k.len() == 1 && k.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-') => {
+                t.input[f].push_str(k)
+            }
+            "Enter" | "Return" if !t.input[0].is_empty() => {
+                let len: Option<f64> = t.input[0].parse().ok();
+                let ang: Option<f64> = t.input[1].parse().ok();
+                let toward = t.hover.map_or([from[0] + 1.0, from[1]], |h| h.point);
+                let Some(len) = len else {
+                    self.status = "長さは数値で入れてください".into();
+                    return true;
+                };
+                let end = dynamic_end(from, len, ang, toward);
+                t.input = Default::default();
+                t.field = 0;
+                self.tool_click(end);
+            }
+            _ => return false,
+        }
+        self.status = match &self.tool {
+            Some(t) => format!("長さ {} m / 角度 {}°(Tab で切替、Enter で確定)", t.input[0], t.input[1]),
+            None => String::new(),
+        };
+        true
+    }
+
+    /// 今の作図ツールが使うコマンド(オプションバーの引数の取り先)
+    pub fn tool_command(&self) -> Option<&'static str> {
+        match self.tool.as_ref()?.kind {
+            ToolKind::Wall => Some("arch.wall"),
+            ToolKind::Place(_) => Some("fac.place"),
+            ToolKind::Pick(_) => None,
+        }
+    }
+
     /// 引数ダイアログの「図面で指定」を始める。結果は `pick_result` に出る
     pub fn start_pick(&mut self, mode: &str) {
         self.pick_result = None;
@@ -766,6 +821,8 @@ impl App {
             from: None,
             hover: None,
             pts: Vec::new(),
+            input: Default::default(),
+            field: 0,
         });
         if self.layout == Layout::ThreeD {
             self.set_layout(Layout::Plan);
@@ -823,16 +880,23 @@ impl App {
                     }
                     Some(a) => {
                         // 連続入力: 終点が次の始点
-                        self.command_args(
-                            "arch.wall",
-                            serde_json::json!({"x0": a[0], "y0": a[1], "x1": s.point[0], "y1": s.point[1], "snap": false}),
-                        );
+                        let mut args = self.tool_opts.clone();
+                        for (k, v) in [("x0", a[0]), ("y0", a[1]), ("x1", s.point[0]), ("y1", s.point[1])] {
+                            args.insert(k.into(), serde_json::json!(v));
+                        }
+                        args.insert("snap".into(), serde_json::json!(false));
+                        self.command_args("arch.wall", serde_json::Value::Object(args));
                         self.tool.as_mut().expect("ある").from = Some(s.point);
                     }
                 }
             }
             ToolKind::Place(c) => {
-                self.command_args("fac.place", serde_json::json!({"catalog": c, "x": w[0], "y": w[1]}));
+                let mut args = self.tool_opts.clone();
+                for (k, v) in [("x", w[0]), ("y", w[1])] {
+                    args.insert(k.into(), serde_json::json!(v));
+                }
+                args.insert("catalog".into(), serde_json::json!(c));
+                self.command_args("fac.place", serde_json::Value::Object(args));
             }
             ToolKind::Pick(mode) => {
                 let s = self.snap_at(w, t.pts.last().copied());
@@ -886,7 +950,11 @@ impl App {
                     col,
                     [h.point[0] + r * 1.4, h.point[1] - r * 2.4],
                     2.8 * mm,
-                    &format!("{:.2} m", (h.point[0] - a[0]).hypot(h.point[1] - a[1])),
+                    &if t.input[0].is_empty() {
+                        format!("{:.2} m", (h.point[0] - a[0]).hypot(h.point[1] - a[1]))
+                    } else {
+                        format!("長さ {}|  角度 {}", t.input[0], t.input[1])
+                    },
                     Anchor::Left,
                 );
             }
@@ -1010,6 +1078,9 @@ impl App {
                 self.pick_result = Some(None);
             }
             self.status = "作図を終了".into();
+            return;
+        }
+        if self.dynamic_input(k) {
             return;
         }
         if matches!(k, "Enter" | "Return")
@@ -1195,6 +1266,8 @@ impl App {
                 from: None,
                 hover: None,
                 pts: Vec::new(),
+                input: Default::default(),
+                field: 0,
             });
             self.status = match kind {
                 ToolKind::Pick(_) => unreachable!("Pick は start_pick から始める"),
@@ -1822,6 +1895,13 @@ impl App {
 /// リポジトリの根(`domains/` と `plugins/` の manifest を読む)
 fn kind_from_name(n: &str) -> Option<Kind> {
     Kind::ALL.into_iter().find(|k| format!("{k:?}") == n)
+}
+
+/// 始点・長さ・角度(度。省略はカーソル方向)から終点を出す
+pub fn dynamic_end(from: [f64; 2], len: f64, angle_deg: Option<f64>, toward: [f64; 2]) -> [f64; 2] {
+    let a = angle_deg.map_or_else(|| (toward[1] - from[1]).atan2(toward[0] - from[0]), f64::to_radians);
+    let q = |v: f64| (v * 1e6).round() / 1e6;
+    [q(from[0] + len * a.cos()), q(from[1] + len * a.sin())]
 }
 
 /// `core.new` の kind(日本語の種類名や別名)を `new_project` の識別子にする

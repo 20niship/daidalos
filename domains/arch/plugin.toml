@@ -57,6 +57,7 @@ type = "number"
 title = "厚さ"
 description = "m。省略すると壁タイプの厚さ"
 minimum = 0.01
+option = true
 
 [[contributes.commands.args]]
 name = "height"
@@ -65,6 +66,7 @@ title = "高さ"
 description = "m"
 default = 3.0
 minimum = 0.1
+option = true
 
 [[contributes.commands.args]]
 name = "type"
@@ -72,6 +74,7 @@ type = "string"
 title = "壁タイプ"
 default = "RC200"
 enum = ["RC200", "ALC100", "CB150", "LGS100", "木外壁", "木内壁", "基礎立上り", "塀", "手すり"]
+option = true
 
 [[contributes.commands.args]]
 name = "level"
@@ -79,6 +82,7 @@ type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
 ref = "level"
+option = true
 
 [[contributes.commands.args]]
 name = "name"
@@ -825,3 +829,36 @@ at = "ribbon/arch/作成"
 [[contributes.menus]]
 command = "arch.rebar"
 at = "ribbon/arch/作成"
+
+[[contributes.workflows]]
+id = "arch.basic"
+title = "建物の手順"
+workspace = "arch"
+
+[[contributes.workflows.steps]]
+command = "arch.level"
+title = "レベル"
+
+[[contributes.workflows.steps]]
+command = "arch.grid"
+title = "通り芯"
+
+[[contributes.workflows.steps]]
+command = "arch.wall"
+title = "壁"
+
+[[contributes.workflows.steps]]
+command = "arch.door"
+title = "ドア"
+
+[[contributes.workflows.steps]]
+command = "arch.slab"
+title = "床"
+
+[[contributes.workflows.steps]]
+command = "arch.room"
+title = "室"
+
+[[contributes.workflows.steps]]
+command = "arch.schedule"
+title = "建具表"

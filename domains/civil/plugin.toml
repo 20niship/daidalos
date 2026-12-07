@@ -785,3 +785,28 @@ description = "省略すると書き出し用フォルダの civil-road.ifc"
 [[contributes.menus]]
 command = "civil.ifc"
 at = "ribbon/civil/交換"
+
+[[contributes.workflows]]
+id = "civil.basic"
+title = "道路の手順"
+workspace = "civil"
+
+[[contributes.workflows.steps]]
+command = "civil.tin"
+title = "地形"
+
+[[contributes.workflows.steps]]
+command = "civil.align"
+title = "平面線形"
+
+[[contributes.workflows.steps]]
+command = "civil.profile"
+title = "縦断"
+
+[[contributes.workflows.steps]]
+command = "civil.corridor"
+title = "コリドー"
+
+[[contributes.workflows.steps]]
+command = "civil.volume"
+title = "土量"

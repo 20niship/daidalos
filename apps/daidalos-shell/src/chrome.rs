@@ -34,6 +34,8 @@ impl Shell {
         let mut next_theme = None;
         let mut open_palette = false;
         let mut toggle_file = false;
+        let mut quick_fav: Option<String> = None;
+        let mut unfav: Option<String> = None;
         let mut quick: Option<&'static str> = None;
         Panel::top("title")
             .exact_size(TITLE_H)
@@ -72,6 +74,28 @@ impl Shell {
                     icons::draw(ui.painter(), icon, b.center(), 16.0, ink);
                     if resp.clicked() {
                         quick = Some(id);
+                    }
+                    x += 27.0;
+                }
+                let favs = self.settings.favorites.clone();
+                for id in &favs {
+                    let b = Rect::from_center_size(pos2(x + 13.0, cy), vec2(26.0, 26.0));
+                    let tip = self
+                        .app
+                        .host()
+                        .registry()
+                        .get(id)
+                        .map_or(id.clone(), |c| c.title.clone());
+                    let resp = hit(ui, b, ("fav", id)).on_hover_text(format!("{tip}(右クリックで外す)"));
+                    if resp.hovered() {
+                        ui.painter().rect_filled(b, R, t.chrome2.color());
+                    }
+                    icons::draw(ui.painter(), &icons::for_command(id, None), b.center(), 16.0, ink);
+                    if resp.clicked() {
+                        quick_fav = Some(id.clone());
+                    }
+                    if resp.secondary_clicked() {
+                        unfav = Some(id.clone());
                     }
                     x += 27.0;
                 }
@@ -157,6 +181,13 @@ impl Shell {
         }
         if let Some(id) = quick {
             self.run(id);
+        }
+        if let Some(id) = quick_fav {
+            self.run(&id);
+        }
+        if let Some(id) = unfav {
+            self.settings.favorites.retain(|f| *f != id);
+            self.save_if_changed();
         }
         if open_palette {
             self.palette = Some(PaletteState {
@@ -274,6 +305,7 @@ impl Shell {
             _ => self.rb.groups.clone(),
         };
         let mut click: Option<String> = None;
+        let mut fav: Option<String> = None;
         let ws_x = self.ws_x;
         Panel::top("ribbon")
             .exact_size(RIBBON_H)
@@ -296,7 +328,7 @@ impl Shell {
                         ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
                         ui.horizontal_top(|ui| {
                             for g in &groups {
-                                if let Some(id) = ribbon_group(ui, t, g, ctxp) {
+                                if let Some(id) = ribbon_group(ui, t, g, ctxp, &mut fav) {
                                     click = Some(id);
                                 }
                             }
@@ -305,6 +337,14 @@ impl Shell {
             });
         if let Some(id) = click {
             self.run(&id);
+        }
+        if let Some(id) = fav {
+            if let Some(i) = self.settings.favorites.iter().position(|f| *f == id) {
+                self.settings.favorites.remove(i);
+            } else {
+                self.settings.favorites.push(id);
+            }
+            self.save_if_changed();
         }
     }
 
@@ -352,14 +392,36 @@ impl Shell {
                     t.line.color(),
                 );
                 x += 11.0;
-                text(
-                    p,
-                    pos2(x, cy),
-                    Align2::LEFT_CENTER,
-                    "図面の要素をクリックして選択。Shift+クリックで追加、Esc で解除",
-                    body(st::F_BODY),
-                    t.mute.color(),
-                );
+                let bar_x = x;
+                if self.app.tool_command().is_none() {
+                    text(
+                        p,
+                        pos2(x, cy),
+                        Align2::LEFT_CENTER,
+                        "図面の要素をクリックして選択。Shift+クリックで追加、Esc で解除",
+                        body(st::F_BODY),
+                        t.mute.color(),
+                    );
+                } else if let Some(cmd) = self.app.tool_command() {
+                    let args: Vec<_> = self
+                        .app
+                        .host()
+                        .registry()
+                        .get(cmd)
+                        .map(|c| c.args_schema.0.iter().filter(|a| a.option).cloned().collect())
+                        .unwrap_or_default();
+                    let cands: Vec<Vec<String>> = args
+                        .iter()
+                        .map(|a| a.refs.as_deref().map(|r| self.app.candidates(r)).unwrap_or_default())
+                        .collect();
+                    let bar = Rect::from_min_max(pos2(bar_x, r.top()), r.max);
+                    let mut child = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(bar)
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    );
+                    option_widgets(&mut child, &args, &cands, &mut self.app.tool_opts);
+                }
             });
     }
 
@@ -703,7 +765,7 @@ pub fn work_margin(l: i8, r: i8) -> egui::Margin {
 }
 
 /// グループ 1 つ(`.rpanel`)。押されたコマンド ID を返す
-fn ribbon_group(ui: &mut Ui, t: &Theme, g: &Group, ctxp: bool) -> Option<String> {
+fn ribbon_group(ui: &mut Ui, t: &Theme, g: &Group, ctxp: bool, fav: &mut Option<String>) -> Option<String> {
     let f = body(st::F_SM);
     let large: Vec<&Button> = g.buttons.iter().filter(|b| b.large).collect();
     let small: Vec<&Button> = g.buttons.iter().filter(|b| !b.large).collect();
@@ -762,7 +824,9 @@ fn ribbon_group(ui: &mut Ui, t: &Theme, g: &Group, ctxp: bool) -> Option<String>
     let bh = inner.height() - 18.0 - GROUP_PAD;
     for b in &large {
         let br = Rect::from_min_size(pos2(x, top), vec2(LABEL_W, bh));
-        if ribbon_large(ui, t, b, br).clicked() {
+        let resp = ribbon_large(ui, t, b, br);
+        fav_menu(&resp, &b.id, fav);
+        if resp.clicked() {
             click = Some(b.id.clone());
         }
         x += LABEL_W + 1.0;
@@ -770,13 +834,25 @@ fn ribbon_group(ui: &mut Ui, t: &Theme, g: &Group, ctxp: bool) -> Option<String>
     for (c, cw) in cols.iter().zip(&col_w) {
         for (i, b) in c.iter().enumerate() {
             let br = Rect::from_min_size(pos2(x, top + i as f32 * 24.0), vec2(*cw, 24.0));
-            if ribbon_small(ui, t, b, br).clicked() {
+            let resp = ribbon_small(ui, t, b, br);
+            fav_menu(&resp, &b.id, fav);
+            if resp.clicked() {
                 click = Some(b.id.clone());
             }
         }
         x += cw + 1.0;
     }
     click
+}
+
+/// ボタンの右クリックメニュー(クイックアクセスへの追加・削除)
+fn fav_menu(resp: &Response, id: &str, fav: &mut Option<String>) {
+    resp.context_menu(|ui| {
+        if ui.button("クイックアクセスに追加 / 外す").clicked() {
+            *fav = Some(id.to_string());
+            ui.close();
+        }
+    });
 }
 
 fn button_bg(ui: &Ui, t: &Theme, b: &Button, r: Rect, resp: &Response) {
@@ -1019,5 +1095,56 @@ impl Shell {
                 self.confirm = None;
             }
         }
+    }
+}
+
+/// オプションバーの入力欄(`option = true` の引数)。値は `opts` に入り、次の配置の引数になる
+fn option_widgets(
+    ui: &mut Ui,
+    args: &[daidalos_command::Arg],
+    cands: &[Vec<String>],
+    opts: &mut serde_json::Map<String, serde_json::Value>,
+) {
+    use daidalos_command::ArgType;
+    for (a, c) in args.iter().zip(cands) {
+        ui.label(if a.title.is_empty() { &a.name } else { &a.title });
+        let mut cur = opts
+            .get(&a.name)
+            .map(|v| v.as_str().map_or(v.to_string(), String::from))
+            .unwrap_or_default();
+        let before = cur.clone();
+        let choices: Vec<String> = if a.choices.is_empty() {
+            c.clone()
+        } else {
+            a.choices.clone()
+        };
+        if choices.is_empty() {
+            ui.add(egui::TextEdit::singleline(&mut cur).desired_width(56.0));
+        } else {
+            egui::ComboBox::from_id_salt(("opt", &a.name))
+                .selected_text(if cur.is_empty() { "既定" } else { cur.as_str() })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut cur, String::new(), "既定");
+                    for x in &choices {
+                        ui.selectable_value(&mut cur, x.clone(), x);
+                    }
+                });
+        }
+        if cur != before {
+            let t = cur.trim();
+            if t.is_empty() {
+                opts.remove(&a.name);
+            } else {
+                let v = match a.ty {
+                    ArgType::Number => t.parse::<f64>().ok().map(|x| serde_json::json!(x)),
+                    ArgType::Integer => t.parse::<i64>().ok().map(|x| serde_json::json!(x)),
+                    _ => Some(serde_json::json!(t)),
+                };
+                if let Some(v) = v {
+                    opts.insert(a.name.clone(), v);
+                }
+            }
+        }
+        ui.add_space(8.0);
     }
 }

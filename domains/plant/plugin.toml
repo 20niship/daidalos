@@ -766,3 +766,24 @@ default = "plot"
 [[contributes.menus]]
 command = "plant.sheet"
 at = "ribbon/factory/プラント"
+
+[[contributes.workflows]]
+id = "plant.basic"
+title = "プラントの手順"
+workspace = "factory"
+
+[[contributes.workflows.steps]]
+command = "plant.add"
+title = "部品"
+
+[[contributes.workflows.steps]]
+command = "plant.clash"
+title = "干渉"
+
+[[contributes.workflows.steps]]
+command = "plant.mto"
+title = "材料表"
+
+[[contributes.workflows.steps]]
+command = "plant.sheet"
+title = "図面"

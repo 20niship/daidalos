@@ -118,3 +118,25 @@ fn left_drag_is_window_select_and_alt_drag_orbits() {
     a.event(Input::Up(Button::Middle, 160.0, 100.0));
     assert_ne!(a.view.camera.yaw, yaw0, "中ドラッグで回る");
 }
+
+#[test]
+fn dynamic_input_and_option_bar_make_a_typed_wall() {
+    let mut a = app();
+    a.command_args("arch.wall", serde_json::json!({}));
+    assert_eq!(a.tool_command(), Some("arch.wall"));
+    a.tool_opts.insert("type".into(), serde_json::json!("RC200"));
+    a.run_line("wclick 1 1").unwrap();
+    for k in ["3", ".", "6", "Tab", "9", "0", "Enter"] {
+        a.event(Input::Key(k.into()));
+    }
+    let w = daidalos_arch::walls(&a.doc);
+    assert_eq!(w.len(), 1, "{}", a.status);
+    let (s, e) = (w[0].1.start, w[0].1.end);
+    assert!(
+        (s[0] - 1.0).abs() < 1e-6 && (e[0] - 1.0).abs() < 1e-6,
+        "90 度 = +y 方向: {s:?} {e:?}"
+    );
+    assert!((e[1] - 1.0 - 3.6).abs() < 1e-6, "長さ 3.6: {e:?}");
+    assert!((w[0].1.thickness - 0.2).abs() < 1e-6, "オプションバーの壁タイプ RC200");
+    assert!((daidalos_viewer::dynamic_end([0.0, 0.0], 2.0, Some(0.0), [0.0, 5.0])[0] - 2.0).abs() < 1e-9);
+}
