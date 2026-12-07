@@ -10,7 +10,7 @@ activation = ["onWorkspace:mep", "onCommand:mep.*"]
 
 [permissions]
 read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Terminal", "Geometry", "Circuit", "Transform", "DuctCalc", "MepClash", "HvacLoad"]
-write = ["Line", "Size", "Diameter", "System", "Terminal", "DuctCalc", "MepClash", "HvacLoad"]
+write = ["Line", "Size", "Diameter", "System", "Terminal", "DuctCalc", "MepClash", "HvacLoad", "Equipment", "Transform"]
 net = false
 fs = []
 
@@ -396,6 +396,59 @@ group = "図面"
 workspaces = ["mep"]
 undo = false
 
+[[contributes.commands]]
+id = "mep.fixture"
+title = "器具・機器"
+yomi = "きぐ・きき"
+group = "作成"
+workspaces = ["mep"]
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+description = "kitchen / basin / toilet / bath / washer / heater / aircon / outdoor / hex"
+enum = ["kitchen", "basin", "toilet", "bath", "washer", "heater", "aircon", "outdoor", "hex"]
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X"
+description = "m"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "取付高さ"
+description = "m。省略すると種類ごとの標準"
+
+[[contributes.commands.args]]
+name = "rot"
+type = "number"
+title = "向き"
+description = "度"
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "レベル"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統"
+
 [[contributes.menus]]
 command = "mep.duct"
 at = "ribbon/mep/作成"
@@ -435,3 +488,7 @@ at = "ribbon/mep/調整"
 [[contributes.menus]]
 command = "mep.system"
 at = "ribbon/mep/図面"
+
+[[contributes.menus]]
+command = "mep.fixture"
+at = "ribbon/mep/作成"

@@ -1,0 +1,620 @@
+# 木造2階建て住宅 作り込みモデル(gen_house.py が書き出す)
+new empty
+# レベル・通り芯
+cmd arch.level {"name":"BF","z":-0.55}
+cmd arch.level {"name":"GL","z":-0.4}
+cmd arch.level {"name":"1FL","z":0.0}
+cmd arch.level {"name":"2FL","z":2.9}
+cmd arch.level {"name":"RFL","z":5.7}
+cmd arch.grid {"name":"X1","x0":0.0,"y0":-3.0,"x1":0.0,"y1":9.780000000000001}
+cmd arch.grid {"name":"X2","x0":3.64,"y0":-3.0,"x1":3.64,"y1":9.780000000000001}
+cmd arch.grid {"name":"X3","x0":7.28,"y0":-3.0,"x1":7.28,"y1":9.780000000000001}
+cmd arch.grid {"name":"X4","x0":9.1,"y0":-3.0,"x1":9.1,"y1":9.780000000000001}
+cmd arch.grid {"name":"Y1","x0":-3.0,"y0":0.0,"x1":12.1,"y1":0.0}
+cmd arch.grid {"name":"Y2","x0":-3.0,"y0":3.64,"x1":12.1,"y1":3.64}
+cmd arch.grid {"name":"Y3","x0":-3.0,"y0":7.28,"x1":12.1,"y1":7.28}
+# 基礎(ベタ基礎: 底盤 t150 + 立上り 150)
+cmd arch.slab {"name":"基礎底盤","points":"-0.3,-0.3 9.4,-0.3 9.4,7.58 -0.3,7.58","level":"BF","thickness":0.15,"category":"基礎"}
+cmd arch.wall {"name":"基礎立上り S","x0":0,"y0":0,"x1":9.1,"y1":0,"type":"基礎立上り","height":0.445,"level":"BF","category":"基礎","snap":false}
+cmd arch.wall {"name":"基礎立上り E","x0":9.1,"y0":0,"x1":9.1,"y1":7.28,"type":"基礎立上り","height":0.445,"level":"BF","category":"基礎","snap":false}
+cmd arch.wall {"name":"基礎立上り N","x0":0,"y0":7.28,"x1":9.1,"y1":7.28,"type":"基礎立上り","height":0.445,"level":"BF","category":"基礎","snap":false}
+cmd arch.wall {"name":"基礎立上り W","x0":0,"y0":0,"x1":0,"y1":7.28,"type":"基礎立上り","height":0.445,"level":"BF","category":"基礎","snap":false}
+cmd arch.wall {"name":"基礎立上り x3.64","x0":3.64,"y0":0,"x1":3.64,"y1":7.28,"type":"基礎立上り","height":0.445,"level":"BF","category":"基礎","snap":false}
+cmd arch.wall {"name":"基礎立上り x7.28","x0":7.28,"y0":0,"x1":7.28,"y1":7.28,"type":"基礎立上り","height":0.445,"level":"BF","category":"基礎","snap":false}
+cmd arch.wall {"name":"基礎立上り y3.64","x0":0,"y0":3.64,"x1":9.1,"y1":3.64,"type":"基礎立上り","height":0.445,"level":"BF","category":"基礎","snap":false}
+# 基礎の配筋(ベース筋 D13@200 上下 2 段、立上り 主筋 D13・あばら筋 D10@300・縦筋、アンカーボルト M12)
+cmd arch.rebar {"host":"基礎底盤","kind":"base","dia":13,"pitch":200,"cover":60,"name":"底盤配筋 D13@200"}
+cmd arch.rebar {"host":"基礎立上り S","kind":"wall","dia":13,"pitch":300,"cover":40,"stirrup_dia":10,"stirrup_pitch":300,"name":"立上り配筋 S"}
+cmd arch.rebar {"host":"基礎立上り S","kind":"anchor","dia":12,"name":"アンカーボルト S"}
+cmd arch.rebar {"host":"基礎立上り E","kind":"wall","dia":13,"pitch":300,"cover":40,"stirrup_dia":10,"stirrup_pitch":300,"name":"立上り配筋 E"}
+cmd arch.rebar {"host":"基礎立上り E","kind":"anchor","dia":12,"name":"アンカーボルト E"}
+cmd arch.rebar {"host":"基礎立上り N","kind":"wall","dia":13,"pitch":300,"cover":40,"stirrup_dia":10,"stirrup_pitch":300,"name":"立上り配筋 N"}
+cmd arch.rebar {"host":"基礎立上り N","kind":"anchor","dia":12,"name":"アンカーボルト N"}
+cmd arch.rebar {"host":"基礎立上り W","kind":"wall","dia":13,"pitch":300,"cover":40,"stirrup_dia":10,"stirrup_pitch":300,"name":"立上り配筋 W"}
+cmd arch.rebar {"host":"基礎立上り W","kind":"anchor","dia":12,"name":"アンカーボルト W"}
+cmd arch.rebar {"host":"基礎立上り x3.64","kind":"wall","dia":13,"pitch":300,"cover":40,"stirrup_dia":10,"stirrup_pitch":300,"name":"立上り配筋 x3.64"}
+cmd arch.rebar {"host":"基礎立上り x3.64","kind":"anchor","dia":12,"name":"アンカーボルト x3.64"}
+cmd arch.rebar {"host":"基礎立上り x7.28","kind":"wall","dia":13,"pitch":300,"cover":40,"stirrup_dia":10,"stirrup_pitch":300,"name":"立上り配筋 x7.28"}
+cmd arch.rebar {"host":"基礎立上り x7.28","kind":"anchor","dia":12,"name":"アンカーボルト x7.28"}
+cmd arch.rebar {"host":"基礎立上り y3.64","kind":"wall","dia":13,"pitch":300,"cover":40,"stirrup_dia":10,"stirrup_pitch":300,"name":"立上り配筋 y3.64"}
+cmd arch.rebar {"host":"基礎立上り y3.64","kind":"anchor","dia":12,"name":"アンカーボルト y3.64"}
+# 1 階 外壁・内壁
+cmd arch.wall {"name":"1F外壁S","x0":0,"y0":0,"x1":9.1,"y1":0,"type":"木外壁","height":2.9,"level":"1FL","category":"外壁","snap":false}
+cmd arch.wall {"name":"1F外壁E","x0":9.1,"y0":0,"x1":9.1,"y1":7.28,"type":"木外壁","height":2.9,"level":"1FL","category":"外壁","snap":false}
+cmd arch.wall {"name":"1F外壁N","x0":0,"y0":7.28,"x1":9.1,"y1":7.28,"type":"木外壁","height":2.9,"level":"1FL","category":"外壁","snap":false}
+cmd arch.wall {"name":"1F外壁W","x0":0,"y0":0,"x1":0,"y1":7.28,"type":"木外壁","height":2.9,"level":"1FL","category":"外壁","snap":false}
+cmd arch.wall {"name":"1F内壁x5.46","x0":5.46,"y0":0,"x1":5.46,"y1":7.28,"type":"木内壁","height":2.9,"level":"1FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"1F内壁y4.55","x0":0,"y0":4.55,"x1":5.46,"y1":4.55,"type":"木内壁","height":2.9,"level":"1FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"1F内壁x3.64","x0":3.64,"y0":4.55,"x1":3.64,"y1":7.28,"type":"木内壁","height":2.9,"level":"1FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"1F内壁y5.46","x0":5.46,"y0":5.46,"x1":7.28,"y1":5.46,"type":"木内壁","height":2.9,"level":"1FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"1F内壁x7.28","x0":7.28,"y0":0,"x1":7.28,"y1":7.28,"type":"木内壁","height":2.9,"level":"1FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"1F内壁y2.73","x0":7.28,"y0":2.73,"x1":9.1,"y1":2.73,"type":"木内壁","height":2.9,"level":"1FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"1F内壁y4.55b","x0":7.28,"y0":4.55,"x1":9.1,"y1":4.55,"type":"木内壁","height":2.9,"level":"1FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"1F内壁y5.46b","x0":7.28,"y0":5.46,"x1":9.1,"y1":5.46,"type":"木内壁","height":2.9,"level":"1FL","category":"内壁","snap":false}
+# 2 階 外壁・内壁
+cmd arch.wall {"name":"2F外壁S","x0":0,"y0":0,"x1":9.1,"y1":0,"type":"木外壁","height":2.8000000000000003,"level":"2FL","category":"外壁","snap":false}
+cmd arch.wall {"name":"2F外壁E","x0":9.1,"y0":0,"x1":9.1,"y1":7.28,"type":"木外壁","height":2.8000000000000003,"level":"2FL","category":"外壁","snap":false}
+cmd arch.wall {"name":"2F外壁N","x0":0,"y0":7.28,"x1":9.1,"y1":7.28,"type":"木外壁","height":2.8000000000000003,"level":"2FL","category":"外壁","snap":false}
+cmd arch.wall {"name":"2F外壁W","x0":0,"y0":0,"x1":0,"y1":7.28,"type":"木外壁","height":2.8000000000000003,"level":"2FL","category":"外壁","snap":false}
+cmd arch.wall {"name":"2F内壁x3.64","x0":3.64,"y0":0,"x1":3.64,"y1":7.28,"type":"木内壁","height":2.8000000000000003,"level":"2FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"2F内壁y3.64a","x0":0,"y0":3.64,"x1":3.64,"y1":3.64,"type":"木内壁","height":2.8000000000000003,"level":"2FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"2F内壁x5.46","x0":5.46,"y0":0,"x1":5.46,"y1":7.28,"type":"木内壁","height":2.8000000000000003,"level":"2FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"2F内壁y3.64b","x0":5.46,"y0":3.64,"x1":9.1,"y1":3.64,"type":"木内壁","height":2.8000000000000003,"level":"2FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"2F内壁y1.82","x0":5.46,"y0":1.82,"x1":9.1,"y1":1.82,"type":"木内壁","height":2.8000000000000003,"level":"2FL","category":"内壁","snap":false}
+cmd arch.wall {"name":"2F内壁x7.28","x0":7.28,"y0":0,"x1":7.28,"y1":1.82,"type":"木内壁","height":2.8000000000000003,"level":"2FL","category":"内壁","snap":false}
+# 開口: (壁名, 種類, 壁の始点からの中心位置, 幅, 高さ, 腰高, 開き勝手)
+select 1F外壁S
+cmd arch.opening {"host":"1F外壁S","offset":1.8,"width":2.6,"height":2.0,"sill":0.0}
+select 1F外壁S
+cmd arch.opening {"host":"1F外壁S","offset":4.5,"width":1.2,"height":1.1,"sill":0.9}
+select 1F外壁S
+cmd arch.door {"host":"1F外壁S","offset":8.19,"width":1.0,"height":2.1,"swing":"左"}
+select 1F外壁E
+cmd arch.opening {"host":"1F外壁E","offset":1.4,"width":0.6,"height":1.0,"sill":1.0}
+select 1F外壁E
+cmd arch.opening {"host":"1F外壁E","offset":3.64,"width":0.6,"height":0.6,"sill":1.2}
+select 1F外壁E
+cmd arch.opening {"host":"1F外壁E","offset":6.37,"width":0.6,"height":0.9,"sill":1.1}
+select 1F外壁N
+cmd arch.opening {"host":"1F外壁N","offset":1.82,"width":1.65,"height":1.1,"sill":0.9}
+select 1F外壁N
+cmd arch.opening {"host":"1F外壁N","offset":4.55,"width":0.6,"height":1.1,"sill":1.0}
+select 1F外壁N
+cmd arch.opening {"host":"1F外壁N","offset":6.37,"width":0.6,"height":0.9,"sill":1.1}
+select 1F外壁W
+cmd arch.opening {"host":"1F外壁W","offset":2.2,"width":1.65,"height":1.1,"sill":0.9}
+select 1F外壁W
+cmd arch.opening {"host":"1F外壁W","offset":5.9,"width":1.65,"height":1.1,"sill":0.9}
+select 1F内壁x5.46
+cmd arch.door {"host":"1F内壁x5.46","offset":3.6,"width":0.8,"height":2.0,"swing":"右"}
+select 1F内壁x5.46
+cmd arch.door {"host":"1F内壁x5.46","offset":5.0,"width":0.8,"height":2.0,"swing":"左"}
+select 1F内壁y4.55
+cmd arch.door {"host":"1F内壁y4.55","offset":1.82,"width":0.8,"height":2.0,"swing":"左"}
+select 1F内壁y4.55
+cmd arch.door {"host":"1F内壁y4.55","offset":4.55,"width":0.8,"height":2.0,"swing":"右"}
+select 1F内壁y5.46
+cmd arch.door {"host":"1F内壁y5.46","offset":0.91,"width":0.8,"height":2.0,"swing":"左"}
+select 1F内壁x7.28
+cmd arch.door {"host":"1F内壁x7.28","offset":1.0,"width":0.9,"height":2.0,"swing":"右"}
+select 1F内壁x7.28
+cmd arch.door {"host":"1F内壁x7.28","offset":3.64,"width":0.8,"height":2.0,"swing":"左"}
+select 1F内壁x7.28
+cmd arch.door {"host":"1F内壁x7.28","offset":5.0,"width":0.8,"height":2.0,"swing":"右"}
+select 1F内壁x7.28
+cmd arch.door {"host":"1F内壁x7.28","offset":6.37,"width":0.7,"height":2.0,"swing":"左"}
+select 2F外壁S
+cmd arch.opening {"host":"2F外壁S","offset":1.8,"width":1.8,"height":2.0,"sill":0.0}
+select 2F外壁S
+cmd arch.opening {"host":"2F外壁S","offset":4.55,"width":1.2,"height":1.1,"sill":0.9}
+select 2F外壁S
+cmd arch.opening {"host":"2F外壁S","offset":6.37,"width":0.6,"height":1.1,"sill":1.0}
+select 2F外壁S
+cmd arch.opening {"host":"2F外壁S","offset":8.19,"width":0.6,"height":0.9,"sill":1.1}
+select 2F外壁E
+cmd arch.opening {"host":"2F外壁E","offset":3.0,"width":1.65,"height":1.1,"sill":0.9}
+select 2F外壁E
+cmd arch.opening {"host":"2F外壁E","offset":5.5,"width":1.65,"height":1.1,"sill":0.9}
+select 2F外壁N
+cmd arch.opening {"host":"2F外壁N","offset":1.82,"width":1.65,"height":1.1,"sill":0.9}
+select 2F外壁N
+cmd arch.opening {"host":"2F外壁N","offset":4.55,"width":0.6,"height":1.1,"sill":1.0}
+select 2F外壁N
+cmd arch.opening {"host":"2F外壁N","offset":7.28,"width":1.65,"height":1.1,"sill":0.9}
+select 2F外壁W
+cmd arch.opening {"host":"2F外壁W","offset":1.8,"width":1.65,"height":1.1,"sill":0.9}
+select 2F外壁W
+cmd arch.opening {"host":"2F外壁W","offset":5.4,"width":1.65,"height":1.1,"sill":0.9}
+select 2F内壁x3.64
+cmd arch.door {"host":"2F内壁x3.64","offset":2.0,"width":0.8,"height":2.0,"swing":"右"}
+select 2F内壁x3.64
+cmd arch.door {"host":"2F内壁x3.64","offset":5.3,"width":0.8,"height":2.0,"swing":"左"}
+select 2F内壁x5.46
+cmd arch.door {"host":"2F内壁x5.46","offset":0.9,"width":0.8,"height":2.0,"swing":"右"}
+select 2F内壁x5.46
+cmd arch.door {"host":"2F内壁x5.46","offset":2.73,"width":0.8,"height":2.0,"swing":"左"}
+select 2F内壁y3.64b
+cmd arch.door {"host":"2F内壁y3.64b","offset":1.5,"width":0.8,"height":2.0,"swing":"右"}
+select 2F内壁y1.82
+cmd arch.door {"host":"2F内壁y1.82","offset":2.7,"width":0.8,"height":2.0,"swing":"左"}
+# 室(壁で囲まれた領域から検出して名前を付ける)
+cmd arch.room {"level":"1FL","ceiling_h":2.4,"names":"2.7,2.2=LDK;1.8,5.9=和室;4.5,5.9=階段室;6.4,2.7=廊下 1F;8.2,1.3=玄関;8.2,3.6=トイレ 1F;8.2,5.0=収納;6.4,6.4=洗面脱衣;8.2,6.4=浴室"}
+cmd arch.room {"level":"2FL","ceiling_h":2.4,"names":"1.8,1.8=主寝室;1.8,5.4=寝室2;7.3,5.4=寝室3;4.5,3.6=廊下 2F;6.4,0.9=トイレ 2F;8.2,0.9=納戸;7.3,2.7=ホール"}
+# 床スラブ(2 階は階段の吹き抜けを抜く)
+cmd arch.slab {"name":"1F床","points":"0,0 9.1,0 9.1,7.28 0,7.28","level":"1FL","thickness":0.05,"top":0.0,"category":"床"}
+cmd arch.slab {"name":"2F床","points":"0,0 9.1,0 9.1,7.28 0,7.28","level":"2FL","thickness":0.12,"holes":"4.55,4.55 5.46,4.55 5.46,7.28 4.55,7.28","category":"床"}
+# 階段(1FL→2FL、13 段。1 階の階段室の北から南へ上る)
+cmd arch.stair {"name":"階段","x":5.46,"y":7.1,"dir":"-y","from":"1FL","to":"2FL","width":0.91,"going":0.21,"risers":13}
+# バルコニー(2 階南、主寝室の前)
+cmd arch.slab {"name":"バルコニー床","points":"0,-1.82 3.64,-1.82 3.64,0 0,0","level":"2FL","thickness":0.12,"category":"バルコニー"}
+cmd arch.wall {"name":"バルコニー手すりS","x0":0,"y0":-1.82,"x1":3.64,"y1":-1.82,"type":"手すり","height":1.1,"level":"2FL","category":"手すり","snap":false}
+cmd arch.wall {"name":"バルコニー手すりW","x0":0,"y0":-1.82,"x1":0,"y1":0,"type":"手すり","height":1.1,"level":"2FL","category":"手すり","snap":false}
+cmd arch.wall {"name":"バルコニー手すりE","x0":3.64,"y0":-1.82,"x1":3.64,"y1":0,"type":"手すり","height":1.1,"level":"2FL","category":"手すり","snap":false}
+# 玄関ポーチと玄関ドアまわり
+cmd arch.slab {"name":"玄関ポーチ","points":"7.28,-1.4 9.1,-1.4 9.1,0 7.28,0","level":"GL","top":-0.12,"thickness":0.12,"category":"外構"}
+# 屋根: 切妻(棟は x 方向、勾配 4/10、軒の出 500)
+cmd arch.roof {"name":"屋根(切妻)","kind":"Gable","level":"2FL","base":5.7,"slope":0.4,"eave":0.5,"ridge":"x","thickness":0.06}
+# 敷地(建物の範囲を抜く)・外構・物置(寄棟)
+cmd arch.slab {"name":"地盤(敷地)","points":"-3,-5 13,-5 13,11.5 -3,11.5","holes":"-0.6,-0.6 9.7,-0.6 9.7,7.88 -0.6,7.88","level":"GL","thickness":1.0,"top":-0.4,"category":"地盤"}
+cmd arch.slab {"name":"地盤(根切り底)","points":"-0.6,-0.6 9.7,-0.6 9.7,7.88 -0.6,7.88","level":"GL","thickness":0.5,"top":-0.85,"category":"地盤"}
+cmd arch.slab {"name":"砕石 t100","points":"-0.45,-0.45 9.55,-0.45 9.55,7.73 -0.45,7.73","level":"BF","thickness":0.1,"top":-0.75,"category":"砕石"}
+cmd arch.slab {"name":"捨てコン t50","points":"-0.4,-0.4 9.5,-0.4 9.5,7.68 -0.4,7.68","level":"BF","thickness":0.05,"top":-0.7,"category":"捨てコン"}
+cmd arch.slab {"name":"駐車場","points":"10.0,-4.5 12.9,-4.5 12.9,2.0 10.0,2.0","level":"GL","thickness":0.12,"top":-0.38,"category":"外構"}
+cmd arch.slab {"name":"アプローチ","points":"7.5,-5 8.9,-5 8.9,-1.4 7.5,-1.4","level":"GL","thickness":0.1,"top":-0.38,"category":"外構"}
+cmd arch.wall {"name":"塀S","x0":-3,"y0":-5,"x1":7.5,"y1":-5,"type":"塀","height":1.2,"level":"GL","category":"塀","snap":false}
+cmd arch.wall {"name":"塀S2","x0":8.9,"y0":-5,"x1":13,"y1":-5,"type":"塀","height":1.2,"level":"GL","category":"塀","snap":false}
+cmd arch.wall {"name":"塀E","x0":13,"y0":-5,"x1":13,"y1":11.5,"type":"塀","height":1.2,"level":"GL","category":"塀","snap":false}
+cmd arch.wall {"name":"塀N","x0":-3,"y0":11.5,"x1":13,"y1":11.5,"type":"塀","height":1.2,"level":"GL","category":"塀","snap":false}
+cmd arch.wall {"name":"塀W","x0":-3,"y0":-5,"x1":-3,"y1":11.5,"type":"塀","height":1.2,"level":"GL","category":"塀","snap":false}
+cmd arch.wall {"name":"物置S","x0":10.2,"y0":3.0,"x1":12.9,"y1":3.0,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
+cmd arch.wall {"name":"物置E","x0":12.9,"y0":3.0,"x1":12.9,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
+cmd arch.wall {"name":"物置N","x0":10.2,"y0":5.7,"x1":12.9,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
+cmd arch.wall {"name":"物置W","x0":10.2,"y0":3.0,"x1":10.2,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
+cmd arch.door {"host":"物置S","offset":1.35,"width":1.2,"height":2.0,"swing":"両"}
+cmd arch.roof {"name":"物置屋根(寄棟)","kind":"Hip","level":"GL","points":"10.2,3.0 12.9,3.0 12.9,5.7 10.2,5.7","base":2.0,"slope":0.35,"eave":0.3,"thickness":0.06}
+# 仕上げ(室の床・天井、壁の内外)
+cmd arch.finish {"target":"LDK","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"和室","floor":"畳 t55","ceiling":"杉板 t9 天井"}
+cmd arch.finish {"target":"階段室","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"廊下 1F","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"玄関","floor":"磁器質タイル 300 角","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"トイレ 1F","floor":"クッションフロア","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"収納","floor":"合板下地","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"洗面脱衣","floor":"クッションフロア","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"浴室","floor":"ユニットバス床","ceiling":"ユニットバス天井"}
+cmd arch.finish {"target":"主寝室","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"寝室2","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"寝室3","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"廊下 2F","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"トイレ 2F","floor":"クッションフロア","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"納戸","floor":"合板下地","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"ホール","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F外壁S","outer":"窯業系サイディング t16 + フッ素塗装","inner":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F外壁E","outer":"窯業系サイディング t16 + フッ素塗装","inner":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F外壁N","outer":"窯業系サイディング t16 + フッ素塗装","inner":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F外壁W","outer":"窯業系サイディング t16 + フッ素塗装","inner":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F外壁S","outer":"窯業系サイディング t16 + フッ素塗装","inner":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F外壁E","outer":"窯業系サイディング t16 + フッ素塗装","inner":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F外壁N","outer":"窯業系サイディング t16 + フッ素塗装","inner":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F外壁W","outer":"窯業系サイディング t16 + フッ素塗装","inner":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F内壁x5.46","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F内壁y4.55","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F内壁x3.64","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F内壁y5.46","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F内壁x7.28","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F内壁y2.73","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F内壁y4.55b","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"1F内壁y5.46b","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F内壁x3.64","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F内壁y3.64a","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F内壁x5.46","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F内壁y3.64b","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F内壁y1.82","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+cmd arch.finish {"target":"2F内壁x7.28","inner":"PB t12.5 + ビニルクロス","outer":"PB t12.5 + ビニルクロス"}
+# 軸組: 柱は壁の端点・交点と 1.82 m 以内の間隔、土台・胴差・桁は柱の間
+cmd struct.column {"at":"0.0,0.0","z0":0.0,"z1":5.43,"name":"通し柱 0.0,0.0","section":"木-120×120","category":"通し柱"}
+cmd struct.column {"at":"0.0,1.5167","z0":0.0,"z1":2.63,"name":"1F管柱 0.0,1.5167","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"0.0,3.0333","z0":0.0,"z1":2.63,"name":"1F管柱 0.0,3.0333","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"0.0,4.55","z0":0.0,"z1":2.63,"name":"1F管柱 0.0,4.55","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"0.0,5.915","z0":0.0,"z1":2.63,"name":"1F管柱 0.0,5.915","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"0.0,7.28","z0":0.0,"z1":5.43,"name":"通し柱 0.0,7.28","section":"木-120×120","category":"通し柱"}
+cmd struct.column {"at":"1.82,0.0","z0":0.0,"z1":2.63,"name":"1F管柱 1.82,0.0","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"1.82,4.55","z0":0.0,"z1":2.63,"name":"1F管柱 1.82,4.55","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"1.82,7.28","z0":0.0,"z1":2.63,"name":"1F管柱 1.82,7.28","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,0.0","z0":0.0,"z1":2.63,"name":"1F管柱 3.64,0.0","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,4.55","z0":0.0,"z1":2.63,"name":"1F管柱 3.64,4.55","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,5.915","z0":0.0,"z1":2.63,"name":"1F管柱 3.64,5.915","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,7.28","z0":0.0,"z1":2.63,"name":"1F管柱 3.64,7.28","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,0.0","z0":0.0,"z1":2.63,"name":"1F管柱 5.46,0.0","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,1.5167","z0":0.0,"z1":2.63,"name":"1F管柱 5.46,1.5167","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,3.0333","z0":0.0,"z1":2.63,"name":"1F管柱 5.46,3.0333","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,4.55","z0":0.0,"z1":2.63,"name":"1F管柱 5.46,4.55","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,5.46","z0":0.0,"z1":2.63,"name":"1F管柱 5.46,5.46","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,7.28","z0":0.0,"z1":2.63,"name":"1F管柱 5.46,7.28","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,0.0","z0":0.0,"z1":2.63,"name":"1F管柱 7.28,0.0","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,1.365","z0":0.0,"z1":2.63,"name":"1F管柱 7.28,1.365","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,2.73","z0":0.0,"z1":2.63,"name":"1F管柱 7.28,2.73","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,4.55","z0":0.0,"z1":2.63,"name":"1F管柱 7.28,4.55","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,5.46","z0":0.0,"z1":2.63,"name":"1F管柱 7.28,5.46","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,7.28","z0":0.0,"z1":2.63,"name":"1F管柱 7.28,7.28","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"9.1,0.0","z0":0.0,"z1":5.43,"name":"通し柱 9.1,0.0","section":"木-120×120","category":"通し柱"}
+cmd struct.column {"at":"9.1,1.365","z0":0.0,"z1":2.63,"name":"1F管柱 9.1,1.365","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"9.1,2.73","z0":0.0,"z1":2.63,"name":"1F管柱 9.1,2.73","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"9.1,4.55","z0":0.0,"z1":2.63,"name":"1F管柱 9.1,4.55","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"9.1,5.46","z0":0.0,"z1":2.63,"name":"1F管柱 9.1,5.46","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"9.1,7.28","z0":0.0,"z1":5.43,"name":"通し柱 9.1,7.28","section":"木-120×120","category":"通し柱"}
+cmd struct.column {"at":"0.0,1.82","z0":2.9,"z1":5.43,"name":"2F管柱 0.0,1.82","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"0.0,3.64","z0":2.9,"z1":5.43,"name":"2F管柱 0.0,3.64","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"0.0,5.46","z0":2.9,"z1":5.43,"name":"2F管柱 0.0,5.46","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"1.82,0.0","z0":2.9,"z1":5.43,"name":"2F管柱 1.82,0.0","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"1.82,3.64","z0":2.9,"z1":5.43,"name":"2F管柱 1.82,3.64","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"1.82,7.28","z0":2.9,"z1":5.43,"name":"2F管柱 1.82,7.28","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,0.0","z0":2.9,"z1":5.43,"name":"2F管柱 3.64,0.0","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,1.82","z0":2.9,"z1":5.43,"name":"2F管柱 3.64,1.82","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,3.64","z0":2.9,"z1":5.43,"name":"2F管柱 3.64,3.64","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,5.46","z0":2.9,"z1":5.43,"name":"2F管柱 3.64,5.46","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"3.64,7.28","z0":2.9,"z1":5.43,"name":"2F管柱 3.64,7.28","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,0.0","z0":2.9,"z1":5.43,"name":"2F管柱 5.46,0.0","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,1.82","z0":2.9,"z1":5.43,"name":"2F管柱 5.46,1.82","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,3.64","z0":2.9,"z1":5.43,"name":"2F管柱 5.46,3.64","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,5.46","z0":2.9,"z1":5.43,"name":"2F管柱 5.46,5.46","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"5.46,7.28","z0":2.9,"z1":5.43,"name":"2F管柱 5.46,7.28","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,3.64","z0":2.9,"z1":5.43,"name":"2F管柱 7.28,3.64","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,7.28","z0":2.9,"z1":5.43,"name":"2F管柱 7.28,7.28","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,0.0","z0":2.9,"z1":5.43,"name":"2F管柱 7.28,0.0","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"7.28,1.82","z0":2.9,"z1":5.43,"name":"2F管柱 7.28,1.82","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"9.1,1.82","z0":2.9,"z1":5.43,"name":"2F管柱 9.1,1.82","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"9.1,3.64","z0":2.9,"z1":5.43,"name":"2F管柱 9.1,3.64","section":"木-105×105","category":"管柱"}
+cmd struct.column {"at":"9.1,5.46","z0":2.9,"z1":5.43,"name":"2F管柱 9.1,5.46","section":"木-105×105","category":"管柱"}
+# 土台(基礎の上)
+cmd struct.beam {"start":"0.0,0.0,-0.0525","end":"1.82,0.0,-0.0525","name":"土台 1","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"1.82,0.0,-0.0525","end":"3.64,0.0,-0.0525","name":"土台 2","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"3.64,0.0,-0.0525","end":"5.46,0.0,-0.0525","name":"土台 3","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"5.46,0.0,-0.0525","end":"7.28,0.0,-0.0525","name":"土台 4","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,0.0,-0.0525","end":"9.1,0.0,-0.0525","name":"土台 5","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"9.1,0.0,-0.0525","end":"9.1,1.365,-0.0525","name":"土台 6","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"9.1,1.365,-0.0525","end":"9.1,2.73,-0.0525","name":"土台 7","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"9.1,2.73,-0.0525","end":"9.1,4.55,-0.0525","name":"土台 8","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"9.1,4.55,-0.0525","end":"9.1,5.46,-0.0525","name":"土台 9","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"9.1,5.46,-0.0525","end":"9.1,7.28,-0.0525","name":"土台 10","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"0.0,7.28,-0.0525","end":"1.82,7.28,-0.0525","name":"土台 11","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"1.82,7.28,-0.0525","end":"3.64,7.28,-0.0525","name":"土台 12","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"3.64,7.28,-0.0525","end":"5.46,7.28,-0.0525","name":"土台 13","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"5.46,7.28,-0.0525","end":"7.28,7.28,-0.0525","name":"土台 14","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,7.28,-0.0525","end":"9.1,7.28,-0.0525","name":"土台 15","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"0.0,0.0,-0.0525","end":"0.0,1.5167,-0.0525","name":"土台 16","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"0.0,1.5167,-0.0525","end":"0.0,3.0333,-0.0525","name":"土台 17","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"0.0,3.0333,-0.0525","end":"0.0,4.55,-0.0525","name":"土台 18","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"0.0,4.55,-0.0525","end":"0.0,5.915,-0.0525","name":"土台 19","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"0.0,5.915,-0.0525","end":"0.0,7.28,-0.0525","name":"土台 20","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"5.46,0.0,-0.0525","end":"5.46,1.5167,-0.0525","name":"土台 21","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"5.46,1.5167,-0.0525","end":"5.46,3.0333,-0.0525","name":"土台 22","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"5.46,3.0333,-0.0525","end":"5.46,4.55,-0.0525","name":"土台 23","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"5.46,4.55,-0.0525","end":"5.46,5.46,-0.0525","name":"土台 24","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"5.46,5.46,-0.0525","end":"5.46,7.28,-0.0525","name":"土台 25","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"0.0,4.55,-0.0525","end":"1.82,4.55,-0.0525","name":"土台 26","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"1.82,4.55,-0.0525","end":"3.64,4.55,-0.0525","name":"土台 27","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"3.64,4.55,-0.0525","end":"5.46,4.55,-0.0525","name":"土台 28","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"3.64,4.55,-0.0525","end":"3.64,5.915,-0.0525","name":"土台 29","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"3.64,5.915,-0.0525","end":"3.64,7.28,-0.0525","name":"土台 30","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"5.46,5.46,-0.0525","end":"7.28,5.46,-0.0525","name":"土台 31","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,0.0,-0.0525","end":"7.28,1.365,-0.0525","name":"土台 32","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,1.365,-0.0525","end":"7.28,2.73,-0.0525","name":"土台 33","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,2.73,-0.0525","end":"7.28,4.55,-0.0525","name":"土台 34","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,4.55,-0.0525","end":"7.28,5.46,-0.0525","name":"土台 35","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,5.46,-0.0525","end":"7.28,7.28,-0.0525","name":"土台 36","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,2.73,-0.0525","end":"9.1,2.73,-0.0525","name":"土台 37","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,4.55,-0.0525","end":"9.1,4.55,-0.0525","name":"土台 38","section":"木-105×105","category":"土台"}
+cmd struct.beam {"start":"7.28,5.46,-0.0525","end":"9.1,5.46,-0.0525","name":"土台 39","section":"木-105×105","category":"土台"}
+# 2 階床梁: 胴差・大梁(柱の間)と小梁
+cmd struct.beam {"start":"0.0,0.0,2.765","end":"1.82,0.0,2.765","name":"1F胴差・梁 1","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"1.82,0.0,2.765","end":"3.64,0.0,2.765","name":"1F胴差・梁 2","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"3.64,0.0,2.765","end":"5.46,0.0,2.765","name":"1F胴差・梁 3","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"5.46,0.0,2.765","end":"7.28,0.0,2.765","name":"1F胴差・梁 4","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,0.0,2.765","end":"9.1,0.0,2.765","name":"1F胴差・梁 5","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"9.1,0.0,2.765","end":"9.1,1.365,2.765","name":"1F胴差・梁 6","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"9.1,1.365,2.765","end":"9.1,2.73,2.765","name":"1F胴差・梁 7","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"9.1,2.73,2.765","end":"9.1,4.55,2.765","name":"1F胴差・梁 8","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"9.1,4.55,2.765","end":"9.1,5.46,2.765","name":"1F胴差・梁 9","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"9.1,5.46,2.765","end":"9.1,7.28,2.765","name":"1F胴差・梁 10","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"0.0,7.28,2.765","end":"1.82,7.28,2.765","name":"1F胴差・梁 11","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"1.82,7.28,2.765","end":"3.64,7.28,2.765","name":"1F胴差・梁 12","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"3.64,7.28,2.765","end":"5.46,7.28,2.765","name":"1F胴差・梁 13","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"5.46,7.28,2.765","end":"7.28,7.28,2.765","name":"1F胴差・梁 14","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,7.28,2.765","end":"9.1,7.28,2.765","name":"1F胴差・梁 15","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"0.0,0.0,2.765","end":"0.0,1.5167,2.765","name":"1F胴差・梁 16","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"0.0,1.5167,2.765","end":"0.0,3.0333,2.765","name":"1F胴差・梁 17","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"0.0,3.0333,2.765","end":"0.0,4.55,2.765","name":"1F胴差・梁 18","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"0.0,4.55,2.765","end":"0.0,5.915,2.765","name":"1F胴差・梁 19","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"0.0,5.915,2.765","end":"0.0,7.28,2.765","name":"1F胴差・梁 20","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"5.46,0.0,2.765","end":"5.46,1.5167,2.765","name":"1F胴差・梁 21","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"5.46,1.5167,2.765","end":"5.46,3.0333,2.765","name":"1F胴差・梁 22","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"5.46,3.0333,2.765","end":"5.46,4.55,2.765","name":"1F胴差・梁 23","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"5.46,4.55,2.765","end":"5.46,5.46,2.765","name":"1F胴差・梁 24","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"5.46,5.46,2.765","end":"5.46,7.28,2.765","name":"1F胴差・梁 25","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"0.0,4.55,2.765","end":"1.82,4.55,2.765","name":"1F胴差・梁 26","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"1.82,4.55,2.765","end":"3.64,4.55,2.765","name":"1F胴差・梁 27","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"3.64,4.55,2.765","end":"5.46,4.55,2.765","name":"1F胴差・梁 28","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"3.64,4.55,2.765","end":"3.64,5.915,2.765","name":"1F胴差・梁 29","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"3.64,5.915,2.765","end":"3.64,7.28,2.765","name":"1F胴差・梁 30","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"5.46,5.46,2.765","end":"7.28,5.46,2.765","name":"1F胴差・梁 31","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,0.0,2.765","end":"7.28,1.365,2.765","name":"1F胴差・梁 32","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,1.365,2.765","end":"7.28,2.73,2.765","name":"1F胴差・梁 33","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,2.73,2.765","end":"7.28,4.55,2.765","name":"1F胴差・梁 34","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,4.55,2.765","end":"7.28,5.46,2.765","name":"1F胴差・梁 35","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,5.46,2.765","end":"7.28,7.28,2.765","name":"1F胴差・梁 36","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,2.73,2.765","end":"9.1,2.73,2.765","name":"1F胴差・梁 37","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,4.55,2.765","end":"9.1,4.55,2.765","name":"1F胴差・梁 38","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"7.28,5.46,2.765","end":"9.1,5.46,2.765","name":"1F胴差・梁 39","section":"木-105×270","category":"胴差"}
+cmd struct.beam {"start":"1.82,0.0,2.72","end":"1.82,4.55,2.72","name":"2階床小梁 1","section":"木-120×360","category":"床梁"}
+cmd struct.beam {"start":"1.82,4.55,2.765","end":"1.82,7.28,2.765","name":"2階床小梁 2","section":"木-105×270","category":"床梁"}
+cmd struct.beam {"start":"3.64,0.0,2.72","end":"3.64,4.55,2.72","name":"2階床小梁 3","section":"木-120×360","category":"床梁"}
+cmd struct.beam {"start":"8.19,0.0,2.765","end":"8.19,2.73,2.765","name":"2階床小梁 4","section":"木-105×270","category":"床梁"}
+cmd struct.beam {"start":"8.19,2.73,2.765","end":"8.19,5.46,2.765","name":"2階床小梁 5","section":"木-105×270","category":"床梁"}
+cmd struct.beam {"start":"8.19,5.46,2.765","end":"8.19,7.28,2.765","name":"2階床小梁 6","section":"木-105×270","category":"床梁"}
+cmd struct.beam {"start":"5.46,0.0,2.72","end":"5.46,4.55,2.72","name":"2階床小梁 7","section":"木-120×360","category":"床梁"}
+# 小屋組: 桁・小屋梁・小屋束・棟木・母屋・垂木
+cmd struct.beam {"start":"0.0,0.0,5.595","end":"1.82,0.0,5.595","name":"桁 1","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"1.82,0.0,5.595","end":"3.64,0.0,5.595","name":"桁 2","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"3.64,0.0,5.595","end":"5.46,0.0,5.595","name":"桁 3","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"5.46,0.0,5.595","end":"7.28,0.0,5.595","name":"桁 4","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"7.28,0.0,5.595","end":"9.1,0.0,5.595","name":"桁 5","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"0.0,7.28,5.595","end":"1.82,7.28,5.595","name":"桁 10","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"1.82,7.28,5.595","end":"3.64,7.28,5.595","name":"桁 11","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"3.64,7.28,5.595","end":"5.46,7.28,5.595","name":"桁 12","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"5.46,7.28,5.595","end":"7.28,7.28,5.595","name":"桁 13","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"7.28,7.28,5.595","end":"9.1,7.28,5.595","name":"桁 14","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"0.0,3.64,5.595","end":"1.82,3.64,5.595","name":"桁 23","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"1.82,3.64,5.595","end":"3.64,3.64,5.595","name":"桁 24","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"5.46,3.64,5.595","end":"7.28,3.64,5.595","name":"桁 29","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"7.28,3.64,5.595","end":"9.1,3.64,5.595","name":"桁 30","section":"木-105×210","category":"桁"}
+cmd struct.beam {"start":"0.0,0.0,5.805","end":"0.0,3.64,5.805","name":"小屋梁 1-1","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"0.0,3.64,5.805","end":"0.0,7.28,5.805","name":"小屋梁 1-2","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"1.82,0.0,5.805","end":"1.82,3.64,5.805","name":"小屋梁 2-1","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"1.82,3.64,5.805","end":"1.82,7.28,5.805","name":"小屋梁 2-2","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"3.64,0.0,5.805","end":"3.64,3.64,5.805","name":"小屋梁 3-1","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"3.64,3.64,5.805","end":"3.64,7.28,5.805","name":"小屋梁 3-2","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"5.46,0.0,5.805","end":"5.46,3.64,5.805","name":"小屋梁 4-1","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"5.46,3.64,5.805","end":"5.46,7.28,5.805","name":"小屋梁 4-2","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"7.28,0.0,5.805","end":"7.28,3.64,5.805","name":"小屋梁 5-1","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"7.28,3.64,5.805","end":"7.28,7.28,5.805","name":"小屋梁 5-2","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"9.1,0.0,5.805","end":"9.1,3.64,5.805","name":"小屋梁 6-1","section":"木-120×210","category":"小屋梁"}
+cmd struct.beam {"start":"9.1,3.64,5.805","end":"9.1,7.28,5.805","name":"小屋梁 6-2","section":"木-120×210","category":"小屋梁"}
+cmd struct.column {"at":"0.0,3.64","z0":5.91,"z1":7.191,"name":"小屋束 0.0,3.64","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"0.0,1.82","z0":5.91,"z1":6.463,"name":"小屋束 0.0,1.82","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"0.0,5.46","z0":5.91,"z1":6.463,"name":"小屋束 0.0,5.46","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"1.82,3.64","z0":5.91,"z1":7.191,"name":"小屋束 1.82,3.64","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"1.82,1.82","z0":5.91,"z1":6.463,"name":"小屋束 1.82,1.82","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"1.82,5.46","z0":5.91,"z1":6.463,"name":"小屋束 1.82,5.46","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"3.64,3.64","z0":5.91,"z1":7.191,"name":"小屋束 3.64,3.64","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"3.64,1.82","z0":5.91,"z1":6.463,"name":"小屋束 3.64,1.82","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"3.64,5.46","z0":5.91,"z1":6.463,"name":"小屋束 3.64,5.46","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"5.46,3.64","z0":5.91,"z1":7.191,"name":"小屋束 5.46,3.64","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"5.46,1.82","z0":5.91,"z1":6.463,"name":"小屋束 5.46,1.82","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"5.46,5.46","z0":5.91,"z1":6.463,"name":"小屋束 5.46,5.46","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"7.28,3.64","z0":5.91,"z1":7.191,"name":"小屋束 7.28,3.64","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"7.28,1.82","z0":5.91,"z1":6.463,"name":"小屋束 7.28,1.82","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"7.28,5.46","z0":5.91,"z1":6.463,"name":"小屋束 7.28,5.46","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"9.1,3.64","z0":5.91,"z1":7.191,"name":"小屋束 9.1,3.64","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"9.1,1.82","z0":5.91,"z1":6.463,"name":"小屋束 9.1,1.82","section":"木-105×105","category":"小屋束"}
+cmd struct.column {"at":"9.1,5.46","z0":5.91,"z1":6.463,"name":"小屋束 9.1,5.46","section":"木-105×105","category":"小屋束"}
+cmd struct.beam {"start":"-0.5,3.64,7.2435","end":"0.0,3.64,7.2435","name":"棟木 1","section":"木-105×105","category":"棟木"}
+cmd struct.beam {"start":"0.0,3.64,7.2435","end":"1.82,3.64,7.2435","name":"棟木 2","section":"木-105×105","category":"棟木"}
+cmd struct.beam {"start":"1.82,3.64,7.2435","end":"3.64,3.64,7.2435","name":"棟木 3","section":"木-105×105","category":"棟木"}
+cmd struct.beam {"start":"3.64,3.64,7.2435","end":"5.46,3.64,7.2435","name":"棟木 4","section":"木-105×105","category":"棟木"}
+cmd struct.beam {"start":"5.46,3.64,7.2435","end":"7.28,3.64,7.2435","name":"棟木 5","section":"木-105×105","category":"棟木"}
+cmd struct.beam {"start":"7.28,3.64,7.2435","end":"9.1,3.64,7.2435","name":"棟木 6","section":"木-105×105","category":"棟木"}
+cmd struct.beam {"start":"9.1,3.64,7.2435","end":"9.6,3.64,7.2435","name":"棟木 7","section":"木-105×105","category":"棟木"}
+cmd struct.beam {"start":"-0.5,1.82,6.5155","end":"0.0,1.82,6.5155","name":"母屋 1-1","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"0.0,1.82,6.5155","end":"1.82,1.82,6.5155","name":"母屋 1-2","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"1.82,1.82,6.5155","end":"3.64,1.82,6.5155","name":"母屋 1-3","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"3.64,1.82,6.5155","end":"5.46,1.82,6.5155","name":"母屋 1-4","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"5.46,1.82,6.5155","end":"7.28,1.82,6.5155","name":"母屋 1-5","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"7.28,1.82,6.5155","end":"9.1,1.82,6.5155","name":"母屋 1-6","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"9.1,1.82,6.5155","end":"9.6,1.82,6.5155","name":"母屋 1-7","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"-0.5,5.46,6.5155","end":"0.0,5.46,6.5155","name":"母屋 2-1","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"0.0,5.46,6.5155","end":"1.82,5.46,6.5155","name":"母屋 2-2","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"1.82,5.46,6.5155","end":"3.64,5.46,6.5155","name":"母屋 2-3","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"3.64,5.46,6.5155","end":"5.46,5.46,6.5155","name":"母屋 2-4","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"5.46,5.46,6.5155","end":"7.28,5.46,6.5155","name":"母屋 2-5","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"7.28,5.46,6.5155","end":"9.1,5.46,6.5155","name":"母屋 2-6","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"9.1,5.46,6.5155","end":"9.6,5.46,6.5155","name":"母屋 2-7","section":"木-105×135","category":"母屋"}
+cmd struct.beam {"start":"0.0,-0.5,5.5875","end":"0.0,3.64,7.2435","name":"垂木S 1","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"0.0,7.78,5.5875","end":"0.0,3.64,7.2435","name":"垂木N 1","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"0.91,-0.5,5.5875","end":"0.91,3.64,7.2435","name":"垂木S 2","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"0.91,7.78,5.5875","end":"0.91,3.64,7.2435","name":"垂木N 2","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"1.82,-0.5,5.5875","end":"1.82,3.64,7.2435","name":"垂木S 3","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"1.82,7.78,5.5875","end":"1.82,3.64,7.2435","name":"垂木N 3","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"2.73,-0.5,5.5875","end":"2.73,3.64,7.2435","name":"垂木S 4","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"2.73,7.78,5.5875","end":"2.73,3.64,7.2435","name":"垂木N 4","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"3.64,-0.5,5.5875","end":"3.64,3.64,7.2435","name":"垂木S 5","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"3.64,7.78,5.5875","end":"3.64,3.64,7.2435","name":"垂木N 5","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"4.55,-0.5,5.5875","end":"4.55,3.64,7.2435","name":"垂木S 6","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"4.55,7.78,5.5875","end":"4.55,3.64,7.2435","name":"垂木N 6","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"5.46,-0.5,5.5875","end":"5.46,3.64,7.2435","name":"垂木S 7","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"5.46,7.78,5.5875","end":"5.46,3.64,7.2435","name":"垂木N 7","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"6.37,-0.5,5.5875","end":"6.37,3.64,7.2435","name":"垂木S 8","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"6.37,7.78,5.5875","end":"6.37,3.64,7.2435","name":"垂木N 8","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"7.28,-0.5,5.5875","end":"7.28,3.64,7.2435","name":"垂木S 9","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"7.28,7.78,5.5875","end":"7.28,3.64,7.2435","name":"垂木N 9","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"8.19,-0.5,5.5875","end":"8.19,3.64,7.2435","name":"垂木S 10","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"8.19,7.78,5.5875","end":"8.19,3.64,7.2435","name":"垂木N 10","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"9.1,-0.5,5.5875","end":"9.1,3.64,7.2435","name":"垂木S 11","section":"木-45×105","category":"垂木"}
+cmd struct.beam {"start":"9.1,7.78,5.5875","end":"9.1,3.64,7.2435","name":"垂木N 11","section":"木-45×105","category":"垂木"}
+# 耐力壁(壁倍率)、壁量計算、梁の検討
+cmd struct.bracing {"type":"木外壁","level":"1FL","ratio":2.5,"spec":"構造用合板 t9 大壁(外壁面)"}
+cmd struct.bracing {"type":"木外壁","level":"2FL","ratio":2.5,"spec":"構造用合板 t9 大壁(外壁面)"}
+cmd struct.bracing {"walls":"1F内壁x5.46,1F内壁x7.28,1F内壁y4.55,1F内壁x3.64","ratio":2.0,"spec":"筋かい 45×90"}
+cmd struct.bracing {"walls":"2F内壁x3.64,2F内壁x5.46,2F内壁y3.64a,2F内壁y3.64b","ratio":2.0,"spec":"筋かい 45×90"}
+cmd struct.walls {"roof":"light","wind":50}
+cmd struct.timber {}
+# 衛生器具・空調機器
+cmd mep.fixture {"kind":"kitchen","x":1.8,"y":4.15,"level":"1FL","name":"キッチン","rot":0,"system":"給水"}
+cmd mep.fixture {"kind":"toilet","x":8.6,"y":3.5,"level":"1FL","name":"便器 1F","rot":90,"system":"給水"}
+cmd mep.fixture {"kind":"bath","x":8.2,"y":6.4,"level":"1FL","name":"ユニットバス","rot":0,"system":"給水"}
+cmd mep.fixture {"kind":"basin","x":6.4,"y":6.9,"level":"1FL","name":"洗面台 1F","rot":0,"system":"給水"}
+cmd mep.fixture {"kind":"washer","x":5.9,"y":6.3,"level":"1FL","name":"洗濯機","rot":0,"system":"給水"}
+cmd mep.fixture {"kind":"toilet","x":6.8,"y":0.6,"level":"2FL","name":"便器 2F","rot":90,"system":"給水"}
+cmd mep.fixture {"kind":"heater","x":9.8,"y":6.9,"level":"GL","name":"給湯器(ヒートポンプ貯湯)","rot":0,"z":0.0,"system":"給湯"}
+cmd mep.fixture {"kind":"aircon","x":0.2,"y":2.3,"level":"1FL","name":"エアコン LDK","rot":90,"z":2.0}
+cmd mep.fixture {"kind":"aircon","x":0.2,"y":1.2,"level":"2FL","name":"エアコン 主寝室","rot":90,"z":2.0}
+cmd mep.fixture {"kind":"aircon","x":0.2,"y":5.4,"level":"2FL","name":"エアコン 寝室2","rot":90,"z":2.0}
+cmd mep.fixture {"kind":"aircon","x":8.9,"y":5.4,"level":"2FL","name":"エアコン 寝室3","rot":90,"z":2.0}
+cmd mep.fixture {"kind":"outdoor","x":-0.8,"y":2.0,"level":"GL","name":"室外機 1","rot":90,"z":0.0}
+cmd mep.fixture {"kind":"outdoor","x":-0.8,"y":5.4,"level":"GL","name":"室外機 2","rot":90,"z":0.0}
+cmd mep.fixture {"kind":"outdoor","x":9.9,"y":5.4,"level":"GL","name":"室外機 3","rot":90,"z":0.0}
+cmd mep.fixture {"kind":"hex","x":8.2,"y":0.9,"level":"2FL","name":"全熱交換換気ユニット HEX-1","rot":0,"z":1.95}
+# 給水・給湯・排水(配管)。z は管の中心。床下(基礎の内側)に配管し、立ち上がりの足元で器具につなぐ
+cmd mep.pipe {"system":"給水","diameter":20,"start":"9.75,3.64,-0.25","end":"1.8,3.64,-0.25","name":"給水 主管"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"8.6,3.64,-0.25","end":"8.6,3.5,-0.25","name":"給水 便器 1F 横"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"8.6,3.5,-0.25","end":"8.6,3.5,0.35","name":"給水 便器 1F 立上り"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"1.8,3.64,-0.25","end":"1.8,4.0,-0.25","name":"給水 キッチン 横"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"1.8,4.0,-0.25","end":"1.8,4.0,0.55","name":"給水 キッチン 立上り"}
+cmd mep.pipe {"system":"給水","diameter":20,"start":"8.2,3.64,-0.25","end":"8.2,6.0,-0.25","name":"給水 浴室・洗面 横"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"8.2,6.0,-0.25","end":"8.2,6.0,0.5","name":"給水 浴室 立上り"}
+cmd mep.pipe {"system":"給水","diameter":20,"start":"8.2,6.0,-0.25","end":"6.2,6.0,-0.25","name":"給水 洗面 横"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"6.2,6.0,-0.25","end":"6.2,6.7,-0.25","name":"給水 洗面台 横"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"6.2,6.7,-0.25","end":"6.2,6.7,0.5","name":"給水 洗面台 立上り"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"5.9,6.0,-0.25","end":"5.9,6.0,1.1","name":"給水 洗濯機 立上り"}
+cmd mep.pipe {"system":"給水","diameter":20,"start":"7.0,3.64,-0.25","end":"7.0,1.5,-0.25","name":"給水 2F 横"}
+cmd mep.pipe {"system":"給水","diameter":13,"start":"7.0,1.5,-0.25","end":"7.0,1.5,3.2","name":"給水 2F 立上り"}
+cmd mep.pipe {"system":"給湯","diameter":15,"start":"9.75,6.9,-0.25","end":"8.4,6.9,-0.25","name":"給湯 主管"}
+cmd mep.pipe {"system":"給湯","diameter":13,"start":"8.4,6.9,-0.25","end":"8.4,6.9,0.5","name":"給湯 浴室 立上り"}
+cmd mep.pipe {"system":"給湯","diameter":15,"start":"8.4,6.9,-0.25","end":"6.6,6.9,-0.25","name":"給湯 洗面 横"}
+cmd mep.pipe {"system":"給湯","diameter":13,"start":"6.6,6.9,-0.25","end":"6.6,6.9,0.5","name":"給湯 洗面台 立上り"}
+cmd mep.pipe {"system":"給湯","diameter":15,"start":"6.6,6.9,-0.25","end":"6.6,5.0,-0.25","name":"給湯 キッチン 横 1"}
+cmd mep.pipe {"system":"給湯","diameter":15,"start":"6.6,5.0,-0.25","end":"2.0,5.0,-0.25","name":"給湯 キッチン 横 2"}
+cmd mep.pipe {"system":"給湯","diameter":15,"start":"2.0,5.0,-0.25","end":"2.0,4.0,-0.25","name":"給湯 キッチン 横 3"}
+cmd mep.pipe {"system":"給湯","diameter":13,"start":"2.0,4.0,-0.25","end":"2.0,4.0,0.55","name":"給湯 キッチン 立上り"}
+cmd mep.pipe {"system":"排水","diameter":100,"start":"8.6,3.5,-0.45","end":"9.8,3.5,-0.45","name":"排水 汚水 1F"}
+cmd mep.pipe {"system":"排水","diameter":75,"start":"1.8,4.0,-0.45","end":"1.8,3.2,-0.45","name":"排水 キッチン 縦"}
+cmd mep.pipe {"system":"排水","diameter":75,"start":"1.8,3.2,-0.45","end":"9.8,3.2,-0.45","name":"排水 キッチン 横"}
+cmd mep.pipe {"system":"排水","diameter":75,"start":"8.2,6.4,-0.45","end":"9.8,6.4,-0.45","name":"排水 浴室"}
+cmd mep.pipe {"system":"排水","diameter":75,"start":"6.4,6.4,-0.45","end":"8.2,6.4,-0.45","name":"排水 洗面・洗濯機"}
+cmd mep.pipe {"system":"排水","diameter":100,"start":"7.0,1.2,-0.45","end":"7.0,1.2,2.6","name":"排水 汚水 2F 立管"}
+cmd mep.pipe {"system":"排水","diameter":100,"start":"7.0,1.2,-0.45","end":"9.8,1.2,-0.45","name":"排水 汚水 2F 横"}
+cmd mep.pipe {"system":"冷媒","diameter":10,"start":"0.3,2.3,2.0","end":"-0.8,2.3,2.0","name":"冷媒管 LDK 横"}
+cmd mep.pipe {"system":"冷媒","diameter":10,"start":"-0.8,2.3,2.0","end":"-0.8,2.3,0.6","name":"冷媒管 LDK 縦"}
+cmd mep.pipe {"system":"冷媒","diameter":10,"start":"0.3,1.2,5.0","end":"-0.8,1.2,5.0","name":"冷媒管 主寝室 横"}
+cmd mep.pipe {"system":"冷媒","diameter":10,"start":"-0.8,1.2,5.0","end":"-0.8,1.2,0.6","name":"冷媒管 主寝室 縦"}
+cmd mep.pipe {"system":"冷媒","diameter":10,"start":"0.3,5.4,5.0","end":"-0.8,5.4,5.0","name":"冷媒管 寝室2 横"}
+cmd mep.pipe {"system":"冷媒","diameter":10,"start":"-0.8,5.4,5.0","end":"-0.8,5.4,0.6","name":"冷媒管 寝室2 縦"}
+cmd mep.pipe {"system":"冷媒","diameter":10,"start":"8.8,5.4,5.0","end":"9.9,5.4,5.0","name":"冷媒管 寝室3 横"}
+cmd mep.pipe {"system":"冷媒","diameter":10,"start":"9.9,5.4,5.0","end":"9.9,5.4,0.6","name":"冷媒管 寝室3 縦"}
+# 換気: 給気 SA-1(全熱交換ユニット → 各室)と排気 EX-1(水回り)
+cmd mep.terminal {"role":"fan","system":"SA-1","flow":300,"x":8.2,"y":0.9,"z":5.15,"name":"HEX-1 給気ファン","esp":60}
+cmd mep.duct {"system":"SA-1","diameter":150,"start":"8.2,0.9,5.15","end":"6.4,0.9,5.15"}
+cmd mep.duct {"system":"SA-1","diameter":150,"start":"6.4,0.9,5.15","end":"6.4,2.7,5.15"}
+cmd mep.duct {"system":"SA-1","diameter":150,"start":"6.4,2.7,5.15","end":"4.5,2.7,5.15"}
+cmd mep.duct {"system":"SA-1","diameter":150,"start":"4.5,2.7,5.15","end":"1.8,2.7,5.15"}
+cmd mep.duct {"system":"SA-1","diameter":150,"start":"4.5,2.7,5.15","end":"4.5,4.9,5.15"}
+cmd mep.duct {"system":"SA-1","diameter":150,"start":"4.5,4.9,5.15","end":"1.8,4.9,5.15"}
+cmd mep.duct {"system":"SA-1","diameter":150,"start":"6.4,2.7,5.15","end":"6.4,5.4,5.15"}
+cmd mep.terminal {"role":"supply","system":"SA-1","flow":50,"x":6.4,"y":0.9,"z":5.15,"name":"給気口 トイレ2F"}
+cmd mep.terminal {"role":"supply","system":"SA-1","flow":50,"x":6.4,"y":2.7,"z":5.15,"name":"給気口 ホール"}
+cmd mep.terminal {"role":"supply","system":"SA-1","flow":50,"x":4.5,"y":2.7,"z":5.15,"name":"給気口 廊下2F"}
+cmd mep.terminal {"role":"supply","system":"SA-1","flow":50,"x":1.8,"y":2.7,"z":5.15,"name":"給気口 主寝室"}
+cmd mep.terminal {"role":"supply","system":"SA-1","flow":50,"x":1.8,"y":4.9,"z":5.15,"name":"給気口 寝室2"}
+cmd mep.terminal {"role":"supply","system":"SA-1","flow":50,"x":6.4,"y":5.4,"z":5.15,"name":"給気口 寝室3"}
+cmd mep.terminal {"role":"fan","system":"EX-1","flow":120,"x":6.4,"y":6.4,"z":2.5,"name":"換気扇 1F(排気)","esp":40}
+cmd mep.duct {"system":"EX-1","diameter":100,"start":"6.4,6.4,2.5","end":"8.2,6.4,2.5"}
+cmd mep.duct {"system":"EX-1","diameter":100,"start":"8.2,6.4,2.5","end":"8.2,3.6,2.5"}
+cmd mep.terminal {"role":"exhaust","system":"EX-1","flow":50,"x":8.2,"y":6.4,"z":2.5,"name":"排気口 浴室"}
+cmd mep.terminal {"role":"exhaust","system":"EX-1","flow":50,"x":8.2,"y":3.6,"z":2.5,"name":"排気口 トイレ1F"}
+cmd mep.size {"system":"SA-1","shape":"round"}
+cmd mep.size {"system":"EX-1","shape":"round"}
+cmd mep.pressure {}
+cmd mep.load {"t_out":35,"t_in":26,"u_wall":0.87,"u_roof":0.5,"use_factor":0.3,"light":10,"ach":0.5,"supply_dt":10}
+cmd mep.clash {"tol_mm":5}
+# 電気: 分電盤(玄関脇の廊下)、分岐回路、コンセント・照明・スイッチ、引込と幹線
+cmd el.device {"kind":"panel","x":7.1,"y":0.8,"level":"1FL","name":"分電盤 1","rot":90}
+cmd el.device {"kind":"light","x":1.4,"y":1.0,"level":"1FL","circuit":"L1","rot":0,"volt":100,"name":"照明 LDK 1","watt":40}
+cmd el.device {"kind":"light","x":4.0,"y":1.0,"level":"1FL","circuit":"L1","rot":0,"volt":100,"name":"照明 LDK 2","watt":40}
+cmd el.device {"kind":"light","x":1.4,"y":3.4,"level":"1FL","circuit":"L1","rot":0,"volt":100,"name":"照明 LDK 3","watt":40}
+cmd el.device {"kind":"light","x":4.0,"y":3.4,"level":"1FL","circuit":"L1","rot":0,"volt":100,"name":"照明 LDK 4","watt":40}
+cmd el.device {"kind":"light","x":1.8,"y":5.9,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 和室","watt":20}
+cmd el.device {"kind":"light","x":4.2,"y":5.9,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 階段室","watt":20}
+cmd el.device {"kind":"light","x":6.4,"y":1.2,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 廊下1F-a","watt":20}
+cmd el.device {"kind":"light","x":6.4,"y":3.8,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 廊下1F-b","watt":20}
+cmd el.device {"kind":"light","x":8.2,"y":1.3,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 玄関","watt":20}
+cmd el.device {"kind":"light","x":8.2,"y":3.6,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 トイレ1F","watt":20}
+cmd el.device {"kind":"light","x":8.2,"y":5.0,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 収納","watt":20}
+cmd el.device {"kind":"light","x":6.4,"y":6.4,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 洗面","watt":20}
+cmd el.device {"kind":"light","x":8.2,"y":6.4,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"照明 浴室","watt":20}
+cmd el.device {"kind":"light","x":1.8,"y":1.8,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"照明 主寝室","watt":30}
+cmd el.device {"kind":"light","x":1.8,"y":5.4,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"照明 寝室2","watt":30}
+cmd el.device {"kind":"light","x":7.3,"y":5.4,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"照明 寝室3","watt":30}
+cmd el.device {"kind":"light","x":4.5,"y":3.6,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"照明 廊下2F","watt":30}
+cmd el.device {"kind":"light","x":6.4,"y":0.9,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"照明 トイレ2F","watt":30}
+cmd el.device {"kind":"light","x":8.2,"y":0.9,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"照明 納戸","watt":30}
+cmd el.device {"kind":"light","x":7.3,"y":2.7,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"照明 ホール","watt":30}
+cmd el.device {"kind":"light","x":1.8,"y":-1.0,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"照明 バルコニー","watt":20}
+cmd el.device {"kind":"outlet","x":0.2,"y":1.0,"level":"1FL","circuit":"C1","rot":0,"volt":100,"name":"コンセント LDK 1","watt":200}
+cmd el.device {"kind":"outlet","x":0.2,"y":3.5,"level":"1FL","circuit":"C1","rot":0,"volt":100,"name":"コンセント LDK 2","watt":200}
+cmd el.device {"kind":"outlet","x":2.5,"y":0.2,"level":"1FL","circuit":"C1","rot":0,"volt":100,"name":"コンセント LDK 3","watt":200}
+cmd el.device {"kind":"outlet","x":5.3,"y":1.5,"level":"1FL","circuit":"C1","rot":0,"volt":100,"name":"コンセント LDK 4","watt":200}
+cmd el.device {"kind":"outlet","x":5.3,"y":3.5,"level":"1FL","circuit":"C1","rot":0,"volt":100,"name":"コンセント LDK 5","watt":200}
+cmd el.device {"kind":"outlet","x":3.8,"y":4.4,"level":"1FL","circuit":"C1","rot":0,"volt":100,"name":"コンセント LDK 6","watt":200}
+cmd el.device {"kind":"outlet","x":0.6,"y":4.4,"level":"1FL","circuit":"C2","rot":0,"volt":100,"name":"コンセント キッチン 7","watt":200,"z":1.1}
+cmd el.device {"kind":"outlet","x":1.4,"y":4.4,"level":"1FL","circuit":"C2","rot":0,"volt":100,"name":"コンセント キッチン 8","watt":200,"z":1.1}
+cmd el.device {"kind":"outlet","x":2.6,"y":4.4,"level":"1FL","circuit":"C2","rot":0,"volt":100,"name":"コンセント キッチン 9","watt":200,"z":1.1}
+cmd el.device {"kind":"outlet","x":0.2,"y":5.5,"level":"1FL","circuit":"C3","rot":0,"volt":100,"name":"コンセント 和室 10","watt":200}
+cmd el.device {"kind":"outlet","x":3.5,"y":6.5,"level":"1FL","circuit":"C3","rot":0,"volt":100,"name":"コンセント 和室 11","watt":200}
+cmd el.device {"kind":"outlet","x":5.6,"y":2.0,"level":"1FL","circuit":"C3","rot":0,"volt":100,"name":"コンセント 廊下1F 12","watt":200}
+cmd el.device {"kind":"outlet","x":3.8,"y":5.0,"level":"1FL","circuit":"C3","rot":0,"volt":100,"name":"コンセント 階段室 13","watt":200}
+cmd el.device {"kind":"outlet","x":8.9,"y":0.8,"level":"1FL","circuit":"C3","rot":0,"volt":100,"name":"コンセント 玄関 14","watt":200}
+cmd el.device {"kind":"outlet","x":6.0,"y":7.2,"level":"1FL","circuit":"C4","rot":0,"volt":100,"name":"コンセント 洗面 15","watt":200}
+cmd el.device {"kind":"outlet","x":6.8,"y":7.2,"level":"1FL","circuit":"C4","rot":0,"volt":100,"name":"コンセント 洗面 16","watt":200}
+cmd el.device {"kind":"outlet","x":5.6,"y":6.6,"level":"1FL","circuit":"C4","rot":0,"volt":100,"name":"コンセント 洗濯機 17","watt":200}
+cmd el.device {"kind":"outlet","x":8.9,"y":3.4,"level":"1FL","circuit":"C4","rot":0,"volt":100,"name":"コンセント トイレ1F 18","watt":200,"z":1.1}
+cmd el.device {"kind":"outlet","x":0.2,"y":1.0,"level":"2FL","circuit":"C5","rot":0,"volt":100,"name":"コンセント 主寝室 1","watt":200}
+cmd el.device {"kind":"outlet","x":0.2,"y":2.8,"level":"2FL","circuit":"C5","rot":0,"volt":100,"name":"コンセント 主寝室 2","watt":200}
+cmd el.device {"kind":"outlet","x":3.4,"y":1.8,"level":"2FL","circuit":"C5","rot":0,"volt":100,"name":"コンセント 主寝室 3","watt":200}
+cmd el.device {"kind":"outlet","x":0.2,"y":4.5,"level":"2FL","circuit":"C5","rot":0,"volt":100,"name":"コンセント 寝室2 4","watt":200}
+cmd el.device {"kind":"outlet","x":0.2,"y":6.5,"level":"2FL","circuit":"C5","rot":0,"volt":100,"name":"コンセント 寝室2 5","watt":200}
+cmd el.device {"kind":"outlet","x":3.4,"y":5.4,"level":"2FL","circuit":"C5","rot":0,"volt":100,"name":"コンセント 寝室2 6","watt":200}
+cmd el.device {"kind":"outlet","x":8.9,"y":4.5,"level":"2FL","circuit":"C6","rot":0,"volt":100,"name":"コンセント 寝室3 7","watt":200}
+cmd el.device {"kind":"outlet","x":8.9,"y":6.5,"level":"2FL","circuit":"C6","rot":0,"volt":100,"name":"コンセント 寝室3 8","watt":200}
+cmd el.device {"kind":"outlet","x":5.6,"y":5.4,"level":"2FL","circuit":"C6","rot":0,"volt":100,"name":"コンセント 寝室3 9","watt":200}
+cmd el.device {"kind":"outlet","x":3.8,"y":3.0,"level":"2FL","circuit":"C6","rot":0,"volt":100,"name":"コンセント 廊下2F 10","watt":200}
+cmd el.device {"kind":"outlet","x":8.9,"y":1.2,"level":"2FL","circuit":"C6","rot":0,"volt":100,"name":"コンセント 納戸 11","watt":200}
+cmd el.device {"kind":"outlet","x":5.6,"y":2.7,"level":"2FL","circuit":"C6","rot":0,"volt":100,"name":"コンセント ホール 12","watt":200}
+cmd el.device {"kind":"outlet","x":5.6,"y":1.2,"level":"2FL","circuit":"C6","rot":0,"volt":100,"name":"コンセント トイレ2F 13","watt":200}
+cmd el.device {"kind":"outlet","x":0.3,"y":2.9,"level":"1FL","circuit":"AC1","rot":0,"volt":200,"name":"エアコン用 LDK","watt":2200,"z":2.0}
+cmd el.device {"kind":"outlet","x":0.3,"y":1.7,"level":"2FL","circuit":"AC2","rot":0,"volt":100,"name":"エアコン用 主寝室","watt":1000,"z":2.0}
+cmd el.device {"kind":"outlet","x":0.3,"y":5.9,"level":"2FL","circuit":"AC3","rot":0,"volt":100,"name":"エアコン用 寝室2","watt":1000,"z":2.0}
+cmd el.device {"kind":"outlet","x":8.8,"y":5.9,"level":"2FL","circuit":"AC4","rot":0,"volt":100,"name":"エアコン用 寝室3","watt":1000,"z":2.0}
+cmd el.device {"kind":"outlet","x":2.0,"y":4.4,"level":"1FL","circuit":"IH1","rot":0,"volt":200,"name":"IH クッキングヒーター","watt":5800,"z":1.0}
+cmd el.device {"kind":"outlet","x":9.8,"y":6.6,"level":"GL","circuit":"HP1","rot":0,"volt":200,"name":"給湯器 電源","watt":1500,"z":0.5}
+cmd el.device {"kind":"outlet","x":8.2,"y":0.5,"level":"2FL","circuit":"V1","rot":0,"volt":100,"name":"換気ユニット電源","watt":60,"z":2.0}
+cmd el.device {"kind":"switch","x":7.5,"y":0.4,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"スイッチ 玄関","watt":0}
+cmd el.device {"kind":"switch","x":5.3,"y":4.3,"level":"1FL","circuit":"L1","rot":0,"volt":100,"name":"スイッチ LDK","watt":0}
+cmd el.device {"kind":"switch","x":5.6,"y":3.0,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"スイッチ 廊下1F","watt":0}
+cmd el.device {"kind":"switch","x":3.4,"y":4.7,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"スイッチ 和室","watt":0}
+cmd el.device {"kind":"switch","x":3.8,"y":4.7,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"スイッチ 階段室","watt":0}
+cmd el.device {"kind":"switch","x":5.6,"y":6.0,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"スイッチ 洗面","watt":0}
+cmd el.device {"kind":"switch","x":7.1,"y":6.1,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"スイッチ 浴室","watt":0}
+cmd el.device {"kind":"switch","x":8.8,"y":2.9,"level":"1FL","circuit":"L2","rot":0,"volt":100,"name":"スイッチ トイレ1F","watt":0}
+cmd el.device {"kind":"switch","x":3.4,"y":3.4,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"スイッチ 主寝室","watt":0}
+cmd el.device {"kind":"switch","x":3.4,"y":3.9,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"スイッチ 寝室2","watt":0}
+cmd el.device {"kind":"switch","x":5.6,"y":3.9,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"スイッチ 寝室3","watt":0}
+cmd el.device {"kind":"switch","x":3.8,"y":3.4,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"スイッチ 廊下2F","watt":0}
+cmd el.device {"kind":"switch","x":5.6,"y":1.5,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"スイッチ トイレ2F","watt":0}
+cmd el.device {"kind":"switch","x":5.6,"y":3.4,"level":"2FL","circuit":"L3","rot":0,"volt":100,"name":"スイッチ ホール","watt":0}
+cmd el.board {"panel":"分電盤 1","service_length":9}
+cmd el.sld {}
+# 積算: 数量拾い → 単価を適用(内訳は工種ごと)
+cmd qto.take {}
+cmd qto.price {"overhead":0.12}
+# 4D 工程: 地業 → 基礎配筋 → 基礎 → 建方 → 屋根 → 外壁 → 内外装 → 設備 → 外構
+cmd con.4d {"csv":"examples/house/schedule.csv"}
+cmd con.clash {"tol_mm":20,"exclude":"Column-Beam,Column-Wall,Beam-Wall,Column-Brace,Beam-Brace,Beam-Beam,Wall-Wall,Column-Column,Roof-Beam,Roof-Wall,Slab-Wall,Slab-Column,Slab-Beam,Pipe-Wall,Duct-Wall,Equipment-Wall,Roof-Column,Slab-Slab,Slab-Pipe,Slab-Equipment,Duct-Duct,Pipe-Pipe,Duct-Equipment,Equipment-Duct"}
+# 環境: 敷地・日影(冬至)・天空率・日射・省エネの入力値
+cmd env.shadow {"lat":35.68,"lon":139.77,"zone":"第一種中高層住居専用地域","boundary":"-3,-5,13,11.5","hour":12}
+cmd env.isochrone {}
+cmd env.solar {"tilt":30,"clearness":0.6}
+cmd env.energy {"u_wall":0.87,"u_roof":0.5,"light":8}
+# 図面一式(平面・立面・断面・矩計・展開・建具表・基礎伏図・軸組図・設備図)、IFC、.dai の書き出し。出力先は $DATA(既定は target/example-data)
+cmd io.drawings {"dir":"$DATA/house/drawings","scale":100,"formats":"svg,dxf,pdf"}
+cmd io.ifc {"path":"$DATA/house/house.ifc"}
+cmd core.saveas {"path":"$DATA/house/house.dai"}

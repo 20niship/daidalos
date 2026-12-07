@@ -1,7 +1,7 @@
 //! 空調負荷の概算(最大負荷): 外皮(貫流 + 日射相当温度差)・内部発熱(工場の設備・照明・人体)・外気。結果から必要風量を出す。
 
 use daidalos_core::Document;
-use daidalos_core::components::{Kind, Transform};
+use daidalos_core::components::Kind;
 use daidalos_elec::Circuit;
 use daidalos_testkit::{Line, Size};
 
@@ -48,11 +48,12 @@ const TE_ROOF: f64 = 12.0;
 
 /// 柱の範囲(平面の外接矩形)と軒高
 fn footprint(doc: &Document) -> Option<([f64; 2], [f64; 2], f64)> {
+    // 柱の位置は基準線の始点(工場も住宅も柱は `Line` を持つ)。屋外の物置などの別棟は名前で除く
     let cols: Vec<[f64; 3]> = doc
-        .query::<(&Kind, &Transform)>()
+        .query::<(&Kind, &Line, &daidalos_core::components::Name)>()
         .iter()
-        .filter(|(k, _)| **k == Kind::Column)
-        .map(|(_, t)| t.translation)
+        .filter(|(k, _, n)| **k == Kind::Column && !n.0.starts_with("物置"))
+        .map(|(_, l, _)| l.start)
         .collect();
     if cols.len() < 2 {
         return None;
@@ -95,6 +96,25 @@ pub fn hvac(doc: &Document, p: &Load) -> Option<HvacLoad> {
             5.0
         };
         env += len * s.0[2] * p.u_wall * (dt + te);
+    }
+    // 住宅: 外壁(`dd.arch` の壁のうち外壁カテゴリ)の面積と向き
+    for (w, cat, n) in doc
+        .query::<(&daidalos_arch::WallDef, &daidalos_core::components::Category, &daidalos_core::components::Name)>()
+        .iter()
+    {
+        if cat.0 != "外壁" || n.0.starts_with("物置") {
+            continue;
+        }
+        let (mx, my) = (
+            (w.start[0] + w.end[0]) / 2.0 - c[0],
+            (w.start[1] + w.end[1]) / 2.0 - c[1],
+        );
+        let te = if my.abs() > mx.abs() {
+            if my < 0.0 { 3.0 } else { 1.0 }
+        } else {
+            5.0
+        };
+        env += w.length() * w.height * p.u_wall * (dt + te);
     }
     let equip: f64 = doc.query::<&Circuit>().iter().map(|c| c.kw * p.use_factor).sum::<f64>() * 1e3;
     let light = area * p.light;

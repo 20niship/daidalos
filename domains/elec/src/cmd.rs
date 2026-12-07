@@ -12,8 +12,8 @@ use crate::light::{Spec, calc};
 use crate::model::*;
 use crate::{LightResult, xlsx};
 
-pub const COMMANDS: [&str; 8] = [
-    "el.place", "el.sld", "el.load", "el.cable", "el.short", "el.coord", "el.light", "el.panel",
+pub const COMMANDS: [&str; 10] = [
+    "el.device", "el.board", "el.place", "el.sld", "el.load", "el.cable", "el.short", "el.coord", "el.light", "el.panel",
 ];
 
 type R = Result<Value, CommandError>;
@@ -52,12 +52,20 @@ fn utility(cx: &mut Exec, f: impl FnOnce(&mut Utility)) -> Result<(), CommandErr
 impl Handler for Elec {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
         match command {
+            "el.device" => crate::house::device(cx),
+            "el.board" => crate::house::board(cx),
             "el.place" => place(cx),
             "el.load" => load(cx),
             "el.cable" => cable(cx),
             "el.short" => short(cx),
             "el.coord" => coord(cx),
             "el.light" => light(cx),
+            "el.sld" if crate::house::is_house(cx.doc()) => {
+                if crate::house::sld(cx.doc()).is_none() {
+                    return fail("分岐回路の計算がありません(el.board を先に)");
+                }
+                Ok(json!({"message": "単線結線図(住宅): 引込 → 電力量計 → 主幹 → 分電盤 → 分岐回路", "view": "elec:sld"}))
+            }
             "el.sld" => {
                 let d = distribution(cx.doc());
                 if d.groups.is_empty() {

@@ -82,6 +82,9 @@ pub fn register(doc: &mut Document) {
         doc.register::<MemberResult>(c("MemberResult")),
         doc.register::<Check>(c("Check")),
         doc.register::<Opt>(c("Opt")),
+        doc.register::<crate::timber::WallBracing>(c("WallBracing")),
+        doc.register::<crate::timber::WallQuantity>(c("WallQuantity")),
+        doc.register::<crate::timber::TimberCheck>(c("TimberCheck")),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()
@@ -153,6 +156,10 @@ pub fn build(doc: &Document, pin_base: bool) -> Result<Frame, String> {
             .get_inherited::<Section>(id)
             .ok_or_else(|| format!("{} に断面がありません", name_of(doc, id)))?;
         let props = section::lookup(&sec.0).ok_or_else(|| format!("断面 {} を読めません", sec.0))?;
+        // 木材は鋼の骨組解析に載せない(梁は `struct.timber`、壁は `struct.walls` で検討する)
+        if props.shape == section::Shape::Rect {
+            continue;
+        }
         let ec = doc.get::<EndCond>(id).copied().unwrap_or_default();
         let brace = kind == Kind::Brace;
         let pin = (ec.i || brace, ec.j || brace);

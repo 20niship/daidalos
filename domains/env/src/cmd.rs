@@ -206,6 +206,13 @@ fn energy(cx: &mut Exec) -> R {
         .filter(|(k, _, _)| **k == Kind::Wall)
         .map(|(_, l, s)| ((l.end[0] - l.start[0]).powi(2) + (l.end[1] - l.start[1]).powi(2)).sqrt() * s.0[2])
         .sum();
+    let wall = wall
+        + doc
+            .query::<(&daidalos_arch::WallDef, &daidalos_core::components::Category, &daidalos_core::components::Name)>()
+            .iter()
+            .filter(|(_, c, n)| c.0 == "外壁" && !n.0.starts_with("物置"))
+            .map(|(w, ..)| w.length() * w.height)
+            .sum::<f64>();
     let roof = shadow::area(&b.hull);
     let ua = (uw * wall + ur * roof) / (wall + roof);
     let hvac = doc

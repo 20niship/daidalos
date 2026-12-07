@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:elec", "onCommand:el.*"]
 
 [permissions]
-read = ["Kind", "Name", "Transform", "Equipment", "Circuit", "Utility", "Trafo", "CircuitCalc", "LightResult"]
-write = ["Utility", "Trafo", "CircuitCalc", "LightResult"]
+read = ["Kind", "Name", "Transform", "Equipment", "Circuit", "Utility", "Trafo", "CircuitCalc", "LightResult", "Device", "Branch", "Feeder"]
+write = ["Utility", "Trafo", "CircuitCalc", "LightResult", "Equipment", "Transform", "System", "Device", "Branch", "Feeder"]
 net = false
 fs = []
 
@@ -216,6 +216,101 @@ type = "string"
 title = "xlsx の書き出し先"
 description = "省略すると表だけを出す"
 
+[[contributes.commands]]
+id = "el.device"
+title = "電気器具"
+yomi = "でんききぐ"
+group = "作成"
+workspaces = ["elec"]
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+description = "outlet / light / switch / panel"
+enum = ["outlet", "light", "switch", "panel"]
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X"
+description = "m"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "取付高さ"
+description = "m。省略すると種類ごとの標準"
+
+[[contributes.commands.args]]
+name = "rot"
+type = "number"
+title = "向き"
+description = "度"
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "レベル"
+
+[[contributes.commands.args]]
+name = "circuit"
+type = "string"
+title = "回路"
+description = "分岐回路の名前(例: L1・C3)"
+
+[[contributes.commands.args]]
+name = "watt"
+type = "number"
+title = "想定負荷"
+description = "W"
+
+[[contributes.commands.args]]
+name = "volt"
+type = "number"
+title = "電圧"
+description = "V"
+default = 100
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
+id = "el.board"
+title = "分電盤・幹線の計算"
+yomi = "ぶんでんばん"
+group = "計算"
+workspaces = ["elec"]
+
+[[contributes.commands.args]]
+name = "panel"
+type = "string"
+title = "分電盤"
+description = "名前"
+default = "分電盤 1"
+
+[[contributes.commands.args]]
+name = "service_length"
+type = "number"
+title = "引込の長さ"
+description = "m"
+default = 8
+
+[[contributes.commands.args]]
+name = "max_vd"
+type = "number"
+title = "電圧降下の上限"
+description = "%"
+default = 2
+
 [[contributes.menus]]
 command = "el.place"
 at = "ribbon/elec/作成"
@@ -247,3 +342,11 @@ at = "ribbon/elec/照明"
 [[contributes.menus]]
 command = "el.panel"
 at = "ribbon/elec/出力"
+
+[[contributes.menus]]
+command = "el.device"
+at = "ribbon/elec/作成"
+
+[[contributes.menus]]
+command = "el.board"
+at = "ribbon/elec/計算"

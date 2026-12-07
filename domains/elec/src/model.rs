@@ -86,6 +86,9 @@ pub fn register(doc: &mut Document) {
         doc.register::<Trafo>(c("Trafo")),
         doc.register::<CircuitCalc>(c("CircuitCalc")),
         doc.register::<LightResult>(c("LightResult")),
+        doc.register::<crate::house::Device>(c("Device")),
+        doc.register::<crate::house::Branch>(c("Branch")),
+        doc.register::<crate::house::Feeder>(c("Feeder")),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()

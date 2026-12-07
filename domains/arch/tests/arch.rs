@@ -434,7 +434,7 @@ fn 平面図と断面図のビューを保存し_建具表と平面の描画が�
     // 同じ名前なら更新(要素は増えない)
     w.run("arch.plan", json!({"scale": 50})).unwrap();
     assert_eq!(daidalos_view::views(&w.doc).len(), 2);
-    let (under, over) = plan_items(&w.doc, 100.0);
+    let (under, over) = plan_items(&w.doc, 100.0, 0.0);
     assert!(
         !under.is_empty() && over.len() > 10,
         "室の塗りと、ドアの弧・符号・室名・面積"

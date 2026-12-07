@@ -102,6 +102,10 @@ pub struct App {
     mouse: Mouse,
     pending_pick: Option<([f64; 2], bool)>,
     pub status: String,
+    /// 直近のコマンドが失敗したときのエラー(成功すると消える。スクリプトの検査用)
+    pub last_error: Option<String>,
+    /// 平面図で見ているレベルの高さ(m)。`arch.plan` で変わる
+    pub plan_level: f64,
     /// 直前のフレームの描画時間(ms、GPU の完了まで)
     pub frame_ms: f64,
     pub overlay: bool,
@@ -195,6 +199,8 @@ impl App {
             mouse: Mouse::default(),
             pending_pick: None,
             status: "クリックで選択、Shift+クリックで追加、Esc で解除".into(),
+            last_error: None,
+            plan_level: 0.0,
             frame_ms: 0.0,
             overlay: true,
             view_index: 0,
@@ -230,6 +236,7 @@ impl App {
         (self.doc, self.dag, self.geom) = m;
         *self.geom_handle.lock().expect("lock") = self.geom.clone();
         self.title = title.into();
+        self.plan_level = 0.0;
         self.base_undo = self.doc.undo_len();
         self.saved_undo = self.base_undo;
         self.project = None;
@@ -301,10 +308,27 @@ impl App {
     }
 
     /// 新規プロジェクト: `arch`(通り芯だけ)、`factory`(設備を除いた factory2)
+    /// 表示・非表示を切り替えられるカテゴリ。固定の 6 つに続けて、ドキュメントにあるカテゴリを並べる
+    pub fn categories(&self) -> Vec<String> {
+        let mut v: Vec<String> = CATEGORIES.iter().map(|c| c.to_string()).collect();
+        let mut extra: Vec<String> = self
+            .doc
+            .query::<&daidalos_core::components::Category>()
+            .iter()
+            .map(|c| c.0.clone())
+            .filter(|c| !c.is_empty() && !v.contains(c))
+            .collect();
+        extra.sort();
+        extra.dedup();
+        v.extend(extra);
+        v
+    }
+
     pub fn new_project(&mut self, kind: &str) {
         let (title, m) = match kind {
             "arch" => ("新規(意匠)", domains::arch_blank()),
             "road" => ("新規(土木)", domains::road_blank()),
+            "empty" => ("新規(空)", domains::road_blank()),
             _ => ("新規(工場)", domains::factory_blank()),
         };
         self.replace(title, m);
@@ -484,6 +508,9 @@ impl App {
                     serde_json::from_str(a).map_err(|e| format!("{line}: {e}"))?
                 };
                 self.command_args(id, args);
+                if let Some(e) = self.last_error.take() {
+                    return Err(format!("{id}: {e}"));
+                }
             }
             "select" => {
                 let ids: Option<Vec<_>> = rest.split(',').map(|n| self.element(n.trim())).collect();
@@ -512,6 +539,25 @@ impl App {
             }
             "new" => self.new_project(rest),
             "key" => self.key(rest),
+            // `category <名前>`: そのカテゴリの表示・非表示を切り替える
+            "category" => {
+                self.view.toggle_category(rest);
+                self.plan = None;
+                self.scene_dirty = true;
+            }
+            // `section x0 y0 z0 x1 y1 z1` で断面ボックスを置く。`section off` で外す
+            "section" => {
+                let v: Vec<f64> = rest.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                self.view.section = match v[..] {
+                    [a, b, c, d, e, f] => Some(daidalos_geom::Aabb {
+                        min: [a, b, c],
+                        max: [d, e, f],
+                    }),
+                    _ if rest == "off" => None,
+                    _ => return Err(format!("section x0 y0 z0 x1 y1 z1 の形で書いてください: {line}")),
+                };
+                self.plan = None;
+            }
             _ => return Err(format!("不明な操作: {line}")),
         }
         Ok(())
@@ -892,6 +938,7 @@ impl App {
             return;
         }
         self.note_selection();
+        self.last_error = None;
         let cx = self.context();
         let args_n = args.clone();
         let r = self.host.execute(&mut self.doc, &cx, id, args, Source::Ui);
@@ -901,6 +948,11 @@ impl App {
                     "arch.plan" => {
                         self.section_cut = None;
                         self.sheet = None;
+                        let lv = args_n.get("level").and_then(|l| l.as_str());
+                        self.plan_level = daidalos_arch::levels(&self.doc)
+                            .into_iter()
+                            .find(|l| Some(l.1.as_str()) == lv)
+                            .map_or(self.plan_level, |l| l.2);
                     }
                     // 流体・環境・パースは専用の図面が主ビュー(切り替えはせず、種類だけ変える)
                     _ if v
@@ -958,7 +1010,10 @@ impl App {
                 self.jobs.push(j);
                 self.status = format!("{id} はジョブ {j} で実行中");
             }
-            Err(e) => self.status = e.to_string(),
+            Err(e) => {
+                self.status = e.to_string();
+                self.last_error = Some(self.status.clone());
+            }
         }
     }
 
@@ -1089,11 +1144,11 @@ impl App {
                             .map(|(_, e)| e.0)
                             .fold(0.0, f64::max)
                     } else {
-                        0.0
+                        self.plan_level
                     };
                     let mut d = daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, cut, SCALE);
                     // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
-                    let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE);
+                    let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE, self.plan_level);
                     let (f_under, f_over) = daidalos_factory::plan_items(&self.doc, SCALE);
                     d.items.splice(0..0, a_under.into_iter().chain(f_under));
                     d.items.extend(a_over.into_iter().chain(f_over));
