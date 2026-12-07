@@ -649,7 +649,14 @@ impl App {
             return;
         }
         if self.tool.is_some() {
-            if let Some(w) = self.world_at(p) {
+            // 平面図では図面の座標、3D ビューでは作業平面(今のレベルの高さ)との交点
+            let (r3, _) = self.rects();
+            let in3d = r3.and_then(|r| {
+                r.contains(p)
+                    .then(|| self.view.camera.plane_point(r.w as f64, r.h as f64, p[0] - r.x as f64, p[1] - r.y as f64, self.plan_level))
+                    .flatten()
+            });
+            if let Some(w) = self.world_at(p).or(in3d.filter(|_| matches!(self.tool.as_ref().map(|t| &t.kind), Some(ToolKind::Pick(_))))) {
                 self.tool_click(w);
             } else {
                 self.status = "作図は平面図の上でクリックしてください(Esc で終了)".into();
@@ -955,10 +962,12 @@ impl App {
             input: Default::default(),
             field: 0,
         });
-        if self.layout == Layout::ThreeD {
+        // 3D の点は 3D ビューのまま作業平面上にクリックして取れる。それ以外は平面図に切り替える
+        if self.layout == Layout::ThreeD && mode != "point3d" {
             self.set_layout(Layout::Plan);
         }
         self.status = match mode {
+            "point3d" => "図面で指定: 点をクリック(3D では作業平面 = 今のレベルの高さ、Esc で取消)",
             "polyline" => "図面で指定: 点を順にクリック、Enter で確定、Esc で取消",
             "rect" => "図面で指定: 対角の 2 点をクリック(Esc で取消)",
             "element" => "図面で指定: 要素をクリック(Esc で取消)",

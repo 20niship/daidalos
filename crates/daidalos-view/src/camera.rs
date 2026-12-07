@@ -117,6 +117,23 @@ impl Camera {
         self.ortho = ortho;
     }
 
+    /// 画面(`w × h` px)の `(px, py)` が指す、高さ `z` の水平面(作業平面)上の点。水平面と交わらなければ `None`
+    pub fn plane_point(&self, w: f64, h: f64, px: f64, py: f64, z: f64) -> Option<[f64; 2]> {
+        let inv = self.view_proj(w / h).inverse();
+        let (nx, ny) = (px / w * 2.0 - 1.0, 1.0 - py / h * 2.0);
+        let un = |d: f64| {
+            let p = inv * DVec4::new(nx, ny, d, 1.0);
+            DVec3::new(p.x / p.w, p.y / p.w, p.z / p.w)
+        };
+        let (a, b) = (un(0.0), un(1.0));
+        let d = b - a;
+        if d.z.abs() < 1e-12 {
+            return None;
+        }
+        let t = (z - a.z) / d.z;
+        (t > 0.0).then(|| [a.x + d.x * t, a.y + d.y * t])
+    }
+
     /// 全体座標の点の画面上の位置(ピクセル、左上原点)。視点の後ろなら `None`
     pub fn project(&self, p: [f64; 3], w: f64, h: f64) -> Option<[f64; 2]> {
         let c = self.view_proj(w / h) * DVec4::new(p[0], p[1], p[2], 1.0);

@@ -278,3 +278,20 @@ fn mep_route_compare_lists_options_without_changing_the_model_then_confirms_one(
     a.command_args("mep.route", args);
     assert!(a.doc.elements().len() > before, "{}", a.status);
 }
+
+#[test]
+fn pick_point3d_in_the_3d_view_lands_on_the_work_plane() {
+    let mut a = app();
+    a.set_layout(daidalos_viewer::Layout::ThreeD);
+    a.start_pick("point3d");
+    let (r3, _) = a.rects();
+    let r = r3.unwrap();
+    let (x, y) = (r.x as f64 + r.w as f64 / 2.0, r.y as f64 + r.h as f64 / 2.0);
+    a.event(Input::Move(x, y));
+    a.event(Input::Down(Button::Left, x, y));
+    a.event(Input::Up(Button::Left, x, y));
+    let s = a.pick_result.clone().flatten().expect("取れた");
+    let v: Vec<f64> = s.split(',').map(|t| t.parse().unwrap()).collect();
+    assert_eq!(v.len(), 3, "{s}");
+    assert!(v[2].abs() < 1e-9, "作業平面の高さ(1FL = 0): {s}");
+}
