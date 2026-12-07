@@ -447,3 +447,91 @@ mod tests {
         assert_eq!(idle("elec").0, "受変電設備");
     }
 }
+
+/// 汎用のプロパティ欄 1 つ(component の葉の値)。編集は `core.set` で 1 つの Tx にする
+#[derive(Clone, Debug, PartialEq)]
+pub struct GField {
+    pub component: String,
+    /// `a.b` の形の欄の位置
+    pub path: String,
+    pub value: Val,
+}
+
+fn leaves(v: &serde_json::Value, path: &str, depth: usize, out: &mut Vec<(String, String)>) {
+    use serde_json::Value as J;
+    match v {
+        J::Number(_) | J::Bool(_) => out.push((path.into(), v.to_string())),
+        J::String(s) => out.push((path.into(), s.clone())),
+        J::Array(a) if a.len() <= 4 && !a.is_empty() && a.iter().all(|x| x.is_number()) => out.push((
+            path.into(),
+            a.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+        )),
+        J::Object(m) if depth < 2 => {
+            for (k, x) in m {
+                let p = if path.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{path}.{k}")
+                };
+                leaves(x, &p, depth + 1, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// 選択要素の component の葉の値(どの domain の component でも、宣言を知らずに編集できる)。
+/// 複数選択は同じ component・欄だけを出し、値が違えば `Mixed`
+pub fn generic_fields(doc: &Document, ids: &[ElementId]) -> Vec<GField> {
+    let Some(first) = ids.first() else { return vec![] };
+    let mut out = Vec::new();
+    for comp in doc.component_names(*first) {
+        if matches!(comp.as_str(), "Kind" | "Name") || doc.component_info(&comp).is_none_or(|i| i.derived) {
+            continue;
+        }
+        let vals: Vec<Option<serde_json::Value>> =
+            ids.iter().map(|i| doc.get_value(*i, &comp).ok().flatten()).collect();
+        let Some(Some(v0)) = vals.first() else { continue };
+        let mut ls = Vec::new();
+        leaves(v0, "", 0, &mut ls);
+        for (path, text) in ls {
+            let same = vals.iter().all(|v| {
+                let mut l = Vec::new();
+                if let Some(v) = v {
+                    leaves(v, "", 0, &mut l);
+                }
+                l.iter().any(|(p, t)| *p == path && *t == text)
+            });
+            out.push(GField {
+                component: comp.clone(),
+                path,
+                value: if same { Val::One(text) } else { Val::Mixed },
+            });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod generic_tests {
+    use super::*;
+
+    #[test]
+    fn components_of_any_domain_show_leaf_fields() {
+        let mut app = daidalos_viewer::App::dummy(0, (100, 100));
+        app.run_line("new arch").unwrap();
+        app.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}"#)
+            .unwrap();
+        let w = app.element("壁 1").unwrap();
+        let f = generic_fields(&app.doc, &[w]);
+        assert!(
+            f.iter().any(|g| g.component == "Wall" && g.path == "thickness"),
+            "{f:?}"
+        );
+        assert!(
+            f.iter()
+                .any(|g| g.component == "Wall" && g.path == "start" && g.value == Val::One("0.0,0.0".into()))
+        );
+        assert!(!f.iter().any(|g| g.component == "Geometry"));
+    }
+}

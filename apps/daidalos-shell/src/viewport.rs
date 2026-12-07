@@ -15,6 +15,9 @@ fn key_name(k: Key, ctrl: bool, shift: bool) -> Option<String> {
     let base = match s.strip_prefix("Num") {
         Some(d) if d.len() == 1 => d.to_string(),
         _ if k == Key::Escape => "Esc".into(),
+        _ if k == Key::F3 => "F3".into(),
+        _ if k == Key::F8 => "F8".into(),
+        _ if k == Key::F10 => "F10".into(),
         _ if k == Key::Delete => "Delete".into(),
         _ if k == Key::Backspace => "Backspace".into(),
         _ if k == Key::Tab => "Tab".into(),

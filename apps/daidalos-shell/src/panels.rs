@@ -616,6 +616,7 @@ impl Shell {
         if sel != self.edits_for {
             self.edits_for = sel.clone();
             self.edits.clear();
+            self.gen_edits.clear();
         }
         let model = inspector::build(&self.app.doc, &sel, self.kind_filter.as_deref());
         let mut apply: Option<(&'static str, &'static str, String)> = None;
@@ -1046,6 +1047,7 @@ impl Shell {
                 }
             }
         }
+        self.generic_editor(ui, t);
         note(
             ui,
             t,
@@ -1174,6 +1176,50 @@ impl Shell {
         }
         if let Some(id) = run {
             self.run(&id);
+        }
+    }
+}
+
+impl Shell {
+    /// どの domain の component でも、葉の値をその場で書き換える(Enter かフォーカスを外すと `core.set` が 1 つの Tx で走る)
+    fn generic_editor(&mut self, ui: &mut Ui, t: &Theme) {
+        let ids = inspector::narrowed(&self.app.doc, &self.app.view.selection, self.kind_filter.as_deref());
+        let fields = inspector::generic_fields(&self.app.doc, &ids);
+        let mut last = String::new();
+        let mut apply: Option<(String, String, String)> = None;
+        for f in fields {
+            if f.component != last {
+                pcat(ui, t, &f.component, "値");
+                last = f.component.clone();
+            }
+            let cur = f.value.text().to_string();
+            let cell = prow(ui, t, &f.path, false);
+            let key = format!("{}.{}", f.component, f.path);
+            let mut buf = self.gen_edits.get(&key).cloned().unwrap_or_else(|| {
+                if f.value == Val::Mixed {
+                    String::new()
+                } else {
+                    cur.clone()
+                }
+            });
+            let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(cell.shrink2(vec2(4.0, 1.0))));
+            let r = cui.add(
+                egui::TextEdit::singleline(&mut buf)
+                    .desired_width(cell.width() - 8.0)
+                    .hint_text(if f.value == Val::Mixed { "<複数>" } else { "" }),
+            );
+            if r.has_focus() {
+                self.gen_edits.insert(key.clone(), buf.clone());
+            } else {
+                self.gen_edits.remove(&key);
+            }
+            if r.lost_focus() && !buf.is_empty() && buf != cur {
+                apply = Some((f.component.clone(), f.path.clone(), buf));
+            }
+        }
+        if let Some((c, p, v)) = apply {
+            self.run_args("core.set", json!({"component": c, "field": p, "value": v}));
+            self.gen_edits.clear();
         }
     }
 }

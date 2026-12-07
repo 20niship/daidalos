@@ -149,6 +149,9 @@ pub struct App {
     /// パストレーサ(`dd.render`)。進捗と画像を持つ
     pub render: daidalos_rd::Render,
     render_ver: u64,
+    /// スナップの入り切り(F3)と、直交(F8・Shift)・極角度(F10)の設定
+    pub snap_on: bool,
+    pub snap_opts: daidalos_arch::SnapOpts,
     /// 作図ツール中にオプションバーで決めた引数(次の配置の引数に足される)
     pub tool_opts: serde_json::Map<String, serde_json::Value>,
     /// 窓選択・交差選択の矩形(画面の座標。ドラッグ中だけ)
@@ -249,6 +252,8 @@ impl App {
             pick_result: None,
             marquee: None,
             tool_opts: Default::default(),
+            snap_on: true,
+            snap_opts: Default::default(),
         }
         .with_jobs()
     }
@@ -755,13 +760,29 @@ impl App {
         self.sheet.map(|x| x.px(w).map(|v| v as f64))
     }
 
-    /// 壁ツールのスナップ(端点・交点・通り芯・直角)。純関数 `daidalos_arch::snap` をドキュメントの線で呼ぶ
+    /// 作図ツールのスナップ。壁・通り芯に加え、`Line` を持つ梁・配管なども線として拾う
     fn snap_at(&self, w: [f64; 2], prev: Option<[f64; 2]>) -> daidalos_arch::Snap {
-        let walls: Vec<_> = daidalos_arch::walls(&self.doc)
+        if !self.snap_on {
+            return daidalos_arch::Snap {
+                point: w,
+                kind: daidalos_arch::SnapKind::None,
+            };
+        }
+        let mut lines: Vec<_> = daidalos_arch::walls(&self.doc)
             .iter()
             .map(|x| (x.1.start, x.1.end))
             .collect();
-        daidalos_arch::snap(prev, &[], &daidalos_arch::grid_lines(&self.doc), &walls, w, 0.3)
+        lines.extend(daidalos_arch::grid_lines(&self.doc));
+        lines.extend(
+            self.doc
+                .query::<&daidalos_testkit::Line>()
+                .iter()
+                .map(|l| ([l.start[0], l.start[1]], [l.end[0], l.end[1]]))
+                .filter(|l| (l.0[0] - l.1[0]).hypot(l.0[1] - l.1[1]) > 1e-9),
+        );
+        let mut o = self.snap_opts;
+        o.ortho |= self.mouse.shift;
+        daidalos_arch::snap_with(prev, &[], &lines, w, 0.3, &o)
     }
 
     /// ダイナミック入力。始点を取った後の数字キーで長さ(Tab で角度)を入れ、Enter でその点を取る。処理したら真
@@ -1105,6 +1126,29 @@ impl App {
             return;
         }
         match k {
+            "F3" => {
+                self.snap_on = !self.snap_on;
+                self.status = format!("スナップ: {}", if self.snap_on { "オン" } else { "オフ" });
+            }
+            "F8" => {
+                self.snap_opts.ortho = !self.snap_opts.ortho;
+                self.status = format!("直交モード: {}", if self.snap_opts.ortho { "オン" } else { "オフ" });
+            }
+            "F10" => {
+                self.snap_opts.polar_deg = if self.snap_opts.polar_deg.is_some() {
+                    None
+                } else {
+                    Some(45.0)
+                };
+                self.status = format!(
+                    "極角度トラッキング: {}",
+                    if self.snap_opts.polar_deg.is_some() {
+                        "オン(45°)"
+                    } else {
+                        "オフ"
+                    }
+                );
+            }
             "F" => {
                 self.view.camera.fit(&self.scene.bounds, self.aspect3d());
                 self.status = "全体表示".into();

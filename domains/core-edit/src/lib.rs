@@ -7,7 +7,8 @@ use daidalos_core::edit::{self, Xf};
 use daidalos_core::{Document, ElementId};
 use serde_json::{Value, json};
 
-pub const COMMANDS: [&str; 6] = [
+pub const COMMANDS: [&str; 7] = [
+    "core.set",
     "core.move",
     "core.copy",
     "core.array",
@@ -69,6 +70,9 @@ fn run(command: &str, cx: &mut Exec<'_>, selection: &[ElementId]) -> Result<Valu
     }
     if selection.is_empty() {
         return fail("要素を選択してください");
+    }
+    if command == "core.set" {
+        return set_field(cx, selection);
     }
     if command == "core.array" {
         return array(cx, selection);
@@ -145,4 +149,59 @@ fn array(cx: &mut Exec<'_>, selection: &[ElementId]) -> Result<Value, CommandErr
         }
     }
     Ok(json!({"message": format!("{} 要素を配列複写", made.len()), "select": ids(&made)}))
+}
+
+/// 選択要素の component の欄(`a.b` の位置)を書き換える。値は JSON として読め、読めなければ文字列
+fn set_field(cx: &mut Exec<'_>, selection: &[ElementId]) -> Result<Value, CommandError> {
+    let comp = cx
+        .args()
+        .get("component")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let path = cx.args().get("field").and_then(Value::as_str).unwrap_or("").to_string();
+    let raw = cx
+        .args()
+        .get("value")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if comp.is_empty() || path.is_empty() {
+        return fail("component と field が要ります");
+    }
+    let val: Value = serde_json::from_str(&raw)
+        .ok()
+        .filter(|v: &Value| !v.is_object())
+        .unwrap_or_else(|| {
+            // 「0.0,1.5」のような数の並びは配列にする
+            let parts: Vec<f64> = raw.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+            if parts.len() > 1 && raw.split(',').count() == parts.len() {
+                json!(parts)
+            } else {
+                json!(raw)
+            }
+        });
+    let tx = cx.edit()?;
+    for &id in selection {
+        let Some(mut v) = tx.doc().get_value(id, &comp).map_err(CommandError::from)? else {
+            continue;
+        };
+        let mut cur = &mut v;
+        for k in path.split('.') {
+            cur = cur
+                .get_mut(k)
+                .ok_or_else(|| CommandError::Failed(format!("{comp}.{path} がありません")))?;
+        }
+        // 元が数値・真偽値の欄に、同じ型の値を入れる(型違いは書き込み時の検査でも落ちる)
+        *cur = match (&*cur, &val) {
+            (Value::Number(_), Value::String(s)) => json!(
+                s.parse::<f64>()
+                    .map_err(|_| CommandError::Failed(format!("{path} は数値にしてください")))?
+            ),
+            _ => val.clone(),
+        };
+        tx.set_value(id, &comp, Some(v))?;
+    }
+    Ok(json!({"message": format!("{comp}.{path} を {} 要素で書き換えた", selection.len())}))
 }

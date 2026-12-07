@@ -92,6 +92,8 @@ pub(crate) struct Shell {
     pub bottom: Bottom,
     pub kind_filter: Option<String>,
     pub edits: HashMap<&'static str, String>,
+    /// 汎用プロパティ欄の編集中の文字列(`component.field` → 文字列)
+    pub gen_edits: HashMap<String, String>,
     pub declui: daidalos_declui::State,
     pub edits_for: Vec<daidalos_core::ElementId>,
     pub log: Vec<LogEntry>,
@@ -199,6 +201,7 @@ impl Shell {
             bottom: Bottom::Log,
             kind_filter: None,
             edits: HashMap::new(),
+            gen_edits: HashMap::new(),
             declui: Default::default(),
             edits_for: Vec::new(),
             log: Vec::new(),

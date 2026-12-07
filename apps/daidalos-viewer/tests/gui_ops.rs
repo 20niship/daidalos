@@ -140,3 +140,27 @@ fn dynamic_input_and_option_bar_make_a_typed_wall() {
     assert!((w[0].1.thickness - 0.2).abs() < 1e-6, "オプションバーの壁タイプ RC200");
     assert!((daidalos_viewer::dynamic_end([0.0, 0.0], 2.0, Some(0.0), [0.0, 5.0])[0] - 2.0).abs() < 1e-9);
 }
+
+#[test]
+fn core_set_edits_any_component_field_in_one_tx() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}"#)
+        .unwrap();
+    let w = a.element("壁 1").unwrap();
+    a.view.selection = vec![w];
+    let n = a.undo_count();
+    a.command_args(
+        "core.set",
+        serde_json::json!({"component": "Wall", "field": "thickness", "value": "0.3"}),
+    );
+    assert_eq!(a.undo_count(), n + 1);
+    assert!((a.doc.get::<daidalos_arch::WallDef>(w).unwrap().thickness - 0.3).abs() < 1e-9);
+    a.command_args(
+        "core.set",
+        serde_json::json!({"component": "Wall", "field": "start", "value": "1,2"}),
+    );
+    assert_eq!(a.doc.get::<daidalos_arch::WallDef>(w).unwrap().start, [1.0, 2.0]);
+    a.command("core.undo");
+    a.command("core.undo");
+    assert!((a.doc.get::<daidalos_arch::WallDef>(w).unwrap().thickness - 0.2).abs() < 1e-9);
+}

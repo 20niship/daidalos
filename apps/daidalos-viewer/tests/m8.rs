@@ -39,7 +39,7 @@ fn 平面図のクリックで壁を描き_通り芯の交点にスナップす�
     assert_eq!((ws[3].start, ws[3].end), ([0.0, 8.0], [0.0, 0.0]));
     assert_eq!(app.undo_count(), 4, "壁 1 枚が 1 つの Undo");
     // ホバーでスナップの記号が出る
-    app.run_line("whover 5.1 0.05").unwrap();
+    app.run_line("whover 3.0 0.25").unwrap();
     assert_eq!(
         app.tool.as_ref().unwrap().hover.unwrap().kind,
         daidalos_arch::SnapKind::Line
