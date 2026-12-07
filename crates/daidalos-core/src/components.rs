@@ -36,6 +36,13 @@ pub enum Kind {
     Rebar,
 }
 
+/// 名前が `別棟` で始まる要素は、主棟とは別の建物(物置・離れなど)として、外形・外壁の集計から外す
+pub const ANNEX_PREFIX: &str = "別棟";
+
+pub fn is_annex(name: &str) -> bool {
+    name.starts_with(ANNEX_PREFIX)
+}
+
 /// 要素が属するレベル要素
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Level(pub ElementId);

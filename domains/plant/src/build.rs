@@ -137,6 +137,11 @@ pub struct Valve {
 #[derive(Deserialize, Clone, Debug)]
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum Op {
+    /// 図面の表題欄に出す情報(title・pid_title など)。1 つだけ置く
+    Meta {
+        #[serde(default)]
+        attrs: BTreeMap<String, String>,
+    },
     Steel {
         k: String,
         sec: String,
@@ -706,7 +711,7 @@ impl B<'_, '_> {
         pid: Option<[f64; 2]>,
     ) -> R {
         let cat = match typ {
-            "column" => "蒸留塔",
+            "column" => "塔",
             "reactor" => "反応器",
             "tank" => "タンク",
             "hx" => "熱交換器",
@@ -1322,6 +1327,18 @@ pub fn run(cx: &mut Exec, ops: &[Value]) -> R<usize> {
     for (i, v) in ops.iter().enumerate() {
         let op: Op = serde_json::from_value(v.clone()).map_err(|e| CommandError::Failed(format!("ops[{i}]: {e}")))?;
         match &op {
+            Op::Meta { attrs } => {
+                let id = b.cx.create(None, "プラント情報", "プロジェクト", None)?;
+                b.cx.set(
+                    id,
+                    Part {
+                        cls: "meta".into(),
+                        tag: String::new(),
+                        attrs: attrs.clone(),
+                    },
+                )?;
+                b.n += 1;
+            }
             Op::Steel { .. } => b.steel(&op)?,
             Op::Slab {
                 name,

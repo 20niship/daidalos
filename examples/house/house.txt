@@ -166,11 +166,11 @@ cmd arch.wall {"name":"塀S2","x0":8.9,"y0":-5,"x1":13,"y1":-5,"type":"塀","hei
 cmd arch.wall {"name":"塀E","x0":13,"y0":-5,"x1":13,"y1":11.5,"type":"塀","height":1.2,"level":"GL","category":"塀","snap":false}
 cmd arch.wall {"name":"塀N","x0":-3,"y0":11.5,"x1":13,"y1":11.5,"type":"塀","height":1.2,"level":"GL","category":"塀","snap":false}
 cmd arch.wall {"name":"塀W","x0":-3,"y0":-5,"x1":-3,"y1":11.5,"type":"塀","height":1.2,"level":"GL","category":"塀","snap":false}
-cmd arch.wall {"name":"物置S","x0":10.2,"y0":3.0,"x1":12.9,"y1":3.0,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
-cmd arch.wall {"name":"物置E","x0":12.9,"y0":3.0,"x1":12.9,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
-cmd arch.wall {"name":"物置N","x0":10.2,"y0":5.7,"x1":12.9,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
-cmd arch.wall {"name":"物置W","x0":10.2,"y0":3.0,"x1":10.2,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
-cmd arch.door {"host":"物置S","offset":1.35,"width":1.2,"height":2.0,"swing":"両"}
+cmd arch.wall {"name":"別棟物置S","x0":10.2,"y0":3.0,"x1":12.9,"y1":3.0,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
+cmd arch.wall {"name":"別棟物置E","x0":12.9,"y0":3.0,"x1":12.9,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
+cmd arch.wall {"name":"別棟物置N","x0":10.2,"y0":5.7,"x1":12.9,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
+cmd arch.wall {"name":"別棟物置W","x0":10.2,"y0":3.0,"x1":10.2,"y1":5.7,"type":"木外壁","height":2.4,"level":"GL","category":"外壁","snap":false}
+cmd arch.door {"host":"別棟物置S","offset":1.35,"width":1.2,"height":2.0,"swing":"両"}
 cmd arch.roof {"name":"物置屋根(寄棟)","kind":"Hip","level":"GL","points":"10.2,3.0 12.9,3.0 12.9,5.7 10.2,5.7","base":2.0,"slope":0.35,"eave":0.3,"thickness":0.06}
 # 仕上げ(室の床・天井、壁の内外)
 cmd arch.finish {"target":"LDK","floor":"フローリング t12","ceiling":"PB t9.5 + ビニルクロス"}
@@ -604,6 +604,7 @@ cmd el.device {"kind":"switch","x":5.6,"y":3.4,"level":"2FL","circuit":"L3","rot
 cmd el.board {"panel":"分電盤 1","service_length":9}
 cmd el.sld {}
 # 積算: 数量拾い → 単価を適用(内訳は工種ごと)
+cmd qto.rules {"path":"examples/house/qto_rules.json"}
 cmd qto.take {}
 cmd qto.price {"overhead":0.12}
 # 4D 工程: 地業 → 基礎配筋 → 基礎 → 建方 → 屋根 → 外壁 → 内外装 → 設備 → 外構

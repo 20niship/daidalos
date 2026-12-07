@@ -11,52 +11,6 @@ base.footing,躯体,独立基礎,箇所,650000
 base.slab,躯体,土間コンクリート t200,m³,28000
 pipe.冷却水,設備,冷却水配管,m,58000
 pipe.圧縮空気,設備,圧縮空気配管,m,38000
-floor.total,面積,延べ床面積(室の合計),m²,0
-wood.column,木工事,柱・小屋束(集成材・杉),m³,170000
-wood.beam,木工事,土台・梁・桁・母屋・棟木,m³,190000
-wood.rafter,木工事,垂木 45×105,m³,150000
-stair,木工事,階段(木製ストレート),か所,380000
-found.excavation,基礎,根切り,m³,2800
-found.gravel,基礎,砕石 t100,m³,9500
-found.lean,基礎,捨てコンクリート t50,m³,18000
-found.concrete,基礎,ベタ基礎 コンクリート Fc24,m³,24000
-found.formwork,基礎,基礎 型枠,m²,3800
-anchor.bolt,基礎,アンカーボルト M12 L=350,本,1200
-rebar.D10,鉄筋,異形鉄筋 D10,t,170000
-rebar.D13,鉄筋,異形鉄筋 D13,t,160000
-rebar.D16,鉄筋,異形鉄筋 D16,t,160000
-ext.siding,外装,窯業系サイディング,m²,9500
-int.wall,内装,壁 PB + クロス,m²,3200
-int.floor,内装,床仕上げ,m²,7500
-int.ceiling,内装,天井 PB + クロス,m²,3600
-roof.gable,屋根,切妻屋根 ガルバリウム,m²,9200
-roof.hip,屋根,寄棟屋根 ガルバリウム,m²,10500
-sash.window,建具,サッシ,か所,65000
-door.entrance,建具,玄関ドア,か所,320000
-door.inside,建具,室内ドア,か所,48000
-balcony,外装,バルコニー,m²,38000
-exterior.paving,外構,土間コンクリート,m²,11000
-exterior.fence,外構,ブロック塀,m,16000
-pipe.給水,設備,給水配管,m,1900
-pipe.給湯,設備,給湯配管,m,2300
-pipe.排水,設備,排水配管,m,4200
-pipe.冷媒,設備,冷媒配管,m,3600
-duct.SA-1,設備,給気ダクト,m,4200
-duct.EX-1,設備,排気ダクト,m,3200
-fixture.kitchen,設備,システムキッチン,台,780000
-fixture.basin,設備,洗面化粧台,台,160000
-fixture.toilet,設備,便器,台,110000
-fixture.bath,設備,ユニットバス,台,950000
-fixture.washer,設備,洗濯機パン,台,28000
-fixture.heater,設備,ヒートポンプ給湯機,台,520000
-fixture.aircon,設備,エアコン室内機,台,140000
-fixture.outdoor,設備,エアコン室外機,台,90000
-fixture.hex,設備,全熱交換換気ユニット,台,210000
-elec.outlet,電気,コンセント,個,5500
-elec.light,電気,照明器具,灯,9500
-elec.switch,電気,スイッチ,個,4500
-elec.panel,電気,分電盤,面,120000
-elec.wire,電気,VVF 電線,m,420
 civ.cut,土工,切土,m³,1500
 civ.fill,土工,盛土,m³,2200
 civ.pave.as,舗装,アスファルト舗装(表層・基層),m²,4200

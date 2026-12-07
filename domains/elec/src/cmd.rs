@@ -61,20 +61,20 @@ fn utility(cx: &mut Exec, f: impl FnOnce(&mut Utility)) -> Result<(), CommandErr
 impl Handler for Elec {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
         match command {
-            "el.device" => crate::house::device(cx),
-            "el.board" => crate::house::board(cx),
+            "el.device" => crate::branch::device(cx),
+            "el.board" => crate::branch::board(cx),
             "el.place" => place(cx),
             "el.load" => load(cx),
             "el.cable" => cable(cx),
             "el.short" => short(cx),
             "el.coord" => coord(cx),
             "el.light" => light(cx),
-            "el.sld" if crate::house::is_house(cx.doc()) => {
-                if crate::house::sld(cx.doc()).is_none() {
+            "el.sld" if crate::branch::has_branch_model(cx.doc()) => {
+                if crate::branch::sld(cx.doc()).is_none() {
                     return fail("分岐回路の計算がありません(el.board を先に)");
                 }
                 Ok(
-                    json!({"message": "単線結線図(住宅): 引込 → 電力量計 → 主幹 → 分電盤 → 分岐回路", "view": "elec:sld"}),
+                    json!({"message": "単線結線図(低圧分岐): 引込 → 電力量計 → 主幹 → 分電盤 → 分岐回路", "view": "elec:sld"}),
                 )
             }
             "el.sld" => {

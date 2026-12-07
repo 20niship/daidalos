@@ -144,7 +144,7 @@ fn fixture(cx: &mut Exec) -> R {
             .doc()
             .query::<&daidalos_factory::Equipment>()
             .iter()
-            .filter(|e| e.catalog_id == format!("house-{kind}"))
+            .filter(|e| e.catalog_id == format!("fixture-{kind}"))
             .count()
             + 1;
         format!("{label} #{n}")
@@ -160,7 +160,7 @@ fn fixture(cx: &mut Exec) -> R {
     cx.set(
         id,
         daidalos_factory::Equipment {
-            catalog_id: format!("house-{kind}"),
+            catalog_id: format!("fixture-{kind}"),
             tag: tag.clone(),
             size,
         },

@@ -602,7 +602,7 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 - [x] ドキュメントへの変更はコマンドキュー経由。UI スレッドがフレームごとにキューを処理して `execute` を呼ぶ。Python スレッドは結果が戻るまで待つ(タイムアウトあり)
 - [x] 中断: 実行中のコードを止める(`PyErr_SetInterrupt` 相当。KeyboardInterrupt を投げる)。止まらないコードは別の保険として 30 秒でプロセスを諦めるのではなく、ペインに「応答なし。強制終了で Python を再起動」を出す(一部: KeyboardInterrupt を投げるところまで。止まらないコードの「強制終了で再起動」は未)
 - [x] 下部ペインのコンソールとつなぐ(M5.6): サンプル選択、コード入力欄、実行(Ctrl Enter)、出力、起動状態、中断ボタン(`py.console` でペインを開く)
-- [x] モックの Python サンプル 4 本を `examples/scripts/` に置き、`dd` で書き直す。すべて動かす
+- [x] モックの Python サンプル 4 本を `crates/daidalos-shell/samples/` に置き、`dd` で書き直す。すべて動かす
   - 1 クエリと集計 / 2 トランザクションで変更(1 つの Undo) / 3 コマンドを登録(パレットとリボンに出る) / 4 選択への処理
 - [x] マクロ記録(`py.record`): 記録中は `Document::oplog()` に積まれる `OpRecord`(コマンド ID・引数・発行元)を Python コードに変換して出力する(一部: 保存先は cwd の `scripts/macro.py`(`$project/scripts` は未)。`py.record` のボタンで開始・終了)
   - 変換規則: コマンド 1 つ → `dd.run("id", **args)` の 1 行。`py.tx` の Tx は `with doc.transaction(...)` のブロックに戻す

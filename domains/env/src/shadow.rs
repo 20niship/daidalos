@@ -32,7 +32,7 @@ pub fn building(doc: &Document) -> Option<Building> {
         pts.push([l.end[0], l.end[1]]);
         h = h.max(l.start[2].max(l.end[2]) + s.0[2]);
     }
-    // 住宅: 意匠の外壁(別棟の物置を除く)と屋根の棟の高さ
+    // 住宅: 意匠の外壁(別棟の別棟を除く)と屋根の棟の高さ
     for (w, c, n) in doc
         .query::<(
             &daidalos_arch::WallDef,
@@ -41,7 +41,7 @@ pub fn building(doc: &Document) -> Option<Building> {
         )>()
         .iter()
     {
-        if c.0 == "外壁" && !n.0.starts_with("物置") {
+        if c.0 == "外壁" && !daidalos_core::components::is_annex(&n.0) {
             pts.push(w.start);
             pts.push(w.end);
             h = h.max(w.base + w.height);

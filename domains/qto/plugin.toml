@@ -84,8 +84,32 @@ description = "xlsx ファイル"
 format = "path-save"
 
 
+[[contributes.commands]]
+id = "qto.rules"
+title = "数量ルール(規則表)を読む"
+yomi = "すうりょうるーるをよむ"
+group = "数量"
+workspaces = ["qto"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "規則表(JSON)"
+description = "現場・工種ごとの拾いの規則。単価 CSV も規則表から読む"
+format = "path-open"
+
+[[contributes.commands.args]]
+name = "clear"
+type = "boolean"
+title = "読み込み済みの規則表を外す"
+
 [[contributes.menus]]
 command = "qto.take"
+at = "ribbon/qto/数量"
+
+[[contributes.menus]]
+command = "qto.rules"
 at = "ribbon/qto/数量"
 
 [[contributes.menus]]

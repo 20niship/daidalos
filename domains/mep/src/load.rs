@@ -48,11 +48,11 @@ const TE_ROOF: f64 = 12.0;
 
 /// 柱の範囲(平面の外接矩形)と軒高
 fn footprint(doc: &Document) -> Option<([f64; 2], [f64; 2], f64)> {
-    // 柱の位置は基準線の始点(工場も住宅も柱は `Line` を持つ)。屋外の物置などの別棟は名前で除く
+    // 柱の位置は基準線の始点(工場も住宅も柱は `Line` を持つ)。屋外の別棟などの別棟は名前で除く
     let cols: Vec<[f64; 3]> = doc
         .query::<(&Kind, &Line, &daidalos_core::components::Name)>()
         .iter()
-        .filter(|(k, _, n)| **k == Kind::Column && !n.0.starts_with("物置"))
+        .filter(|(k, _, n)| **k == Kind::Column && !daidalos_core::components::is_annex(&n.0))
         .map(|(_, l, _)| l.start)
         .collect();
     if cols.len() < 2 {
@@ -106,7 +106,7 @@ pub fn hvac(doc: &Document, p: &Load) -> Option<HvacLoad> {
         )>()
         .iter()
     {
-        if cat.0 != "外壁" || n.0.starts_with("物置") {
+        if cat.0 != "外壁" || daidalos_core::components::is_annex(&n.0) {
             continue;
         }
         let (mx, my) = (

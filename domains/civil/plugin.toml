@@ -583,6 +583,29 @@ command = "civil.earth"
 at = "ribbon/civil/施工"
 
 [[contributes.commands]]
+id = "civil.project"
+title = "工事名・脚注を設定"
+yomi = "こうじめい・きゃくちゅうをせってい"
+group = "図面"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "title"
+type = "string"
+title = "工事名"
+description = "図面の表題欄に出す"
+
+[[contributes.commands.args]]
+name = "note"
+type = "string"
+title = "脚注"
+description = "図面の左下に出す(座標系・標高の基準など)"
+
+[[contributes.menus]]
+command = "civil.project"
+at = "ribbon/civil/図面"
+
+[[contributes.commands]]
 id = "civil.pave"
 title = "舗装の要素を作成"
 yomi = "ほそうのようそをさくせい"

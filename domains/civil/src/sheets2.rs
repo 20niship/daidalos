@@ -28,7 +28,7 @@ pub fn bridge(doc: &Document, r: &Road) -> Vec<Item> {
     let Some(b) = r.bridges.first() else {
         return no_data("橋梁一般図", "C-05", "橋梁がありません(civil.bridge)");
     };
-    let mut s = S::new(0.3);
+    let mut s = S::new(0.3).road(r);
     let t = s.t;
     let gh = dims(&b.girder).first().copied().unwrap_or(1.8);
     let sup = works::supports(b);
@@ -334,7 +334,7 @@ pub fn rebar(_doc: &Document, r: &Road) -> Vec<Item> {
     let Some(b) = r.bridges.first() else {
         return no_data("配筋図", "C-06", "橋梁がありません(civil.bridge)");
     };
-    let mut s = S::new(0.02);
+    let mut s = S::new(0.02).road(r);
     let t = s.t;
     let w = 3.0;
     let dt = b.deck_t;
@@ -540,7 +540,7 @@ pub fn wall(r: &Road) -> Vec<Item> {
     if r.walls.is_empty() {
         return no_data("擁壁構造図", "C-07", "擁壁がありません(civil.wall)");
     }
-    let mut s = S::new(0.05);
+    let mut s = S::new(0.05).road(r);
     let t = s.t;
     let mut ox = 0.0;
     for w in &r.walls {
@@ -617,7 +617,7 @@ fn ok(b: bool) -> String {
 pub fn drain(doc: &Document, r: &Road) -> Vec<Item> {
     use daidalos_core::components::Kind;
     use daidalos_testkit::{Diameter, Line, System};
-    let mut s = S::new(1.0);
+    let mut s = S::new(1.0).road(r);
     // 1 U 型側溝(1 m = 50 mm)
     let k = 50.0;
     let d = r.corridor.ditch.max(0.3);

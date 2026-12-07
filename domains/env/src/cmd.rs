@@ -214,7 +214,7 @@ fn energy(cx: &mut Exec) -> R {
                 &daidalos_core::components::Name,
             )>()
             .iter()
-            .filter(|(_, c, n)| c.0 == "外壁" && !n.0.starts_with("物置"))
+            .filter(|(_, c, n)| c.0 == "外壁" && !daidalos_core::components::is_annex(&n.0))
             .map(|(w, ..)| w.length() * w.height)
             .sum::<f64>();
     let roof = shadow::area(&b.hull);

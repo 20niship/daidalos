@@ -164,6 +164,20 @@ pub struct Road {
     pub volume: section::Volume,
     pub bridges: Vec<Bridge>,
     pub walls: Vec<RetWall>,
+    /// 表題欄の工事名と脚注(`civil.project`。無ければ空)
+    pub title: String,
+    pub note: String,
+}
+
+pub(crate) const PROJECT_TITLE: &str = "工事情報";
+pub(crate) const PROJECT_NOTE: &str = "図面注記";
+
+fn category_name(doc: &Document, cat: &str) -> String {
+    doc.query::<(&daidalos_core::components::Category, &daidalos_core::components::Name)>()
+        .iter()
+        .find(|(c, _)| c.0 == cat)
+        .map(|(_, n)| n.0.clone())
+        .unwrap_or_default()
 }
 
 pub fn road(doc: &Document) -> Option<Road> {
@@ -193,6 +207,8 @@ pub fn road(doc: &Document) -> Option<Road> {
         volume,
         bridges,
         walls,
+        title: category_name(doc, PROJECT_TITLE),
+        note: category_name(doc, PROJECT_NOTE),
     })
 }
 

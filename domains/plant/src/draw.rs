@@ -23,6 +23,8 @@ pub const ORANGE: u32 = 0xc07020;
 pub struct Pen {
     pub d: Drawing,
     pub mm: f64,
+    /// 表題欄の工事名(`plant.add` の `meta` から。無ければ空)
+    pub project: String,
 }
 
 impl Pen {
@@ -30,7 +32,14 @@ impl Pen {
         Pen {
             d: Drawing::default(),
             mm: scale / 1000.0,
+            project: String::new(),
         }
+    }
+
+    /// 表題欄の工事名を、文書の `meta` から取る
+    pub fn with_doc(mut self, doc: &Document) -> Pen {
+        self.project = meta(doc, "title");
+        self
     }
 
     pub fn line(&mut self, c: u32, a: P2, b: P2, w: f64) {
@@ -150,6 +159,7 @@ impl Pen {
 
     /// 図枠と表題欄(内容の外接から余白をとる)
     pub fn title_block(&mut self, title: &str, no: &str, scale: f64) {
+        let project = self.project.clone();
         let (lo, hi) = self.d.bounds();
         let m = 14.0 * self.mm;
         let (lo, hi) = ([lo[0] - m, lo[1] - m - 22.0 * self.mm], [hi[0] + m, hi[1] + m]);
@@ -178,7 +188,7 @@ impl Pen {
             INK,
             [lo[0] + 2.0 * self.mm, lo[1] + 11.0 * self.mm],
             2.5,
-            "蒸留ユニット(daidalos plant・M14 受け入れ)",
+            &project,
             Anchor::Left,
         );
         self.text(
@@ -327,7 +337,7 @@ fn footprint(p: &mut Pen, it: &Item3, fill: u32, line: u32) {
 
 /// 配置図
 pub fn plot_plan(doc: &Document) -> Drawing {
-    let mut p = Pen::new(PLOT_SCALE);
+    let mut p = Pen::new(PLOT_SCALE).with_doc(doc);
     let its = items(doc);
     let (lo, hi) = extent(doc);
     let (bl_lo, bl_hi) = ([lo[0] - 4.0, lo[1] - 4.0], [hi[0] + 4.0, hi[1] + 4.0]);
@@ -429,7 +439,7 @@ pub fn plan_level(doc: &Document, level: &str) -> Option<Drawing> {
     let i = lv.iter().position(|l| l.0 == level)?;
     let (z0, z1) = (lv[i].1, lv.get(i + 1).map_or(lv[i].1 + 5.0, |n| n.1));
     let (band_lo, band_hi) = (z0 - 0.45, z1 - 0.2);
-    let mut p = Pen::new(PLAN_SCALE);
+    let mut p = Pen::new(PLAN_SCALE).with_doc(doc);
     let its = items(doc);
     let inb = |b: &Aabb| b.max[2] > band_lo && b.min[2] < band_hi;
     // この階にある要素の平面の外接(図枠・通り芯の寸法の位置に使う)
@@ -562,7 +572,7 @@ fn is_main_cls(c: &str) -> bool {
 
 /// 立面図(`dir` は s: 南から見る(x が右)、e: 東から見る(y が右))
 pub fn elevation(doc: &Document, dir: char) -> Drawing {
-    let mut p = Pen::new(PLAN_SCALE);
+    let mut p = Pen::new(PLAN_SCALE).with_doc(doc);
     let its = items(doc);
     let h = |b: &Aabb| -> (f64, f64) {
         if dir == 'e' {

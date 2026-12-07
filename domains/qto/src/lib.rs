@@ -1,8 +1,8 @@
 //! 積算 `dd.qto`: 数量ルール(component から数量を出す関数)・単価マスタ・工事費・版の比較・xlsx 出力。
 
 mod cmd;
-mod house;
 mod report;
+mod rules;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -16,6 +16,7 @@ use daidalos_testkit::{Diameter, Line, Section, Size};
 
 pub use cmd::{COMMANDS, Qto};
 pub use report::{center_panel, side_panel, to_xlsx};
+pub use rules::{Agg, Rule, RuleSet};
 
 /// 数量の出どころ
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -456,17 +457,28 @@ fn rc(c: &Ctx) -> Vec<Row> {
     out
 }
 
-/// 数量を拾う
+/// 数量を拾う(汎用ルールと、他のプラグインが足したルール)
 pub fn take(doc: &Document, section: &dyn Fn(ElementId) -> Option<String>) -> Vec<Row> {
+    take_with(doc, section, &[])
+}
+
+/// 数量を拾う。`sets`(`qto.rules` で読んだ規則表)のうち、モデルに当てはまるものも使う
+pub fn take_with(doc: &Document, section: &dyn Fn(ElementId) -> Option<String>, sets: &[RuleSet]) -> Vec<Row> {
     let c = Ctx { doc, section };
     let civil = skip_building(doc);
     let mut rows = if civil { Vec::new() } else { steel(&c) };
-    if !civil && house::is_house(doc) {
-        rows.extend(house::rows(&c));
+    let hit: Vec<&RuleSet> = sets.iter().filter(|s| !civil && s.applies(&c)).collect();
+    if hit.iter().any(|s| s.replaces_generic) {
+        for s in &hit {
+            rows.extend(s.rows(&c));
+        }
     } else {
         rows.extend(building(&c, civil));
         if !civil {
             rows.extend(arch(&c));
+        }
+        for s in &hit {
+            rows.extend(s.rows(&c));
         }
     }
     rows.extend(rc(&c));
@@ -503,6 +515,13 @@ pub fn parse_master(text: &str) -> Result<Master, String> {
         }
     }
     Ok(m)
+}
+
+impl Master {
+    /// `other` の単価で上書きして足す(規則表に付く単価など)
+    pub fn merge(&mut self, other: Master) {
+        self.price.extend(other.price);
+    }
 }
 
 pub fn builtin_master() -> Master {

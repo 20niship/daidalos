@@ -42,6 +42,9 @@ pub type P = [f64; 2];
 pub struct S {
     pub d: Drawing,
     pub t: f64,
+    /// 表題欄の工事名・脚注
+    pub title: String,
+    pub note: String,
 }
 
 impl S {
@@ -49,7 +52,16 @@ impl S {
         S {
             d: Drawing::default(),
             t,
+            title: String::new(),
+            note: String::new(),
         }
+    }
+
+    /// 工事名・脚注を `r` から取る
+    pub fn road(mut self, r: &Road) -> S {
+        self.title = r.title.clone();
+        self.note = r.note.clone();
+        self
     }
 
     /// 線(太さは紙の mm)
@@ -158,6 +170,7 @@ impl S {
     /// 枠と表題欄。図の範囲を囲む
     pub fn frame(&mut self, title: &str, no: &str, scale: &str) -> Vec<Item> {
         let t = self.t;
+        let (proj, foot) = (self.title.clone(), self.note.clone());
         let (lo, hi) = self.d.bounds();
         let (x0, x1) = (lo[0] - 14.0 * t, hi[0].max(lo[0] + 190.0 * t) + 40.0 * t);
         let (y1, y0) = (hi[1] + 14.0 * t, lo[1] - 50.0 * t);
@@ -173,7 +186,7 @@ impl S {
             INK_C,
             [bx + 3.0 * t, by + 28.0 * t],
             4.0,
-            "国道 M14 号 道路改良・橋梁架設工事(サンプル)",
+            &proj,
         );
         self.tl(GRAY, [bx + 3.0 * t, by + 16.0 * t], 2.5, "図名");
         self.tl(INK_C, [bx + 3.0 * t, by + 8.0 * t], 5.0, title);
@@ -185,7 +198,7 @@ impl S {
             GRAY,
             [x0 + 8.0 * t, y0 + 8.0 * t],
             2.5,
-            "daidalos 土木 (M14) 2026-12 作成 / 座標は m、標高は T.P.+ m",
+            &foot,
         );
         std::mem::take(&mut self.d.items)
     }
@@ -244,7 +257,7 @@ fn plan(doc: &daidalos_core::Document, r: &Road) -> Vec<Item> {
     use daidalos_core::ElementId;
     use daidalos_core::components::{Category, Kind, Name};
     use daidalos_testkit::{Diameter, Line, System};
-    let mut s = S::new(1.0);
+    let mut s = S::new(1.0).road(r);
     let t = s.t;
     let (lo, hi) = r.ground.bounds();
     // 等高線(1 m 細、5 m 太 + 標高)
@@ -453,7 +466,7 @@ fn plan(doc: &daidalos_core::Document, r: &Road) -> Vec<Item> {
 // ---------------------------------------------------------------- 縦断図(H 1:1000、V 1:200)
 
 fn profile(r: &Road) -> Vec<Item> {
-    let mut s = S::new(1.0);
+    let mut s = S::new(1.0).road(r);
     let t = s.t;
     let ve = 5.0;
     let sta: Vec<f64> = (0..=(r.align.length / 2.0).ceil() as usize)
@@ -685,7 +698,7 @@ fn profile(r: &Road) -> Vec<Item> {
 // ---------------------------------------------------------------- 横断図(1:100、全測点)
 
 fn cross(r: &Road) -> Vec<Item> {
-    let mut s = S::new(0.1);
+    let mut s = S::new(0.1).road(r);
     let (cw, cols) = (34.0, 5usize);
     // 行ごとに高さをそろえる(切土・盛土の高さ + 上の注記の余白)
     let span = |sc: &crate::section::Section| {
@@ -862,7 +875,7 @@ fn cross(r: &Road) -> Vec<Item> {
 // ---------------------------------------------------------------- 土工数量表・土積曲線
 
 fn earth(r: &Road) -> Vec<Item> {
-    let mut s = S::new(1.0);
+    let mut s = S::new(1.0).road(r);
     let v = &r.volume;
     let mut rows = vec![
         [
@@ -1002,7 +1015,7 @@ fn earth(r: &Road) -> Vec<Item> {
 // ---------------------------------------------------------------- 座標表・測点表
 
 fn table(r: &Road, doc: &daidalos_core::Document) -> Vec<Item> {
-    let mut s = S::new(1.0);
+    let mut s = S::new(1.0).road(r);
     let a = crate::alignment(doc).map(|x| x.1);
     s.tl(INK_C, [0.0, 10.0], 5.0, "IP 座標表・線形要素表");
     let mut ip = vec![

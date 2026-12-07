@@ -204,7 +204,7 @@ fn at_dist(pts: &[P2], mut s: f64) -> (P2, bool) {
 
 /// P&ID: 機器の記号(`Pid` の位置)、ライン(ライン番号・弁・流れの向き)、計器のバブル
 pub fn pid(doc: &Document) -> Drawing {
-    let mut p = Pen::new(1000.0);
+    let mut p = Pen::new(1000.0).with_doc(doc);
     let eq = equip_list(doc);
     let mut syms: BTreeMap<String, Sym> = BTreeMap::new();
     for e in &eq {
@@ -388,7 +388,7 @@ pub fn pid(doc: &Document) -> Drawing {
         INK,
         [-60.0, 175.0],
         6.0,
-        "P&ID 蒸留ユニット(フィード → 蒸留塔 → 製品・缶出)",
+        &format!("P&ID {}", meta(doc, "pid_title")),
         Anchor::Left,
     );
     p.title_block("配管計装系統図 P&ID", "PI-01", 1.0);
@@ -621,7 +621,7 @@ pub fn iso(doc: &Document, no: &str) -> Option<Drawing> {
         .into_iter()
         .find(|s| ext / (s / 1000.0) < 200.0)
         .unwrap_or(250.0);
-    let mut p = Pen::new(scale);
+    let mut p = Pen::new(scale).with_doc(doc);
     let m = p.mm;
     let od = od_mm(ll.dn) / 1e3;
     // 配管本体
@@ -795,7 +795,7 @@ pub fn iso(doc: &Document, no: &str) -> Option<Drawing> {
 
 /// 基礎伏図(基礎・柱脚アンカー・寸法・基礎リスト)
 pub fn foundation(doc: &Document) -> Drawing {
-    let mut p = Pen::new(PLAN_SCALE);
+    let mut p = Pen::new(PLAN_SCALE).with_doc(doc);
     let its = items(doc);
     let (lo, hi) = extent(doc);
     grids(&mut p, doc, lo, hi);
@@ -912,7 +912,7 @@ pub fn foundation(doc: &Document) -> Drawing {
 
 /// 鉄骨詳細図: 伏図(1 つの階)・柱脚詳細・梁接合詳細・部材表
 pub fn steel_detail(doc: &Document) -> Drawing {
-    let mut p = Pen::new(PLAN_SCALE);
+    let mut p = Pen::new(PLAN_SCALE).with_doc(doc);
     let its = items(doc);
     let lv = levels(doc);
     let (lo, hi) = ([-0.5, -0.5], [18.5, 12.5]);
@@ -1200,8 +1200,8 @@ pub fn steel_detail(doc: &Document) -> Drawing {
     p.d
 }
 
-fn sheet_table(title: &str, no: &str, heads: &[&str], rows: Vec<Vec<String>>, widths: &[f64]) -> Drawing {
-    let mut p = Pen::new(1000.0);
+fn sheet_table(doc: &Document, title: &str, no: &str, heads: &[&str], rows: Vec<Vec<String>>, widths: &[f64]) -> Drawing {
+    let mut p = Pen::new(1000.0).with_doc(doc);
     p.text(INK, [0.0, 8.0], 6.0, title, Anchor::Left);
     p.table([0.0, 0.0], heads, &rows, widths, 6.0);
     p.title_block(title, no, 1.0);
@@ -1226,6 +1226,7 @@ pub fn equip_sheet(doc: &Document) -> Drawing {
         })
         .collect();
     sheet_table(
+        doc,
         "機器リスト EQUIPMENT LIST",
         "LS-01",
         &[
@@ -1263,6 +1264,7 @@ pub fn lines_sheet(doc: &Document) -> Drawing {
         })
         .collect();
     sheet_table(
+        doc,
         "配管リスト LINE LIST",
         "LS-02",
         &[
@@ -1297,6 +1299,7 @@ pub fn mto_sheet(doc: &Document) -> Drawing {
         })
         .collect();
     sheet_table(
+        doc,
         "配管 MTO(材料集計)",
         "LS-03",
         &["品目", "規格", "DN", "数量", "単位", "質量 kg"],

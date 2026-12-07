@@ -187,8 +187,8 @@ cmd("arch.slab", name="アプローチ", points="7.5,-5 8.9,-5 8.9,-1.4 7.5,-1.4
 for k, p in {"S": (-3, -5, 7.5, -5), "S2": (8.9, -5, 13, -5), "E": (13, -5, 13, 11.5), "N": (-3, 11.5, 13, 11.5), "W": (-3, -5, -3, 11.5)}.items():
     wall(f"塀{k}", p, LG, "塀", 1.2, "塀")
 for k, p in {"S": (10.2, 3.0, 12.9, 3.0), "E": (12.9, 3.0, 12.9, 5.7), "N": (10.2, 5.7, 12.9, 5.7), "W": (10.2, 3.0, 10.2, 5.7)}.items():
-    wall(f"物置{k}", p, LG, "木外壁", 2.4, "外壁")
-cmd("arch.door", host="物置S", offset=1.35, width=1.2, height=2.0, swing="両")
+    wall(f"別棟物置{k}", p, LG, "木外壁", 2.4, "外壁")
+cmd("arch.door", host="別棟物置S", offset=1.35, width=1.2, height=2.0, swing="両")
 cmd("arch.roof", name="物置屋根(寄棟)", kind="Hip", level=LG, points="10.2,3.0 12.9,3.0 12.9,5.7 10.2,5.7", base=GL + 2.4, slope=0.35, eave=0.3, thickness=0.06)
 
 
@@ -461,6 +461,7 @@ cmd("el.sld")
 
 # ---- 積算(数量拾いと内訳つき概算) ----
 comment("積算: 数量拾い → 単価を適用(内訳は工種ごと)")
+cmd("qto.rules", path="examples/house/qto_rules.json")
 cmd("qto.take")
 cmd("qto.price", overhead=0.12)
 

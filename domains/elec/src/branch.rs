@@ -1,4 +1,4 @@
-//! 住宅の電気: 分電盤・分岐回路・コンセント/照明/スイッチの配置、回路表と幹線の計算、単線結線図。
+//! 低圧の分岐回路: 分電盤・分岐回路・コンセント/照明/スイッチの配置、回路表と幹線の計算、単線結線図。
 //! 単相 3 線式 100/200 V、引込は電力量計 → 主幹ブレーカ → 分電盤。工場の三相回路(`Circuit`)とは別に持つ。
 
 use daidalos_command::{CommandError, Exec};
@@ -118,7 +118,7 @@ pub fn device(cx: &mut Exec) -> R {
     cx.set(
         id,
         Equipment {
-            catalog_id: format!("house-{kind}"),
+            catalog_id: format!("elec-{kind}"),
             tag: tag.clone(),
             size,
         },
@@ -238,7 +238,7 @@ pub fn board(cx: &mut Exec) -> R {
             ok,
         });
     }
-    // 幹線: 住宅の需要率(最初の 10 kVA は 100%、超過分は 40%。内線規程の目安)
+    // 幹線: 低圧引込の需要率(最初の 10 kVA は 100%、超過分は 40%。内線規程の目安)
     let demand = connected.min(10_000.0) + (connected - 10_000.0).max(0.0) * 0.4;
     let main_a = *BREAKERS
         .iter()
@@ -290,8 +290,8 @@ pub fn board(cx: &mut Exec) -> R {
     Ok(json!({"message": msg, "branches": n, "ng": ng, "main_a": main_a, "demand_va": demand}))
 }
 
-/// 住宅の電気の要素があるか
-pub fn is_house(doc: &Document) -> bool {
+/// 分岐回路の器具があるか
+pub fn has_branch_model(doc: &Document) -> bool {
     doc.query::<&Device>().iter().next().is_some()
 }
 
@@ -348,7 +348,7 @@ pub fn panel(doc: &Document) -> Value {
             ]}]}),
         );
     }
-    json!({"type": "section", "title": "電気(住宅)", "children": ch})
+    json!({"type": "section", "title": "電気(低圧分岐)", "children": ch})
 }
 
 pub fn panel_wide(doc: &Document) -> Value {
@@ -376,7 +376,7 @@ pub fn sld(doc: &Document) -> Option<Vec<Item>> {
         ink,
         [0.0, 4.0],
         7.0,
-        "単線結線図(住宅 単相 3 線 100/200 V)",
+        "単線結線図(単相 3 線 100/200 V)",
         Anchor::Left,
     );
     // 引込から母線まで

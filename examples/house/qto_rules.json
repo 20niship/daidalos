@@ -1,0 +1,523 @@
+{
+ "id": "house",
+ "title": "木造住宅の数量ルール",
+ "when": [
+  {
+   "on": "wall",
+   "measure": "count"
+  },
+  {
+   "on": "member",
+   "measure": "count",
+   "cat": "土台"
+  }
+ ],
+ "replaces_generic": true,
+ "prices": "prices.csv",
+ "rules": [
+  {
+   "key": "floor.total",
+   "work": "面積",
+   "name": "延べ床面積(室の合計)",
+   "unit": "m²",
+   "origin": "derived",
+   "note": "室の面積の合計",
+   "agg": {
+    "on": "room",
+    "measure": "area"
+   }
+  },
+  {
+   "key": "wood.column",
+   "work": "木工事",
+   "name": "柱・小屋束(集成材・杉)",
+   "unit": "m³",
+   "origin": "model",
+   "note": "{v.n} 本・延べ {v.len:.0} m",
+   "agg": {
+    "on": "member",
+    "measure": "volume_rect",
+    "kinds": [
+     "column",
+     "beam"
+    ],
+    "cats": [
+     "管柱",
+     "通し柱",
+     "小屋束"
+    ]
+   }
+  },
+  {
+   "key": "wood.beam",
+   "work": "木工事",
+   "name": "土台・梁・桁・母屋・棟木",
+   "unit": "m³",
+   "origin": "model",
+   "note": "{v.n} 本・延べ {v.len:.0} m",
+   "agg": {
+    "on": "member",
+    "measure": "volume_rect",
+    "kinds": [
+     "column",
+     "beam"
+    ],
+    "not_cats": [
+     "管柱",
+     "通し柱",
+     "小屋束",
+     "垂木"
+    ]
+   }
+  },
+  {
+   "key": "wood.rafter",
+   "work": "木工事",
+   "name": "垂木 45×105",
+   "unit": "m³",
+   "origin": "model",
+   "note": "{v.n} 本・延べ {v.len:.0} m",
+   "agg": {
+    "on": "member",
+    "measure": "volume_rect",
+    "kinds": [
+     "column",
+     "beam"
+    ],
+    "cat": "垂木"
+   }
+  },
+  {
+   "key": "found.excavation",
+   "work": "基礎",
+   "name": "根切り",
+   "unit": "m³",
+   "origin": "derived",
+   "note": "根切り面積 {a:.1} m² × 深さ {top:.2} − {bot:.2} m",
+   "vars": {
+    "a": {
+     "on": "slab",
+     "measure": "hole_area",
+     "cat": "地盤"
+    },
+    "top": {
+     "on": "slab",
+     "measure": "max_top",
+     "cat": "地盤"
+    },
+    "bot": {
+     "on": "slab",
+     "measure": "min_bottom",
+     "cat": "砕石"
+    }
+   },
+   "expr": "a*(top-bot)"
+  },
+  {
+   "key": "found.gravel",
+   "work": "基礎",
+   "name": "砕石 t100",
+   "unit": "m³",
+   "origin": "model",
+   "note": "地業",
+   "agg": {
+    "on": "slab",
+    "measure": "volume",
+    "cat": "砕石"
+   }
+  },
+  {
+   "key": "found.lean",
+   "work": "基礎",
+   "name": "捨てコンクリート t50",
+   "unit": "m³",
+   "origin": "model",
+   "note": "地業",
+   "agg": {
+    "on": "slab",
+    "measure": "volume",
+    "cat": "捨てコン"
+   }
+  },
+  {
+   "key": "found.concrete",
+   "work": "基礎",
+   "name": "ベタ基礎 コンクリート Fc24",
+   "unit": "m³",
+   "origin": "model",
+   "note": "底盤 + 立上り(延べ {stand:.1} m)",
+   "vars": {
+    "s": {
+     "on": "slab",
+     "measure": "volume",
+     "cat": "基礎"
+    },
+    "w": {
+     "on": "wall",
+     "measure": "volume",
+     "cat": "基礎"
+    },
+    "stand": {
+     "on": "wall",
+     "measure": "length",
+     "cat": "基礎"
+    }
+   },
+   "expr": "s+w"
+  },
+  {
+   "key": "found.formwork",
+   "work": "基礎",
+   "name": "基礎 型枠",
+   "unit": "m²",
+   "origin": "derived",
+   "note": "立上りの両面 + 底盤の側面",
+   "vars": {
+    "e": {
+     "on": "slab",
+     "measure": "edge_area",
+     "cat": "基礎"
+    },
+    "w": {
+     "on": "wall",
+     "measure": "area",
+     "cat": "基礎"
+    }
+   },
+   "expr": "e+w*2"
+  },
+  {
+   "key": "rebar.D{dia}",
+   "work": "鉄筋",
+   "name": "異形鉄筋 D{dia}(加工・組立共)",
+   "unit": "t",
+   "origin": "model",
+   "note": "延べ {len:.0} m(配筋の要素から)",
+   "agg": {
+    "on": "rebar",
+    "measure": "mass_t",
+    "not_label_prefix": "アンカー"
+   },
+   "group_by": [
+    "dia"
+   ]
+  },
+  {
+   "key": "anchor.bolt",
+   "work": "基礎",
+   "name": "アンカーボルト M12 L=350",
+   "unit": "本",
+   "origin": "model",
+   "note": "立上りの天端、2.0 m 以下ごと",
+   "agg": {
+    "on": "rebar",
+    "measure": "line_count",
+    "label_prefix": "アンカー"
+   }
+  },
+  {
+   "key": "ext.siding",
+   "work": "外装",
+   "name": "窯業系サイディング t16 + 断熱 + 透湿防水シート",
+   "unit": "m²",
+   "origin": "model",
+   "note": "外壁の面積 − 開口",
+   "agg": {
+    "on": "wall",
+    "measure": "net_area",
+    "cat": "外壁",
+    "not_name_prefix": [
+     "別棟"
+    ]
+   }
+  },
+  {
+   "key": "int.wall",
+   "work": "内装",
+   "name": "壁 PB t12.5 + クロス(両面)",
+   "unit": "m²",
+   "origin": "derived",
+   "note": "内壁は両面、外壁は室内側 1 面",
+   "vars": {
+    "i": {
+     "on": "wall",
+     "measure": "net_area",
+     "cat": "内壁"
+    },
+    "e": {
+     "on": "wall",
+     "measure": "net_area",
+     "cat": "外壁",
+     "not_name_prefix": [
+      "別棟"
+     ]
+    }
+   },
+   "expr": "i*2+e"
+  },
+  {
+   "key": "roof.hip",
+   "work": "屋根",
+   "name": "寄棟屋根 ガルバリウム鋼板 縦葺き",
+   "unit": "m²",
+   "origin": "model",
+   "note": "勾配・軒の出は屋根の要素から",
+   "agg": {
+    "on": "roof",
+    "measure": "sloped_area",
+    "roof_kind": "hip"
+   }
+  },
+  {
+   "key": "roof.gable",
+   "work": "屋根",
+   "name": "切妻屋根 ガルバリウム鋼板 縦葺き",
+   "unit": "m²",
+   "origin": "model",
+   "note": "勾配・軒の出は屋根の要素から",
+   "agg": {
+    "on": "roof",
+    "measure": "sloped_area",
+    "roof_kind": "gable"
+   }
+  },
+  {
+   "key": "int.floor",
+   "work": "内装",
+   "name": "床仕上げ(フローリング・畳・タイル等)",
+   "unit": "m²",
+   "origin": "derived",
+   "note": "室の仕上げから",
+   "agg": {
+    "on": "room",
+    "measure": "area",
+    "has_floor_finish": true
+   }
+  },
+  {
+   "key": "int.ceiling",
+   "work": "内装",
+   "name": "天井 PB t9.5 + クロス",
+   "unit": "m²",
+   "origin": "derived",
+   "note": "室の仕上げから",
+   "agg": {
+    "on": "room",
+    "measure": "area",
+    "has_ceiling_finish": true
+   }
+  },
+  {
+   "key": "sash.window",
+   "work": "建具",
+   "name": "アルミ樹脂複合サッシ(複層ガラス) {w}×{h}",
+   "unit": "か所",
+   "origin": "model",
+   "note": "建具表の符号の数",
+   "agg": {
+    "on": "opening",
+    "measure": "count",
+    "opening_kind": [
+     "window"
+    ]
+   },
+   "group_by": [
+    "w",
+    "h"
+   ]
+  },
+  {
+   "key": "door.entrance",
+   "work": "建具",
+   "name": "玄関・勝手口ドア(断熱) {w}×{h}",
+   "unit": "か所",
+   "origin": "model",
+   "note": "建具表の符号の数",
+   "agg": {
+    "on": "opening",
+    "measure": "count",
+    "not_opening_kind": [
+     "window"
+    ],
+    "min_width": 0.95
+   },
+   "group_by": [
+    "w",
+    "h"
+   ]
+  },
+  {
+   "key": "door.inside",
+   "work": "建具",
+   "name": "室内ドア {w}×{h}",
+   "unit": "か所",
+   "origin": "model",
+   "note": "建具表の符号の数",
+   "agg": {
+    "on": "opening",
+    "measure": "count",
+    "not_opening_kind": [
+     "window"
+    ],
+    "max_width": 0.95
+   },
+   "group_by": [
+    "w",
+    "h"
+   ]
+  },
+  {
+   "key": "stair",
+   "work": "木工事",
+   "name": "階段(木製ストレート)",
+   "unit": "か所",
+   "origin": "model",
+   "note": "段数・寸法は階段の要素から",
+   "agg": {
+    "on": "stair",
+    "measure": "count"
+   }
+  },
+  {
+   "key": "balcony",
+   "work": "外装",
+   "name": "バルコニー(FRP 防水)",
+   "unit": "m²",
+   "origin": "model",
+   "note": "",
+   "agg": {
+    "on": "slab",
+    "measure": "area",
+    "cat": "バルコニー"
+   }
+  },
+  {
+   "key": "exterior.paving",
+   "work": "外構",
+   "name": "駐車場・アプローチ(土間コンクリート)",
+   "unit": "m²",
+   "origin": "model",
+   "note": "",
+   "agg": {
+    "on": "slab",
+    "measure": "area",
+    "cat": "外構"
+   }
+  },
+  {
+   "key": "exterior.fence",
+   "work": "外構",
+   "name": "ブロック塀 H1200",
+   "unit": "m",
+   "origin": "model",
+   "note": "",
+   "agg": {
+    "on": "wall",
+    "measure": "length",
+    "cat": "塀"
+   }
+  },
+  {
+   "key": "pipe.{sys}",
+   "work": "設備",
+   "name": "{sys}配管 φ{dia}",
+   "unit": "m",
+   "origin": "model",
+   "note": "モデルの配管・ダクトの長さ",
+   "agg": {
+    "on": "run",
+    "measure": "length",
+    "kinds": [
+     "pipe"
+    ]
+   },
+   "group_by": [
+    "sys",
+    "dia"
+   ]
+  },
+  {
+   "key": "duct.{sys}",
+   "work": "設備",
+   "name": "{sys}ダクト φ{dia}",
+   "unit": "m",
+   "origin": "model",
+   "note": "モデルの配管・ダクトの長さ",
+   "agg": {
+    "on": "run",
+    "measure": "length",
+    "kinds": [
+     "duct"
+    ]
+   },
+   "group_by": [
+    "sys",
+    "dia"
+   ]
+  },
+  {
+   "key": "fixture.{g}",
+   "work": "設備",
+   "name": "{label}",
+   "unit": "台",
+   "origin": "model",
+   "note": "",
+   "agg": {
+    "on": "equipment",
+    "measure": "count",
+    "catalog_prefix": "fixture-"
+   },
+   "group_by": [
+    "g"
+   ],
+   "labels": {
+    "kitchen": "システムキッチン",
+    "basin": "洗面化粧台",
+    "toilet": "便器(温水洗浄便座つき)",
+    "bath": "ユニットバス 1616",
+    "washer": "洗濯機パン・水栓",
+    "heater": "ヒートポンプ給湯機(370 L)",
+    "aircon": "ルームエアコン(室内機)",
+    "outdoor": "ルームエアコン(室外機)",
+    "hex": "全熱交換換気ユニット"
+   }
+  },
+  {
+   "key": "elec.{g}",
+   "work": "電気",
+   "name": "{label}",
+   "unit": "個",
+   "origin": "model",
+   "note": "",
+   "agg": {
+    "on": "device",
+    "measure": "count"
+   },
+   "group_by": [
+    "g"
+   ],
+   "labels": {
+    "outlet": "コンセント・専用回路の端末",
+    "light": "照明器具(LED)",
+    "switch": "スイッチ",
+    "panel": "分電盤(主幹 + 分岐)"
+   },
+   "units": {
+    "light": "灯",
+    "panel": "面"
+   }
+  },
+  {
+   "key": "elec.wire",
+   "work": "電気",
+   "name": "VVF 電線(分岐回路、実長)",
+   "unit": "m",
+   "origin": "derived",
+   "note": "盤から最遠の器具までの長さ × 1.2 を回路ごとに",
+   "agg": {
+    "on": "branch",
+    "measure": "length"
+   }
+  }
+ ]
+}

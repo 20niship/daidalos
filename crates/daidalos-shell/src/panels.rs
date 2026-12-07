@@ -5,20 +5,20 @@ use serde_json::json;
 
 use crate::app::{Bottom, Shell, implemented};
 
-/// モックの Python サンプル 4 本(`examples/scripts/`)。コンソールには `dd` と `doc`(= `dd.active()`)が入っている
+/// モックの Python サンプル 4 本(`crates/daidalos-shell/samples/`)。コンソールには `dd` と `doc`(= `dd.active()`)が入っている
 pub(crate) const PY_SAMPLES: [(&str, &str); 4] = [
-    ("1 クエリと集計", include_str!("../../../examples/scripts/01_query.py")),
+    ("1 クエリと集計", include_str!("../samples/01_query.py")),
     (
         "2 トランザクションで変更",
-        include_str!("../../../examples/scripts/02_transaction.py"),
+        include_str!("../samples/02_transaction.py"),
     ),
     (
         "3 コマンドを登録",
-        include_str!("../../../examples/scripts/03_command.py"),
+        include_str!("../samples/03_command.py"),
     ),
     (
         "4 選択への処理",
-        include_str!("../../../examples/scripts/04_selection.py"),
+        include_str!("../samples/04_selection.py"),
     ),
 ];
 use crate::icons;

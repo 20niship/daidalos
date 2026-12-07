@@ -14,7 +14,7 @@ pub const EQUIP_CLASSES: [&str; 8] = ["column", "reactor", "tank", "hx", "hdrum"
 
 pub fn cls_label(cls: &str) -> &'static str {
     match cls {
-        "column" => "蒸留塔",
+        "column" => "塔",
         "reactor" => "反応器",
         "tank" => "タンク",
         "hx" => "熱交換器",

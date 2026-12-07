@@ -105,3 +105,12 @@ pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
         roll: s.roll,
     })
 }
+
+/// 図面の表題欄などに出す文書の情報(`plant.add` の `meta` の attrs。title・pid_title)。無ければ空
+pub fn meta(doc: &Document, key: &str) -> String {
+    doc.query::<&Part>()
+        .iter()
+        .find(|p| p.cls == "meta")
+        .and_then(|p| p.attrs.get(key).cloned())
+        .unwrap_or_default()
+}

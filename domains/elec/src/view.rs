@@ -54,8 +54,8 @@ fn pct(v: f64) -> String {
 
 /// 左のサイドパネル: 受電・変圧器ごとの負荷・負荷率
 pub fn summary_panel(doc: &Document) -> Value {
-    if crate::house::is_house(doc) {
-        return crate::house::panel(doc);
+    if crate::branch::has_branch_model(doc) {
+        return crate::branch::panel(doc);
     }
     let d = distribution(doc);
     let mut ch: Vec<Value> = Vec::new();
@@ -127,8 +127,8 @@ pub fn panel_rows(doc: &Document) -> Vec<Vec<String>> {
 
 /// 右の表: 変圧器の一覧
 pub fn panel(doc: &Document) -> Value {
-    if crate::house::is_house(doc) {
-        return crate::house::panel(doc);
+    if crate::branch::has_branch_model(doc) {
+        return crate::branch::panel(doc);
     }
     let d = distribution(doc);
     if d.groups.is_empty() {
@@ -154,8 +154,8 @@ pub fn panel(doc: &Document) -> Value {
 
 /// 下の表(広い): 変圧器の一覧と回路表
 pub fn panel_wide(doc: &Document) -> Value {
-    if crate::house::is_house(doc) {
-        return crate::house::panel_wide(doc);
+    if crate::branch::has_branch_model(doc) {
+        return crate::branch::panel_wide(doc);
     }
     let mut v = panel(doc);
     let rows = panel_rows(doc);
@@ -227,7 +227,7 @@ pub fn xlsx(doc: &Document, path: &str) -> Result<(), String> {
 pub fn sheet(doc: &Document, kind: &str) -> Option<Vec<Item>> {
     let (k, arg) = kind.split_once(':').unwrap_or((kind, ""));
     match k {
-        "sld" if crate::house::is_house(doc) => crate::house::sld(doc),
+        "sld" if crate::branch::has_branch_model(doc) => crate::branch::sld(doc),
         "sld" => sld(doc),
         "coord" => coord(doc, arg.parse().unwrap_or(0)),
         "light" => light(doc),

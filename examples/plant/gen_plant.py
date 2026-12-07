@@ -555,6 +555,9 @@ def grids():
 
 
 def main():
+    emit({"op": "meta", "attrs": {"title": "蒸留ユニット(daidalos plant・M14 受け入れ)",
+                                  "pid_title": "蒸留ユニット(フィード → 蒸留塔 → 製品・缶出)"}})
+    flush("図面情報")
     grids()
     structure()
     rack()
