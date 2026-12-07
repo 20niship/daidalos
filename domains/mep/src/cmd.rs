@@ -14,7 +14,8 @@ use crate::phys::*;
 use crate::route::{Opts, route};
 use crate::{DuctCalc, HvacLoad, Load, MepClash, Terminal, hvac};
 
-pub const COMMANDS: [&str; 9] = [
+pub const COMMANDS: [&str; 10] = [
+    "mep.fixture",
     "mep.duct",
     "mep.pipe",
     "mep.terminal",
@@ -65,6 +66,7 @@ fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
 impl Handler for Mep {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
         match command {
+            "mep.fixture" => fixture(cx),
             "mep.duct" => duct(cx),
             "mep.pipe" => pipe(cx),
             "mep.terminal" => terminal(cx),
@@ -90,6 +92,83 @@ impl Handler for Mep {
             _ => Err(CommandError::NotImplemented(command.into())),
         }
     }
+}
+
+/// 器具・機器の寸法 幅 × 奥行 × 高さ(m)、取付高さ(m)、カテゴリ
+fn fixture_spec(kind: &str) -> Option<([f64; 3], f64, &'static str, &'static str)> {
+    Some(match kind {
+        "kitchen" => ([2.55, 0.65, 0.85], 0.0, "衛生器具", "キッチン"),
+        "basin" => ([0.75, 0.55, 0.85], 0.0, "衛生器具", "洗面台"),
+        "toilet" => ([0.4, 0.7, 0.8], 0.0, "衛生器具", "便器"),
+        "bath" => ([1.6, 1.6, 2.2], 0.0, "衛生器具", "ユニットバス"),
+        "washer" => ([0.64, 0.6, 1.0], 0.0, "衛生器具", "洗濯機"),
+        "heater" => ([0.75, 0.45, 1.9], 0.0, "給湯機器", "給湯器(ヒートポンプ貯湯)"),
+        "aircon" => ([0.8, 0.25, 0.3], 2.0, "空調機器", "エアコン室内機"),
+        "outdoor" => ([0.8, 0.3, 0.6], 0.0, "空調機器", "エアコン室外機"),
+        "hex" => ([0.9, 0.5, 0.3], 0.0, "空調機器", "全熱交換換気ユニット"),
+        _ => return None,
+    })
+}
+
+/// 衛生器具・空調機器を置く(箱で表す。`Equipment` として置くので 3D・IFC・積算に出る)
+fn fixture(cx: &mut Exec) -> R {
+    let Some(kind) = text(cx, "kind") else {
+        return fail("kind が必要です(kitchen / basin / toilet / bath / washer / heater / aircon / outdoor / hex)");
+    };
+    let Some((size, mount, cat, label)) = fixture_spec(&kind) else {
+        return fail(format!(
+            "kind {kind} は kitchen / basin / toilet / bath / washer / heater / aircon / outdoor / hex のどれかです"
+        ));
+    };
+    let (Some(x), Some(y)) = (num(cx, "x"), num(cx, "y")) else {
+        return fail("x・y(m)が必要です");
+    };
+    let lv = text(cx, "level");
+    let (lid, lz) = cx
+        .doc()
+        .query::<(
+            &ElementId,
+            &Kind,
+            &daidalos_core::components::Name,
+            &daidalos_core::components::Elevation,
+        )>()
+        .iter()
+        .filter(|(_, k, n, _)| **k == Kind::Level && lv.as_ref().is_none_or(|l| *l == n.0))
+        .map(|(i, _, _, e)| (*i, e.0))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .ok_or_else(|| CommandError::Failed("レベルがありません(level の名前を確かめてください)".into()))?;
+    let z = lz + num(cx, "z").unwrap_or(mount);
+    let rot = num(cx, "rot").unwrap_or(0.0).to_radians();
+    let tag = text(cx, "name").unwrap_or_else(|| {
+        let n = cx
+            .doc()
+            .query::<&daidalos_factory::Equipment>()
+            .iter()
+            .filter(|e| e.catalog_id == format!("house-{kind}"))
+            .count()
+            + 1;
+        format!("{label} #{n}")
+    });
+    let id = cx.create(Some(Kind::Equipment), &tag, cat, Some(lid))?;
+    cx.set(
+        id,
+        daidalos_core::components::Transform {
+            translation: [x, y, z],
+            rotation_z: rot,
+        },
+    )?;
+    cx.set(
+        id,
+        daidalos_factory::Equipment {
+            catalog_id: format!("house-{kind}"),
+            tag: tag.clone(),
+            size,
+        },
+    )?;
+    if let Some(s) = text(cx, "system") {
+        cx.set(id, System(s))?;
+    }
+    Ok(json!({"message": format!("{tag} を ({x:.2}, {y:.2}, {z:.2}) に配置"), "id": id.0}))
 }
 
 fn duct(cx: &mut Exec) -> R {
@@ -138,7 +217,15 @@ fn pipe(cx: &mut Exec) -> R {
     let sys = text(cx, "system").unwrap_or_else(|| "冷却水".into());
     let d = num(cx, "diameter").unwrap_or(80.0);
     let name = text(cx, "name").unwrap_or_else(|| format!("{sys} {d:.0}A"));
-    let id = cx.create(Some(Kind::Pipe), &name, "配管", None)?;
+    // 住宅の系統は系統ごとのカテゴリ(色・表示の切り替え単位)にする
+    let cat = match sys.as_str() {
+        "給水" => "給水管",
+        "給湯" => "給湯管",
+        "排水" => "排水管",
+        "冷媒" => "冷媒管",
+        _ => "配管",
+    };
+    let id = cx.create(Some(Kind::Pipe), &name, cat, None)?;
     cx.set(id, Line { start: p0, end: p1 })?;
     cx.set(id, Diameter(d / 1e3))?;
     cx.set(id, System(sys.clone()))?;

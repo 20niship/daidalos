@@ -3,12 +3,14 @@
 
 mod calc;
 mod cmd;
+mod house;
 mod light;
 mod model;
 mod view;
 
 pub use calc::*;
 pub use cmd::{COMMANDS, Elec};
+pub use house::{Branch, Device, Feeder, is_house as is_house_electrical};
 pub use light::{LightResult, lux_at};
 pub use model::*;
 pub use view::{panel, panel_rows, panel_wide, sheet, summary_panel, xlsx};

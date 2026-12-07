@@ -12,7 +12,8 @@ use daidalos_view::ViewState;
 use serde_json::{Value, json};
 
 /// 実装しているコマンド
-pub const COMMANDS: [&str; 9] = [
+pub const COMMANDS: [&str; 10] = [
+    "io.drawings",
     "io.ifc",
     "io.ifc.import",
     "io.landxml",
@@ -197,6 +198,26 @@ impl Io {
                     num("scale", 200.0),
                     &out_path(args, "daidalos.dxf"),
                 )?
+            }
+            "io.drawings" => {
+                let dir = match arg_str(args, "dir") {
+                    "" => export_dir().join("drawings"),
+                    d => PathBuf::from(d),
+                };
+                let scale = args.get("scale").and_then(Value::as_f64).unwrap_or(100.0);
+                let fmts = match arg_str(args, "formats") {
+                    "" => "svg,dxf,pdf",
+                    f => f,
+                };
+                let formats: Vec<&str> = fmts.split(',').map(str::trim).collect();
+                let (n, names) = crate::drawings::write_all(doc, &geom, scale, &dir, &formats)?;
+                format!(
+                    "図面一式 {} 枚({}・縮尺 1:{scale:.0})を {} に書き出しました(ファイル {n} 個): {}",
+                    names.len(),
+                    fmts,
+                    dir.display(),
+                    names.join(" / ")
+                )
             }
             "io.ifc.import" => {
                 let p = arg_str(args, "path");

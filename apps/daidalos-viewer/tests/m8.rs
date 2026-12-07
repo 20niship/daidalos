@@ -62,7 +62,7 @@ fn 平面図のクリックで壁を描き_通り芯の交点にスナップす�
     app.run_line("key Ctrl Y").unwrap();
     app.run_line("key Ctrl Y").unwrap();
     app.run_line("select 壁 1").unwrap();
-    app.run_line(r#"cmd arch.door {"offset": 3.0}"#).unwrap();
+    app.run_line(r#"cmd arch.door {"offset": 6.0}"#).unwrap();
     app.run_line(r#"cmd arch.sectionview {"x0": 5.0, "y0": -2.0, "x1": 5.0, "y1": 10.0}"#)
         .unwrap();
     assert!(app.section_cut.is_some());

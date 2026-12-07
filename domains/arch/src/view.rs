@@ -74,10 +74,17 @@ const INK: [f32; 4] = [0.11, 0.13, 0.15, 1.0];
 const ROOM: [f32; 4] = [0.62, 0.78, 0.95, 0.35];
 
 /// 平面図に重ねる項目。室(塗り・名前・面積)を壁の下に、建具の記号(ドアの開き・符号)を壁の上に置く。`scale` は縮尺の分母
-pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
+/// 要素が `elevation` のレベルに載っているか(レベルのない要素はどの階にも出す)
+fn on_level(doc: &Document, id: ElementId, elevation: f64) -> bool {
+    doc.get::<daidalos_core::components::Level>(id)
+        .and_then(|l| doc.get::<daidalos_core::components::Elevation>(l.0))
+        .is_none_or(|e| (e.0 - elevation).abs() < 1e-6)
+}
+
+pub fn plan_items(doc: &Document, scale: f64, elevation: f64) -> (Vec<Item>, Vec<Item>) {
     let mm = scale / 1000.0;
     let (mut under, mut over) = (Drawing::default(), Drawing::default());
-    for (id, name, area, _, _) in rooms(doc) {
+    for (id, name, area, _, _) in rooms(doc).into_iter().filter(|r| on_level(doc, r.0, elevation)) {
         let Some(r) = doc.get::<RoomDef>(id) else { continue };
         under.fill(Some(id), ROOM, vec![r.boundary.clone()]);
         let n = r.boundary.len() as f64;
@@ -96,6 +103,9 @@ pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
     }
     for (id, o) in doc.query::<(&ElementId, &OpeningDef)>().iter() {
         let Some(w) = doc.get::<WallDef>(o.host) else { continue };
+        if !on_level(doc, o.host, elevation) {
+            continue;
+        }
         let l = w.length().max(1e-9);
         let d = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
         let n = [-d[1], d[0]];

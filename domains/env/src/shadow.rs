@@ -32,6 +32,33 @@ pub fn building(doc: &Document) -> Option<Building> {
         pts.push([l.end[0], l.end[1]]);
         h = h.max(l.start[2].max(l.end[2]) + s.0[2]);
     }
+    // 住宅: 意匠の外壁(別棟の物置を除く)と屋根の棟の高さ
+    for (w, c, n) in doc
+        .query::<(
+            &daidalos_arch::WallDef,
+            &daidalos_core::components::Category,
+            &daidalos_core::components::Name,
+        )>()
+        .iter()
+    {
+        if c.0 == "外壁" && !n.0.starts_with("物置") {
+            pts.push(w.start);
+            pts.push(w.end);
+            h = h.max(w.base + w.height);
+        }
+    }
+    for r in doc.query::<&daidalos_arch::RoofDef>().iter() {
+        if r.base > 2.0 {
+            let (lo, hi) = r.outline.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |a, p| {
+                (
+                    [a.0[0].min(p[0]), a.0[1].min(p[1])],
+                    [a.1[0].max(p[0]), a.1[1].max(p[1])],
+                )
+            });
+            let span = (hi[0] - lo[0]).min(hi[1] - lo[1]) + 2.0 * r.eave;
+            h = h.max(r.base + r.slope * span / 2.0);
+        }
+    }
     (pts.len() >= 3 && h > 0.0).then(|| Building {
         hull: hull(pts),
         height: h,

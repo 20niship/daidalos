@@ -362,6 +362,8 @@ fn class_and_type(kind: Kind, door_like_window: bool, has_system: bool) -> Optio
         Kind::Wall => ("IFCWALL", "NOTDEFINED"),
         Kind::Slab => ("IFCSLAB", "FLOOR"),
         Kind::Roof => ("IFCROOF", "NOTDEFINED"),
+        Kind::Stair => ("IFCSTAIR", "STRAIGHT_RUN_STAIR"),
+        Kind::Rebar => ("IFCREINFORCINGBAR", "MAIN"),
         Kind::Opening if door_like_window => ("IFCWINDOW", "WINDOW"),
         Kind::Opening => ("IFCDOOR", "DOOR"),
         Kind::Duct => ("IFCDUCTSEGMENT", "RIGIDSEGMENT"),
@@ -388,6 +390,10 @@ fn camel(c: &str) -> String {
         "IfcSlab",
         "IFCROOF",
         "IfcRoof",
+        "IFCSTAIR",
+        "IfcStair",
+        "IFCREINFORCINGBAR",
+        "IfcReinforcingBar",
         "IFCWINDOW",
         "IfcWindow",
         "IFCDOOR",
@@ -565,6 +571,13 @@ pub fn export_ifc(
             "IFCDOOR" | "IFCWINDOW" => {
                 let (w, h) = opening.unwrap_or_default();
                 args.extend([A::F(h), A::F(w), A::E(predef), A::E("NOTDEFINED"), A::N]);
+            }
+            // 鉄筋: 鋼種・公称径・断面積・長さ・種別・表面
+            "IFCREINFORCINGBAR" => {
+                let dia = doc
+                    .get::<daidalos_testkit::Diameter>(id)
+                    .map_or(A::N, |d| A::F(d.0 * 1e3));
+                args.extend([A::N, dia, A::N, A::N, A::E(predef), A::N]);
             }
             _ => args.push(A::E(predef)),
         }

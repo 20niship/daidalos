@@ -2,6 +2,7 @@
 
 pub mod cad;
 pub mod commands;
+pub mod drawings;
 pub mod dxf;
 pub mod export;
 pub mod gltf;

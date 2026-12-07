@@ -59,8 +59,8 @@ fn mock_plugins_all_registered() {
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep)
-    assert_eq!(h.registry().len(), 153);
+    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + 住宅(arch 4・struct 3)+ 機械(mech 11)
+    assert_eq!(h.registry().len(), 164);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -88,6 +88,11 @@ fn mock_plugins_all_registered() {
     assert_eq!(
         h.conflicts(),
         [
+            // 住宅の器具(衛生器具・電気器具)は工場の設備と同じ Equipment・Transform を置き、系統(System)は設備と電気が書く
+            Conflict::Write {
+                component: "Equipment".into(),
+                plugins: vec!["dd.elec".into(), "dd.factory".into(), "dd.mep".into()]
+            },
             // ダクトも構造の部材も Line(両端)を書く
             Conflict::Write {
                 component: "Line".into(),
@@ -96,6 +101,14 @@ fn mock_plugins_all_registered() {
             Conflict::Write {
                 component: "Section".into(),
                 plugins: vec!["dd.struct".into(), "acme.beam-opt".into()]
+            },
+            Conflict::Write {
+                component: "System".into(),
+                plugins: vec!["dd.elec".into(), "dd.mep".into()]
+            },
+            Conflict::Write {
+                component: "Transform".into(),
+                plugins: vec!["dd.elec".into(), "dd.factory".into(), "dd.mep".into()]
             }
         ]
     );
@@ -304,8 +317,8 @@ fn disabling_removes_contributions() {
     let mut h = Host::load(&roots());
     let n = h.registry().len();
     h.set_enabled("dd.struct", false).unwrap();
-    // dd.struct の 8 つと、依存する acme.beam-opt の 2 つが消える
-    assert_eq!(h.registry().len(), n - 11);
+    // dd.struct の 11 と、依存する acme.beam-opt の 2 つが消える
+    assert_eq!(h.registry().len(), n - 14);
     assert!(h.registry().get("struct.beam").is_none());
     assert!(h.registry().get("acme.beam-opt.run").is_none());
     assert_eq!(
@@ -316,7 +329,12 @@ fn disabling_removes_contributions() {
     assert!(h.menus().iter().all(|(p, _)| *p != "dd.struct"));
     // ほかのワークスペースの arch.sectionview の構造タブ分のメニューは dd.arch のものなので残る
     assert!(h.menus().iter().any(|(_, m)| m.at == "ribbon/struct/図面"));
-    assert!(h.conflicts().is_empty());
+    // 構造が無効になれば Line・Section の書き込みの衝突は消える(住宅の器具の衝突は残る)
+    assert!(
+        h.conflicts()
+            .iter()
+            .all(|c| !matches!(c, Conflict::Write { component, .. } if component == "Line" || component == "Section"))
+    );
     let mut doc = Document::new();
     assert!(
         h.execute(
@@ -496,7 +514,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 153 + 1000);
+    assert_eq!(h.registry().len(), 164 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

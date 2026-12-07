@@ -255,7 +255,8 @@ impl Shell {
     fn categories(&mut self, ui: &mut Ui, t: &Theme) {
         let mut toggle = None;
         subhead(ui, t, "Shift+1〜6 と同じ切り替え");
-        for c in daidalos_viewer::CATEGORIES {
+        for c in &self.app.categories() {
+            let c: &str = c;
             let (r, resp) = st::row(ui, st::H_ROW, Sense::click());
             let on = !self.app.view.hidden_categories.contains(c);
             let p = ui.painter();
@@ -282,11 +283,11 @@ impl Shell {
                 Some(t.line.color()),
             );
             if resp.clicked() {
-                toggle = Some(c);
+                toggle = Some(c.to_string());
             }
         }
         if let Some(c) = toggle {
-            self.app.view.toggle_category(c);
+            self.app.view.toggle_category(&c);
             self.app.plan = None;
         }
     }

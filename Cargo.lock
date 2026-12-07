@@ -1312,6 +1312,7 @@ dependencies = [
 name = "daidalos-env"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
@@ -1361,12 +1362,14 @@ version = "0.1.0"
 dependencies = [
  "acadrust",
  "cfb",
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-dag",
  "daidalos-geom",
  "daidalos-job",
+ "daidalos-mep",
  "daidalos-store",
  "daidalos-testkit",
  "daidalos-view",
@@ -1421,10 +1424,12 @@ dependencies = [
 name = "daidalos-mep"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-elec",
+ "daidalos-factory",
  "daidalos-geom",
  "daidalos-testkit",
  "daidalos-view",
@@ -1468,9 +1473,12 @@ dependencies = [
 name = "daidalos-qto"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
+ "daidalos-elec",
+ "daidalos-factory",
  "daidalos-struct",
  "daidalos-testkit",
  "rust_xlsxwriter",
@@ -1568,6 +1576,7 @@ dependencies = [
 name = "daidalos-struct"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",

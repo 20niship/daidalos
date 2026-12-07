@@ -26,6 +26,10 @@ pub enum Kind {
     Equipment,
     Pipe,
     Duct,
+    /// 階段(意匠)
+    Stair,
+    /// 鉄筋・アンカーボルトのまとまり(配筋)
+    Rebar,
 }
 
 /// 要素が属するレベル要素

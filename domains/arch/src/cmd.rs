@@ -14,7 +14,11 @@ use crate::room;
 use crate::snap::snap;
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 11] = [
+pub const COMMANDS: [&str; 15] = [
+    "arch.rebar",
+    "arch.level",
+    "arch.grid",
+    "arch.stair",
     "arch.wall",
     "arch.slab",
     "arch.roof",
@@ -115,6 +119,27 @@ fn level_arg(cx: &Exec) -> Result<(ElementId, String, f64), CommandError> {
     }
 }
 
+/// レベルに載っている壁(基準線)。`level` が `None` なら全部
+pub fn walls_on(doc: &Document, level: Option<ElementId>) -> Vec<(ElementId, WallDef)> {
+    use daidalos_core::components::Level;
+    walls(doc)
+        .into_iter()
+        .filter(|(i, _)| level.is_none_or(|l| doc.get::<Level>(*i).is_some_and(|x| x.0 == l)))
+        .collect()
+}
+
+/// 点が多角形の内側か
+fn inside(poly: &[P], p: P) -> bool {
+    let mut c = false;
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
+            c = !c;
+        }
+    }
+    c
+}
+
 /// 壁の一覧(ID 順)
 pub fn walls(doc: &Document) -> Vec<(ElementId, WallDef)> {
     let mut v: Vec<_> = doc
@@ -168,6 +193,10 @@ fn msg(m: String, id: ElementId) -> R {
 impl Handler for Arch {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
         match command {
+            "arch.rebar" => crate::rebar::command(cx),
+            "arch.level" => self.level(cx),
+            "arch.grid" => self.grid(cx),
+            "arch.stair" => self.stair(cx),
             "arch.wall" => self.wall(cx),
             "arch.slab" => self.slab(cx),
             "arch.roof" => self.roof(cx),
@@ -255,9 +284,9 @@ impl Arch {
     }
 
     /// 壁の基準線で囲まれた最大の閉領域(選択した壁、なければ全部の壁)
-    fn outline_from_walls(&self, doc: &Document) -> Option<Vec<P>> {
+    fn outline_from_walls(&self, doc: &Document, level: Option<ElementId>) -> Option<Vec<P>> {
         let sel = self.selected(doc, Kind::Wall);
-        let lines: Vec<(P, P)> = walls(doc)
+        let lines: Vec<(P, P)> = walls_on(doc, level)
             .into_iter()
             .filter(|(i, _)| sel.is_empty() || sel.contains(i))
             .map(|(_, w)| (w.start, w.end))
@@ -270,21 +299,33 @@ impl Arch {
     fn slab(&self, cx: &mut Exec) -> R {
         let outline = match text(cx, "points") {
             Some(s) => parse_points(&s)?,
-            None => self.outline_from_walls(cx.doc()).ok_or_else(|| {
-                CommandError::Failed("壁が閉じていません。points を渡すか、閉じた壁を選んでください".into())
-            })?,
+            None => self
+                .outline_from_walls(cx.doc(), level_arg(cx).ok().map(|l| l.0))
+                .ok_or_else(|| {
+                    CommandError::Failed("壁が閉じていません。points を渡すか、閉じた壁を選んでください".into())
+                })?,
         };
         let outline = offset(&outline, num(cx, "offset").unwrap_or(0.0));
         let (lv, lname, z) = level_arg(cx)?;
+        // `holes`: "x,y x,y x,y;x,y x,y x,y"(穴ごとに `;` で区切る)。階段や吹き抜け
+        let holes = match text(cx, "holes") {
+            Some(h) => h.split(';').map(parse_points).collect::<Result<Vec<_>, _>>()?,
+            None => vec![],
+        };
         let s = SlabDef {
             outline,
-            holes: vec![],
-            top: z,
+            holes,
+            top: num(cx, "top").unwrap_or(z),
             thickness: num(cx, "thickness").unwrap_or(0.2),
         };
         let area = signed_area(&s.outline).abs();
         let name = text(cx, "name").unwrap_or_else(|| format!("床 {}", count_kind(cx.doc(), Kind::Slab) + 1));
-        let id = cx.create(Some(Kind::Slab), &name, "床", Some(lv))?;
+        let id = cx.create(
+            Some(Kind::Slab),
+            &name,
+            &text(cx, "category").unwrap_or_else(|| "床".into()),
+            Some(lv),
+        )?;
         cx.set(id, s)?;
         msg(format!("{name} を作成({lname}、{area:.1} m²)"), id)
     }
@@ -293,7 +334,7 @@ impl Arch {
         let outline = match text(cx, "points") {
             Some(s) => parse_points(&s)?,
             None => {
-                let ws = walls(cx.doc());
+                let ws = walls_on(cx.doc(), level_arg(cx).ok().map(|l| l.0));
                 if ws.is_empty() {
                     return fail("壁がありません。points を渡してください");
                 }
@@ -310,7 +351,7 @@ impl Arch {
         let kind = text(cx, "kind")
             .and_then(|k| RoofKind::parse(&k))
             .unwrap_or(RoofKind::Gable);
-        let top = walls(cx.doc())
+        let top = walls_on(cx.doc(), level_arg(cx).ok().map(|l| l.0))
             .iter()
             .map(|w| w.1.base + w.1.height)
             .fold(f64::NEG_INFINITY, f64::max);
@@ -328,7 +369,7 @@ impl Arch {
                 Some("y") => false,
                 _ => xs >= ys,
             },
-            thickness: 0.2,
+            thickness: num(cx, "thickness").unwrap_or(0.2),
         };
         let name = text(cx, "name").unwrap_or_else(|| format!("屋根 {}", count_kind(cx.doc(), Kind::Roof) + 1));
         let id = cx.create(Some(Kind::Roof), &name, "屋根", Some(lv))?;
@@ -339,6 +380,100 @@ impl Arch {
             r.eave
         );
         cx.set(id, r)?;
+        msg(m, id)
+    }
+
+    fn level(&self, cx: &mut Exec) -> R {
+        let (Some(name), Some(z)) = (text(cx, "name"), num(cx, "z")) else {
+            return fail("name と z(m)が必要です");
+        };
+        if levels(cx.doc()).iter().any(|l| l.1 == name) {
+            return fail(format!("レベル {name} はすでにあります"));
+        }
+        let id = cx.create(Some(Kind::Level), &name, "レベル", None)?;
+        cx.set(id, Elevation(z))?;
+        msg(format!("レベル {name} を作成(高さ {z:.3} m)"), id)
+    }
+
+    fn grid(&self, cx: &mut Exec) -> R {
+        let (Some(name), Some(x0), Some(y0), Some(x1), Some(y1)) = (
+            text(cx, "name"),
+            num(cx, "x0"),
+            num(cx, "y0"),
+            num(cx, "x1"),
+            num(cx, "y1"),
+        ) else {
+            return fail("name・x0・y0・x1・y1 が必要です");
+        };
+        if by_name(cx.doc(), &name).is_some() {
+            return fail(format!("{name} はすでにあります"));
+        }
+        let id = cx.create(Some(Kind::Grid), &name, "通り芯", None)?;
+        cx.set(
+            id,
+            GridLine {
+                start: [x0, y0],
+                end: [x1, y1],
+            },
+        )?;
+        msg(format!("通り芯 {name} を作成"), id)
+    }
+
+    /// 直階段。`from`〜`to` のレベルの高さ差を段数で割って蹴上げを決める
+    fn stair(&self, cx: &mut Exec) -> R {
+        let (Some(x), Some(y)) = (num(cx, "x"), num(cx, "y")) else {
+            return fail("1 段目の左端 x・y が必要です");
+        };
+        let ls = levels(cx.doc());
+        let find = |n: Option<String>, last: bool| -> Result<(ElementId, f64), CommandError> {
+            match n {
+                Some(n) => ls
+                    .iter()
+                    .find(|l| l.1 == n)
+                    .map(|l| (l.0, l.2))
+                    .ok_or_else(|| CommandError::Failed(format!("レベル {n} がありません"))),
+                None => (if last { ls.last() } else { ls.first() })
+                    .map(|l| (l.0, l.2))
+                    .ok_or_else(|| CommandError::Failed("レベルがありません".into())),
+            }
+        };
+        let (lv, z0) = find(text(cx, "from"), false)?;
+        let (_, z1) = find(text(cx, "to"), true)?;
+        if z1 <= z0 {
+            return fail("to のレベルが from より低いです");
+        }
+        let dir = match text(cx, "dir").as_deref() {
+            Some("+x") => 0.0,
+            Some("+y") | None => 90.0,
+            Some("-x") => 180.0,
+            Some("-y") => 270.0,
+            Some(d) => d
+                .parse::<f64>()
+                .map_err(|_| CommandError::Failed(format!("dir {d:?} は +x/-x/+y/-y か角度(度)です")))?,
+        }
+        .to_radians();
+        let h = z1 - z0;
+        let risers = num(cx, "risers")
+            .map_or_else(|| (h / 0.2).ceil() as u32, |n| n as u32)
+            .max(2);
+        let s = StairDef {
+            origin: [x, y],
+            dir,
+            width: num(cx, "width").unwrap_or(0.91),
+            risers,
+            rise: h / risers as f64,
+            going: num(cx, "going").unwrap_or(0.24),
+            base: z0,
+        };
+        let name = text(cx, "name").unwrap_or_else(|| format!("階段 {}", count_kind(cx.doc(), Kind::Stair) + 1));
+        let m = format!(
+            "{name} を作成({risers} 段、蹴上げ {:.0} mm・踏面 {:.0} mm、幅 {:.2} m)",
+            s.rise * 1e3,
+            s.going * 1e3,
+            s.width
+        );
+        let id = cx.create(Some(Kind::Stair), &name, "階段", Some(lv))?;
+        cx.set(id, s)?;
         msg(m, id)
     }
 
@@ -447,13 +582,29 @@ impl Arch {
     }
 
     fn room(&self, cx: &mut Exec) -> R {
-        let lines: Vec<(P, P)> = walls(cx.doc()).into_iter().map(|(_, w)| (w.start, w.end)).collect();
+        let (lv, ..) = level_arg(cx)?;
+        // 同じレベルの壁だけで室を作る(上下階の壁を混ぜない)
+        let lines: Vec<(P, P)> = walls_on(cx.doc(), Some(lv))
+            .into_iter()
+            .map(|(_, w)| (w.start, w.end))
+            .collect();
         let faces = room::detect(&lines, 0.5);
         if faces.is_empty() {
             return fail("壁で囲まれた領域がありません");
         }
         let ceiling = num(cx, "ceiling_h").unwrap_or(3.0);
-        let (lv, ..) = level_arg(cx)?;
+        // `names`: "x,y=室名;x,y=室名"。点を含む室にその名前を付ける
+        let named: Vec<(P, String)> = text(cx, "names")
+            .map(|s| {
+                s.split(';')
+                    .filter_map(|t| {
+                        let (p, n) = t.split_once('=')?;
+                        let (x, y) = p.split_once(',')?;
+                        Some(([x.trim().parse().ok()?, y.trim().parse().ok()?], n.trim().to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let centroid = |p: &[P]| {
             [
                 p.iter().map(|q| q[0]).sum::<f64>() / p.len() as f64,
@@ -483,6 +634,11 @@ impl Arch {
                     made += 1;
                     let n = count_kind(cx.doc(), Kind::Room) + 1;
                     let name = match (text(cx, "name"), k) {
+                        _ if named.iter().any(|(p, _)| inside(&f, *p)) => named
+                            .iter()
+                            .find(|(p, _)| inside(&f, *p))
+                            .map(|x| x.1.clone())
+                            .unwrap_or_default(),
                         (Some(n), 0) => n,
                         _ => format!("室 {n}"),
                     };

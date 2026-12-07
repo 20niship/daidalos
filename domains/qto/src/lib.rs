@@ -1,6 +1,7 @@
 //! 積算 `dd.qto`: 数量ルール(component から数量を出す関数)・単価マスタ・工事費・版の比較・xlsx 出力。
 
 mod cmd;
+mod house;
 mod report;
 
 use std::collections::HashMap;
@@ -87,7 +88,10 @@ fn steel(c: &Ctx) -> Vec<Row> {
             continue;
         }
         let name = (c.section)(*id).or_else(|| c.doc.get_inherited::<Section>(*id).map(|s| s.0.clone()));
-        let Some(p) = name.and_then(|n| section::lookup(&n)) else {
+        let Some(p) = name
+            .and_then(|n| section::lookup(&n))
+            .filter(|p| p.shape != section::Shape::Rect)
+        else {
             continue;
         };
         let e = by.entry(*k).or_default();
@@ -235,7 +239,11 @@ fn building(c: &Ctx) -> Vec<Row> {
 pub fn take(doc: &Document, section: &dyn Fn(ElementId) -> Option<String>) -> Vec<Row> {
     let c = Ctx { doc, section };
     let mut rows = steel(&c);
-    rows.extend(building(&c));
+    if house::is_house(doc) {
+        rows.extend(house::rows(&c));
+    } else {
+        rows.extend(building(&c));
+    }
     for f in EXTRA.lock().expect("lock").iter() {
         rows.extend(f(&c));
     }
@@ -345,7 +353,8 @@ pub fn price(rows: Vec<Row>, m: &Master, overhead_rate: f64) -> Estimate {
     let direct: f64 = items.iter().map(|i| i.amount).sum();
     let floor_area = items
         .iter()
-        .find(|i| i.row.key == "roof.main")
+        .find(|i| i.row.key == "floor.total")
+        .or_else(|| items.iter().find(|i| i.row.key == "roof.main"))
         .map_or(0.0, |i| i.row.qty);
     Estimate {
         direct,

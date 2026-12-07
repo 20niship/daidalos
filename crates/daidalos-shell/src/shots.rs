@@ -141,6 +141,9 @@ impl Shell {
                         serde_json::from_str(a).unwrap_or_default()
                     };
                     self.run_args(id, args);
+                    if let Some(e) = self.app.last_error.take() {
+                        eprintln!("{id}: {e}");
+                    }
                 }
                 None => {
                     if let Err(e) = self.app.run_line(line) {
