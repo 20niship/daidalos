@@ -722,7 +722,10 @@ impl Arch {
         // 建具表のセル編集: `dim` は「幅×高さ」(mm)
         let (width, height) = match text(cx, "dim") {
             Some(d) => {
-                let v: Vec<f64> = d.split(['×', 'x', 'X']).filter_map(|t| t.trim().parse::<f64>().ok()).collect();
+                let v: Vec<f64> = d
+                    .split(['×', 'x', 'X'])
+                    .filter_map(|t| t.trim().parse::<f64>().ok())
+                    .collect();
                 let [w, h] = v[..] else {
                     return fail("寸法は 幅×高さ(mm、例: 900×2100)で入れてください");
                 };

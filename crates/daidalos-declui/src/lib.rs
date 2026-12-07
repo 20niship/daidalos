@@ -78,7 +78,10 @@ pub enum Node {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Command(String),
-    Set { id: String, value: String },
+    Set {
+        id: String,
+        value: String,
+    },
     /// 表のセル編集: `select` の要素を選んで `command` を `args` で実行する
     TableEdit {
         command: String,
@@ -252,7 +255,10 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Ac
                     } else {
                         mono_if_ascii(c, 11.0)
                     };
-                    let col_arg = edit.as_ref().filter(|_| !head).and_then(|e| e.args.get(i).cloned().flatten());
+                    let col_arg = edit
+                        .as_ref()
+                        .filter(|_| !head)
+                        .and_then(|e| e.args.get(i).cloned().flatten());
                     if let (Some(e), Some(arg)) = (edit.as_ref(), col_arg) {
                         let cell = egui::Rect::from_min_size(egui::pos2(x + 2.0, r.top() + 1.0), vec2(cw - 4.0, 18.0));
                         let key = format!("{:x}:{ri}:{i}", ui.scope_id().value());

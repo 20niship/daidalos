@@ -302,6 +302,7 @@ type = "number"
 title = "起点からの距離"
 description = "m"
 default = 0.0
+pick = "station"
 
 [[contributes.menus]]
 command = "civil.tin"
@@ -366,12 +367,14 @@ name = "from"
 type = "number"
 title = "起点からの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "to"
 type = "number"
 title = "終点までの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "spans"
@@ -425,12 +428,14 @@ name = "from"
 type = "number"
 title = "起点からの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "to"
 type = "number"
 title = "終点までの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "side"
@@ -472,6 +477,7 @@ name = "at"
 type = "number"
 title = "起点からの距離 m(省略すると盛土が最大の所)"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "w"
@@ -513,12 +519,14 @@ name = "from"
 type = "number"
 title = "起点からの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "to"
 type = "number"
 title = "終点までの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "offset"
@@ -584,12 +592,14 @@ name = "from"
 type = "number"
 title = "起点からの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "to"
 type = "number"
 title = "終点までの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "spacing"
@@ -665,6 +675,7 @@ name = "at"
 type = "number"
 title = "起点からの距離 m"
 description = ""
+pick = "station"
 
 [[contributes.commands.args]]
 name = "offset"

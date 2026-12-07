@@ -168,9 +168,13 @@ fn core_set_edits_any_component_field_in_one_tx() {
 #[test]
 fn schedule_cell_edit_changes_the_doors_and_the_table_follows() {
     let mut a = app();
-    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":6,"y1":0,"snap":false}"#).unwrap();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":6,"y1":0,"snap":false}"#)
+        .unwrap();
     a.view.selection = vec![a.element("壁 1").unwrap()];
-    a.command_args("arch.door", serde_json::json!({"offset": 2.0, "width": 0.9, "height": 2.1}));
+    a.command_args(
+        "arch.door",
+        serde_json::json!({"offset": 2.0, "width": 0.9, "height": 2.1}),
+    );
     let panel = daidalos_arch::panel(&a.doc).to_string();
     let node = daidalos_declui::parse(&panel).unwrap();
     assert!(panel.contains("\"edit\""), "{panel}");
@@ -202,14 +206,40 @@ fn feature_tree_right_click_menu_runs_suppress_and_rollback() {
     let mut cmds = Vec::new();
     menus(&v, &mut cmds);
     assert!(cmds.iter().any(|c| c.starts_with("mech.suppress")), "{cmds:?}");
-    let sup = cmds.iter().rev().find(|c| c.starts_with("mech.suppress") && c.contains("\"off\":false")).unwrap().clone();
+    let sup = cmds
+        .iter()
+        .rev()
+        .find(|c| c.starts_with("mech.suppress") && c.contains("\"off\":false"))
+        .unwrap()
+        .clone();
     let (id, args) = sup.split_once(' ').unwrap();
-    let before = daidalos_mech::part_of(&a.doc).unwrap().1.features.iter().filter(|f| f.suppressed).count();
+    let before = daidalos_mech::part_of(&a.doc)
+        .unwrap()
+        .1
+        .features
+        .iter()
+        .filter(|f| f.suppressed)
+        .count();
     a.command_args(id, serde_json::from_str(args).unwrap());
-    let after = daidalos_mech::part_of(&a.doc).unwrap().1.features.iter().filter(|f| f.suppressed).count();
+    let after = daidalos_mech::part_of(&a.doc)
+        .unwrap()
+        .1
+        .features
+        .iter()
+        .filter(|f| f.suppressed)
+        .count();
     assert_eq!(after, before + 1, "{} / {:?}", a.status, a.last_error);
     a.command("core.undo");
-    assert_eq!(daidalos_mech::part_of(&a.doc).unwrap().1.features.iter().filter(|f| f.suppressed).count(), before);
+    assert_eq!(
+        daidalos_mech::part_of(&a.doc)
+            .unwrap()
+            .1
+            .features
+            .iter()
+            .filter(|f| f.suppressed)
+            .count(),
+        before
+    );
 }
 
 #[test]
@@ -259,14 +289,15 @@ fn plant_validate_finds_unconnected_lines_and_missing_pid_symbols() {
     assert!(kinds.contains(&"3D にないライン"), "{rows:?}");
 }
 
-
 #[test]
 fn mep_route_compare_lists_options_without_changing_the_model_then_confirms_one() {
     let mut a = App::dummy(0, (800, 600));
     a.workspace = "mep".into();
     a.run_line("new factory").unwrap();
-    a.run_line(r#"cmd mep.terminal {"role":"ahu","x":26,"y":3,"z":10.9,"flow":0,"system":"SA-2","esp":450}"#).unwrap();
-    a.run_line(r#"cmd mep.terminal {"role":"supply","x":-10,"y":5,"z":10.9,"flow":3000,"system":"SA-2"}"#).unwrap();
+    a.run_line(r#"cmd mep.terminal {"role":"ahu","x":26,"y":3,"z":10.9,"flow":0,"system":"SA-2","esp":450}"#)
+        .unwrap();
+    a.run_line(r#"cmd mep.terminal {"role":"supply","x":-10,"y":5,"z":10.9,"flow":3000,"system":"SA-2"}"#)
+        .unwrap();
     let before = a.doc.elements().len();
     let undo = a.undo_count();
     a.command_args("mep.compare", serde_json::json!({"system": "SA-2"}));
@@ -294,4 +325,19 @@ fn pick_point3d_in_the_3d_view_lands_on_the_work_plane() {
     let v: Vec<f64> = s.split(',').map(|t| t.parse().unwrap()).collect();
     assert_eq!(v.len(), 3, "{s}");
     assert!(v[2].abs() < 1e-9, "作業平面の高さ(1FL = 0): {s}");
+}
+
+#[test]
+fn pick_station_returns_the_distance_along_the_alignment() {
+    let mut a = App::dummy(0, (1000, 700));
+    a.workspace = "civil".into();
+    a.run_line("new road").unwrap();
+    a.run_line(r#"cmd civil.tin {"demo": "valley", "name": "現況地盤"}"#)
+        .unwrap();
+    a.run_line(r#"cmd civil.align {"ips": "20,60 170,200,100,40 330,110,100,40 440,170", "name": "本線"}"#)
+        .unwrap();
+    let (s0, off0) = daidalos_civil::station_at(&a.doc, [20.0, 60.0]).unwrap();
+    assert!(s0.abs() < 0.5 && off0.abs() < 0.5, "{s0} {off0}");
+    let (s1, _) = daidalos_civil::station_at(&a.doc, [440.0, 170.0]).unwrap();
+    assert!(s1 > 400.0, "{s1}");
 }

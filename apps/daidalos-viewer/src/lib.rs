@@ -653,10 +653,21 @@ impl App {
             let (r3, _) = self.rects();
             let in3d = r3.and_then(|r| {
                 r.contains(p)
-                    .then(|| self.view.camera.plane_point(r.w as f64, r.h as f64, p[0] - r.x as f64, p[1] - r.y as f64, self.plan_level))
+                    .then(|| {
+                        self.view.camera.plane_point(
+                            r.w as f64,
+                            r.h as f64,
+                            p[0] - r.x as f64,
+                            p[1] - r.y as f64,
+                            self.plan_level,
+                        )
+                    })
                     .flatten()
             });
-            if let Some(w) = self.world_at(p).or(in3d.filter(|_| matches!(self.tool.as_ref().map(|t| &t.kind), Some(ToolKind::Pick(_))))) {
+            if let Some(w) = self
+                .world_at(p)
+                .or(in3d.filter(|_| matches!(self.tool.as_ref().map(|t| &t.kind), Some(ToolKind::Pick(_)))))
+            {
                 self.tool_click(w);
             } else {
                 self.status = "作図は平面図の上でクリックしてください(Esc で終了)".into();
@@ -858,9 +869,18 @@ impl App {
         let presets: Vec<(&str, serde_json::Value)> = match z0 {
             Some(z) => vec![
                 ("制限なし", serde_json::json!({"system": system})),
-                ("機器の高さ付近", serde_json::json!({"system": system, "z_min": z - 0.5, "z_max": z + 0.5})),
-                ("機器より下", serde_json::json!({"system": system, "z_min": z - 4.0, "z_max": z + 0.5})),
-                ("機器より上", serde_json::json!({"system": system, "z_min": z - 0.5, "z_max": z + 3.0})),
+                (
+                    "機器の高さ付近",
+                    serde_json::json!({"system": system, "z_min": z - 0.5, "z_max": z + 0.5}),
+                ),
+                (
+                    "機器より下",
+                    serde_json::json!({"system": system, "z_min": z - 4.0, "z_max": z + 0.5}),
+                ),
+                (
+                    "機器より上",
+                    serde_json::json!({"system": system, "z_min": z - 0.5, "z_max": z + 3.0}),
+                ),
             ],
             None => vec![("制限なし", serde_json::json!({"system": system}))],
         };
@@ -878,7 +898,9 @@ impl App {
         let cx = self.context();
         for (label, args) in presets {
             let before = self.doc.undo_len();
-            let r = self.host.execute(&mut self.doc, &cx, "mep.route", args.clone(), Source::Ui);
+            let r = self
+                .host
+                .execute(&mut self.doc, &cx, "mep.route", args.clone(), Source::Ui);
             if let Err(e) = r {
                 self.status = format!("経路案 {label}: {e}");
                 continue;
@@ -903,13 +925,19 @@ impl App {
         let views = daidalos_view::views(&self.doc);
         let found = views.iter().find(|v| v.1 == name).cloned();
         let kind = if self.layout == Layout::Plan {
-            ViewKind::Plan { elevation: self.plan_level }
+            ViewKind::Plan {
+                elevation: self.plan_level,
+            }
         } else {
             ViewKind::ThreeD
         };
         self.status = match (op, found) {
             ("save", _) => {
-                let n = if name.is_empty() { format!("ビュー {}", views.len() + 1) } else { name };
+                let n = if name.is_empty() {
+                    format!("ビュー {}", views.len() + 1)
+                } else {
+                    name
+                };
                 daidalos_view::save_view(&mut self.doc, &n, self.view.to_def(kind, SCALE as u32));
                 format!("ビュー {n} を保存")
             }
@@ -962,6 +990,11 @@ impl App {
             input: Default::default(),
             field: 0,
         });
+        // 図面の座標でクリックを受けるので、専用の図面(線形・縦断など)から通常の平面図に戻す
+        if self.sheet_kind.take().is_some() {
+            self.plan = None;
+            self.sheet = None;
+        }
         // 3D の点は 3D ビューのまま作業平面上にクリックして取れる。それ以外は平面図に切り替える
         if self.layout == Layout::ThreeD && mode != "point3d" {
             self.set_layout(Layout::Plan);
@@ -1053,6 +1086,13 @@ impl App {
                         self.finish_pick(Some(format!("{},{},{},{}", pts[0][0], pts[0][1], pts[1][0], pts[1][1])));
                     }
                     "rect" => self.status = "図面で指定: 対角の点をクリック".into(),
+                    "station" => match daidalos_civil::station_at(&self.doc, p) {
+                        Some((st, _)) => self.finish_pick(Some(format!("{st:.1}"))),
+                        None => {
+                            self.tool.as_mut().expect("ある").pts.clear();
+                            self.status = "線形がありません(先に civil.align)".into();
+                        }
+                    },
                     "point3d" => {
                         let z = self.plan_level;
                         self.finish_pick(Some(format!("{},{},{z}", p[0], p[1])));

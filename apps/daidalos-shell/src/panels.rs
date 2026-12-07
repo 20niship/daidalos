@@ -790,8 +790,10 @@ impl Shell {
                 let mut p = daidalos_factory::result_panel(&self.app.doc);
                 let rows = daidalos_plant::validate(&self.app.doc);
                 if let (false, Some(ch)) = (rows.is_empty(), p.get_mut("children").and_then(|c| c.as_array_mut())) {
-                    ch.push(json!({"type": "section", "title": format!("P&ID と 3D の突合({} 件)", rows.len()),
-                        "children": [{"type": "table", "columns": ["種類", "対象", "内容"], "rows": rows}]}));
+                    ch.push(
+                        json!({"type": "section", "title": format!("P&ID と 3D の突合({} 件)", rows.len()),
+                        "children": [{"type": "table", "columns": ["種類", "対象", "内容"], "rows": rows}]}),
+                    );
                 }
                 Some(p)
             }
@@ -832,8 +834,16 @@ impl Shell {
             )),
             "mep" => {
                 let mut p = daidalos_mep::side_panel(&self.app.doc);
-                if let (false, Some(ch)) = (self.app.route_options.is_empty(), p.get_mut("children").and_then(|c| c.as_array_mut())) {
-                    let rows: Vec<_> = self.app.route_options.iter().map(|o| vec![o.0.clone(), format!("{:.1} m", o.2), o.3.to_string()]).collect();
+                if let (false, Some(ch)) = (
+                    self.app.route_options.is_empty(),
+                    p.get_mut("children").and_then(|c| c.as_array_mut()),
+                ) {
+                    let rows: Vec<_> = self
+                        .app
+                        .route_options
+                        .iter()
+                        .map(|o| vec![o.0.clone(), format!("{:.1} m", o.2), o.3.to_string()])
+                        .collect();
                     ch.push(json!({"type": "table", "columns": ["経路案", "追加長さ", "区間"], "rows": rows}));
                     for o in &self.app.route_options {
                         ch.push(json!({"type": "button", "label": format!("確定: {}", o.0), "command": format!("mep.route {}", o.1)}));

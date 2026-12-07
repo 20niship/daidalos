@@ -237,3 +237,20 @@ pub fn valley_terrain(nx: usize, ny: usize, d: f64) -> Vec<[f64; 3]> {
     }
     v
 }
+
+/// 平面の点に最も近い線形上の位置。起点からの距離 `s`(m)と、線形からの横距離(m、右が正)。線形がなければ `None`
+pub fn station_at(doc: &Document, p: [f64; 2]) -> Option<(f64, f64)> {
+    let built = align::build(&alignment(doc)?.1).ok()?;
+    let n = (built.length / 0.25).ceil().max(1.0) as usize;
+    let (s, _) = (0..=n)
+        .map(|i| {
+            let s = built.length * i as f64 / n as f64;
+            let q = built.at(s).0;
+            (s, (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    let (q, th) = built.at(s);
+    // 右向きの法線 (sin θ, -cos θ) への射影
+    let off = (p[0] - q[0]) * th.sin() - (p[1] - q[1]) * th.cos();
+    Some((s, off))
+}

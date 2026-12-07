@@ -177,7 +177,15 @@ impl ArgDialog {
             }
             Val::Parts(parts) => {
                 let mut cell = None;
-                parts_ui(ui, i, a, parts, (&mut self.paste[i], &mut self.add_op[i]), &mut self.error, &mut cell);
+                parts_ui(
+                    ui,
+                    i,
+                    a,
+                    parts,
+                    (&mut self.paste[i], &mut self.add_op[i]),
+                    &mut self.error,
+                    &mut cell,
+                );
                 if let Some((k, j, m)) = cell {
                     self.pick_cell = Some((k, j));
                     pick_mode = Some(m);
@@ -390,7 +398,10 @@ fn parts_ui(
                                     _ => None,
                                 };
                                 if let Some(m) = mode
-                                    && ui.small_button("図面").on_hover_text("平面図でクリックして入れる").clicked()
+                                    && ui
+                                        .small_button("図面")
+                                        .on_hover_text("平面図でクリックして入れる")
+                                        .clicked()
                                 {
                                     *pick = Some((k, j, m.into()));
                                 }

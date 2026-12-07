@@ -336,7 +336,11 @@ pub fn validate(doc: &Document) -> Vec<Vec<String>> {
     const EQUIP: [&str; 7] = ["column", "drum", "hx", "tank", "pump", "comp", "reactor"];
     for (id, p) in doc.query::<(&ElementId, &Part)>().iter() {
         if EQUIP.contains(&p.cls.as_str()) && doc.get::<Pid>(*id).is_none() {
-            rows.push(vec!["P&ID に記号なし".into(), p.tag.clone(), "機器の P&ID 位置(pid)が未設定".into()]);
+            rows.push(vec![
+                "P&ID に記号なし".into(),
+                p.tag.clone(),
+                "機器の P&ID 位置(pid)が未設定".into(),
+            ]);
         }
     }
     let mut seen = std::collections::BTreeSet::new();
@@ -346,13 +350,21 @@ pub fn validate(doc: &Document) -> Vec<Vec<String>> {
         }
         for (end, to) in [("始点", &p.from), ("終点", &p.to)] {
             if !to.is_empty() && !nozzles.contains(to) {
-                rows.push(vec!["接続先なし".into(), p.line.clone(), format!("{end}の接続先 {to} がノズルにない")]);
+                rows.push(vec![
+                    "接続先なし".into(),
+                    p.line.clone(),
+                    format!("{end}の接続先 {to} がノズルにない"),
+                ]);
             }
         }
     }
     for i in doc.query::<&Instr>().iter() {
         if !lines.contains(&i.line) {
-            rows.push(vec!["3D にないライン".into(), i.tag.clone(), format!("計器のライン {} が 3D にない", i.line)]);
+            rows.push(vec![
+                "3D にないライン".into(),
+                i.tag.clone(),
+                format!("計器のライン {} が 3D にない", i.line),
+            ]);
         }
     }
     rows.sort();

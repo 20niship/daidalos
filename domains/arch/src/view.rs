@@ -75,7 +75,15 @@ pub fn schedule_ids(doc: &Document) -> Vec<Vec<u64>> {
     let mut v: Vec<(usize, i64, i64, String, u64)> = doc
         .query::<(&ElementId, &OpeningDef)>()
         .iter()
-        .map(|(i, o)| (o.kind as usize, (o.width * 1e3).round() as i64, (o.height * 1e3).round() as i64, o.mark.clone(), i.0))
+        .map(|(i, o)| {
+            (
+                o.kind as usize,
+                (o.width * 1e3).round() as i64,
+                (o.height * 1e3).round() as i64,
+                o.mark.clone(),
+                i.0,
+            )
+        })
         .collect();
     v.sort();
     let mut rows: Vec<Vec<u64>> = Vec::new();
@@ -243,7 +251,9 @@ pub fn panel(doc: &Document) -> Value {
     }
     // 寸法の列は書き換えられる(同じ寸法の建具をまとめて変える)。行の建具を選んで `arch.edit` を実行する
     let select = schedule_ids(doc);
-    ch.push(json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows,
-        "edit": {"command": "arch.edit", "args": [null, null, "dim", null], "select": select}}]}));
+    ch.push(
+        json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows,
+        "edit": {"command": "arch.edit", "args": [null, null, "dim", null], "select": select}}]}),
+    );
     json!({"type": "section", "title": "意匠", "children": ch})
 }
