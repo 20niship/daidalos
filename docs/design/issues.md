@@ -9,8 +9,12 @@
 |---|---|---|
 | 高 | `.dai` を開く経路と新規の経路で component の登録リストが二重(登録漏れで型のない生データになる) | `domains.rs::register_all` に一本化。`consistency.rs` が domains/ の `register` 呼び出し漏れを検出 |
 | 高 | domain の `src` に特定の家・プラント・道路の名称・単価・仕様名 | 規則表(`qto.rules`)・`core.project`・`plant.add` の `meta` で examples のデータにした(`layering.md`) |
-| 高 | `crates/daidalos-shell` が `examples/scripts` を `include_str!` | `crates/daidalos-shell/samples/` に移した |
+| 高 | `crates/daidalos-shell` が `examples/scripts` を `include_str!` | `apps/daidalos-shell/samples/` に移した |
 | 中 | 別棟の除外が「物置」という名前の文字列比較(env・mep・io に重複) | `daidalos_core::components::is_annex` に一本化 |
+| 高 | 配筋の component が arch と rc で二重(`RebarSet` と `RcRebarSet`)。積算も別々 | `crates/daidalos-rebar` の `RebarSet`(径は mm・折れ線の組)1 つにし、arch・rc・qto・図面・形状が同じ component を読む。`.dai` の旧 `RcRebarSet`・旧 `RebarSet` は読み込み時の移行を入れていない(配筋は `arch.rebar`・`rc.rebar` で作り直せる出力のため) |
+| 高 | `daidalos-io` が arch・mep に依存(図面一式 1800 行が io にあった) | `domains/drawing` に移し、io は `SheetSet` トレイトだけ持つ。アプリが実装を渡す |
+| 高 | 工場の数量ルール(ALC 外壁 t100・折板屋根・土間 t200、鉄骨、プロセス配管)が qto の Rust にあった | `catalog/rules/*.json` の規則表にし、汎用エンジンに `element` の測度を足した。数量は元と一致 |
+| 高 | `daidalos-py`・`daidalos-shell` が domain・viewer に依存する crate なのに `crates/` にあった | アプリ層なので `apps/` に移した。`crates/` は基盤だけ(`architecture.rs` が検査) |
 
 ## 確認済み(単一の情報源)
 
@@ -22,11 +26,8 @@
 
 | 重要度 | 内容 | 方針 |
 |---|---|---|
-| 高 | 配筋の component が 2 つ: `daidalos_arch::RebarSet`(線分の組・ラベル)と `daidalos_rc::RebarSet`(折れ線・役割)。積算も別々に集計する | rc の折れ線に統一し、arch の配筋は rc の `RebarSet` を作る形にする。qto の規則表の `rebar` も 1 種類にする |
-| 高 | `daidalos-io` → arch・mep、`daidalos-py` → struct、`daidalos-shell` → viewer の層またぎ(`architecture.rs` の `KNOWN`) | io は domain 側が書き出しを登録する形(トレイト・登録表)にする |
-| 高 | 工場の数量ルール(`qto::building`: ALC 外壁 t100・折板屋根・土間 t200)と `testkit::factory2` が汎用エンジンに混ざる | `qto.rules` の規則表と examples のデータにする |
 | 中 | プロセス全体のグローバル可変状態: `qto` の `EXTRA`・`SKIP_BUILDING`(ルール登録)、`env`・`cam`・`pointcloud` のキャッシュ(`static Mutex`) | 文書(`Document`)か `Host` に持たせる。複数の文書を同時に開くと混ざる |
-| 中 | 巨大ファイル: `daidalos-io/drawings.rs` 1862 行、`daidalos-viewer/lib.rs` 1557、`plant/build.rs` 1494、`plant/draw2.rs` 1316、`civil/sheets.rs` 1207、`daidalos-render/lib.rs` 1135、`civil/works.rs` 1120 | 図面の種類・部材の種類ごとのモジュールに分ける |
+| 中 | 巨大ファイル: `domains/drawing/src/lib.rs` 1862 行、`daidalos-viewer/lib.rs` 1557、`plant/build.rs` 1494、`plant/draw2.rs` 1316、`civil/sheets.rs` 1207、`daidalos-render/lib.rs` 1135、`civil/works.rs` 1120 | 図面の種類・部材の種類ごとのモジュールに分ける |
 | 中 | `unwrap`・`expect`・`panic!` の多い crate(src。テスト含む): daidalos-io 58、testkit 55、shell 42、mech 22、qto 18 | 外部入力に触れるもの(io・shell)から `Result` にする |
 | 中 | エラーの握りつぶし(`let _ =`・`.ok();`)が domains・crates の src に 87 か所 | ファイル書き出し・ジョブの結果は失敗をステータスに出す |
 | 低 | コマンド名・引数の不統一(`civil.sheet` の `key` と `plant.sheet` の `key`、`io.drawings` の `dir`/`path` など) | `docs/design/architecture.md` の命名規則に合わせて整理 |

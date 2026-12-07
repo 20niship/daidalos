@@ -1235,8 +1235,10 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 
 - [x] 現場固有(住宅の数量ルール・単価、工事名)を `examples/` のデータに移し、domain は汎用エンジンにする(`qto.rules`・`core.project`・`plant.add` の `meta`)。`docs/design/layering.md`
 - [x] 層の規則を `apps/daidalos-viewer/tests/architecture.rs` で自動検査(examples への依存・参照、core ← 基盤 ← domain ← apps、domain の src に現場固有の名前)
-- [ ] 既知の層またぎを解消する: `daidalos-io` → arch/mep、`daidalos-py` → struct、`daidalos-shell` → viewer
-- [ ] 工場の数量ルール(`daidalos-qto` の `building`: ALC 外壁 t100・折板屋根・土間 t200)と testkit の `factory2` を、`qto.rules` の規則表と examples のデータにする
+- [x] 層またぎの解消: io→arch/mep(図面一式を `domains/drawing` へ)、py・shell を `apps/` へ。`KNOWN` は空
+- [x] 工場の数量ルール(鉄骨・ALC 外壁・折板屋根・土間・プロセス配管)を `catalog/rules/*.json` の規則表にした
+- [ ] testkit の `factory2`(テスト・既定の見本モデル)を examples のデータにする
 - [ ] 土木の配筋図の寸法注記(D19 @125 など)と RC・電気の標準表(VVF・需要率)を、データ(規則表)から読めるようにする
 - [x] 全コマンドの undo/redo・保存 → 開く → 再保存の一致・登録漏れ・材質 → レンダの検査(`apps/daidalos-viewer/tests/consistency.rs`)。課題の一覧は `docs/design/issues.md`
-- [ ] 配筋の component を rc に一本化(arch と rc で二重)。`docs/design/issues.md` の未対応を順に直す
+- [x] 配筋の component を `daidalos-rebar` に一本化
+- [ ] `docs/design/issues.md` の未対応(中・低)を順に直す

@@ -8,9 +8,9 @@
 | 層 | 場所 | 持つもの | 依存してよい先 |
 |---|---|---|---|
 | core | `daidalos-core`・`daidalos-units` | ECS の文書・基本 component・単位 | units だけ |
-| 基盤 | `daidalos-{dag,geom,store,command,job,contrib,declui,testkit,view,render}` | 形状・コマンド・保存・描画の汎用部品 | core・基盤 |
+| 基盤 | `crates/*`(`daidalos-{dag,geom,store,command,job,contrib,declui,testkit,view,render,io,rebar}` など。domain・UI に依存しない) | 形状・コマンド・保存・描画の汎用部品 | core・基盤 |
 | 汎用 domain | `domains/*` | 工種ごとの**汎用エンジン**(モデル化・検証・数量・図面のロジック) | core・基盤・他の domain |
-| apps | `apps/*`・`daidalos-shell` | UI・実行ファイル | すべて |
+| apps | `apps/*`(`daidalos-viewer`・`daidalos-shell`・`daidalos-desktop`・`daidalos-py` など) | UI・実行ファイル・Python 連携 | すべて |
 | examples | `examples/*` | **現場固有のデータと台本**(寸法・部屋構成・ライン表・機器表・数量ルール・単価・工事名) | (データ。コードは持たない) |
 
 - `catalog/` は現場に依らない標準の参照データ(機器カタログ・単価マスタの標準部分)。domain が `include_str!` してよい。現場固有の項目(住宅の単価など)は入れず、`examples/<name>/` に置く。
@@ -38,10 +38,12 @@ domain の `src` に書いてはいけない(`architecture.rs` が一部を検�
 
 どれも UI のコマンド(リボン・パレット)から操作できる。
 
-## 既知の例外(直すまで許す。増やさない)
+## 拡張点(下の層が上の層を知らずに使う)
 
-- `daidalos-io` → `daidalos-arch`・`daidalos-mep`(入出力が domain の component を直接読む)
-- `daidalos-py` → `daidalos-struct`
-- `daidalos-shell` → `daidalos-viewer`(shell が app の `App` を使う)
+- `daidalos_io::SheetSet`: `io.drawings` の実装。`domains/drawing` が実装し、アプリ(`daidalos-viewer`)が `core.io` に渡す。
+- `daidalos_qto::register_rule`・`register_skip_building`: domain が数量ルール・土木の判定を足す。
+- `catalog/rules/*.json`(鉄骨・プロセス配管・工場建屋の既定)は組み込みの規則表。現場固有の規則表は `qto.rules` で読む。
 
-`architecture.rs` の `KNOWN` に載せてあり、解消したら消す。
+## 既知の例外
+
+なし(`architecture.rs` の `KNOWN` は空)。増やすときはここにも理由を書く。
