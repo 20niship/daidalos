@@ -48,7 +48,13 @@ pub fn side_panel(doc: &Document) -> Value {
         } else {
             f.f.label()
         };
-        tree.push(json!({"type": "tree", "label": format!("{mark} {}  ({what})", f.name)}));
+        // 右クリック: 抑制・ロールバック・順序・削除(フィーチャ名を引数にして実行する)
+        let a = |id: &str| format!("{id} {}", json!({"feature": f.name}));
+        tree.push(json!({"type": "tree", "label": format!("{mark} {}  ({what})", f.name), "menu": [
+            {"label": if f.suppressed { "抑制を解除" } else { "抑制" }, "command": format!("mech.suppress {}", json!({"feature": f.name, "off": f.suppressed}))},
+            {"label": "ここまでロールバック", "command": format!("mech.rollback {}", json!({"after": f.name}))},
+            {"label": "削除", "command": a("mech.delete")},
+        ]}));
     }
     if part.rollback.is_none() {
         tree.push(json!({"type": "tree", "label": "━━ パーツの終わり ━━"}));

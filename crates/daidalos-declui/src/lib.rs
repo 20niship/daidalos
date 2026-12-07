@@ -65,6 +65,9 @@ pub enum Node {
         label: String,
         #[serde(default)]
         children: Vec<Node>,
+        /// 右クリックメニュー(`コマンド ID` か `コマンド ID {JSON 引数}`)
+        #[serde(default)]
+        menu: Vec<MenuItem>,
     },
     Code {
         text: String,
@@ -86,6 +89,12 @@ pub enum Action {
 
 /// 入力欄・ラジオ・チェックの今の値(id → 文字列)
 pub type State = HashMap<String, String>;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MenuItem {
+    pub label: String,
+    pub command: String,
+}
 
 /// 表のセル編集の宣言。`args` は列ごとの引数名(`null` の列は編集できない)、`select` は行ごとの対象要素の ID
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -400,14 +409,29 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Ac
                 }
             });
         }
-        Node::Tree { label, children } => {
+        Node::Tree { label, children, menu } => {
+            let ctx_menu = |r: &egui::Response, out: &mut Vec<Action>| {
+                if !menu.is_empty() {
+                    r.context_menu(|ui| {
+                        for m in menu {
+                            if ui.button(&m.label).clicked() {
+                                out.push(Action::Command(m.command.clone()));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+            };
             if children.is_empty() {
-                ui.horizontal(|ui| {
-                    ui.add_space(8.0);
-                    ui.label(label);
-                });
+                let r = ui
+                    .horizontal(|ui| {
+                        ui.add_space(8.0);
+                        ui.add(egui::Label::new(label).sense(egui::Sense::click()))
+                    })
+                    .inner;
+                ctx_menu(&r, out);
             } else {
-                egui::CollapsingHeader::new(label)
+                let r = egui::CollapsingHeader::new(label)
                     .id_salt(label)
                     .default_open(true)
                     .show(ui, |ui| {
@@ -415,6 +439,7 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Ac
                             show(ui, c, st, skin, out);
                         }
                     });
+                ctx_menu(&r.header_response, out);
             }
         }
         Node::Code { text } => {

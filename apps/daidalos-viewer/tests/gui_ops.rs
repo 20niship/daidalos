@@ -181,3 +181,33 @@ fn schedule_cell_edit_changes_the_doors_and_the_table_follows() {
     a.command_args("arch.edit", serde_json::json!({"dim": "1000×2200"}));
     assert_eq!(daidalos_arch::schedule_table(&a.doc).1[0][2], "1000×2200");
 }
+
+#[test]
+fn feature_tree_right_click_menu_runs_suppress_and_rollback() {
+    let mut a = App::dummy(0, (800, 600));
+    a.workspace = "mech".into();
+    a.run_line("new mech").unwrap();
+    a.run_line(r#"cmd mech.new {"template": "bracket"}"#).unwrap();
+    let panel = daidalos_mech::side_panel(&a.doc).to_string();
+    let v: serde_json::Value = serde_json::from_str(&panel).unwrap();
+    // 最初のメニューを持つ木のノードから「抑制」のコマンドを取り出す
+    fn menus(v: &serde_json::Value, out: &mut Vec<String>) {
+        if let Some(m) = v.get("menu").and_then(|m| m.as_array()) {
+            out.extend(m.iter().filter_map(|x| x["command"].as_str().map(String::from)));
+        }
+        for c in v.get("children").and_then(|c| c.as_array()).into_iter().flatten() {
+            menus(c, out);
+        }
+    }
+    let mut cmds = Vec::new();
+    menus(&v, &mut cmds);
+    assert!(cmds.iter().any(|c| c.starts_with("mech.suppress")), "{cmds:?}");
+    let sup = cmds.iter().rev().find(|c| c.starts_with("mech.suppress") && c.contains("\"off\":false")).unwrap().clone();
+    let (id, args) = sup.split_once(' ').unwrap();
+    let before = daidalos_mech::part_of(&a.doc).unwrap().1.features.iter().filter(|f| f.suppressed).count();
+    a.command_args(id, serde_json::from_str(args).unwrap());
+    let after = daidalos_mech::part_of(&a.doc).unwrap().1.features.iter().filter(|f| f.suppressed).count();
+    assert_eq!(after, before + 1, "{} / {:?}", a.status, a.last_error);
+    a.command("core.undo");
+    assert_eq!(daidalos_mech::part_of(&a.doc).unwrap().1.features.iter().filter(|f| f.suppressed).count(), before);
+}
