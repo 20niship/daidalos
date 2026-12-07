@@ -3,6 +3,7 @@
 pub mod cad;
 pub mod commands;
 pub mod dxf;
+pub mod drawings;
 pub mod export;
 pub mod gltf;
 pub mod ifc;

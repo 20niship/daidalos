@@ -2,6 +2,7 @@
 
 pub mod camera;
 pub mod drawing;
+pub mod pdf;
 pub mod plan;
 
 use std::collections::BTreeSet;
@@ -226,6 +227,41 @@ pub fn category_color(c: &str) -> [f32; 4] {
         "生産設備" => 0x4f86c6,
         "配管" => 0xd08b3a,
         "ダクト" => 0x5aa57b,
+        "給水管" => 0x3b7fd0,
+        "給湯管" => 0xd9553f,
+        "排水管" => 0x7d7f86,
+        "冷媒管" => 0xb78ad6,
+        "配筋" => 0xc4472b,
+        "アンカーボルト" => 0xe0a21b,
+        "基礎" => 0xb8b6ae,
+        "地盤" => 0x8f7b5c,
+        "砕石" => 0x9d9d98,
+        "捨てコン" => 0xcfcdc4,
+        "衛生器具" => 0xeef2f5,
+        "空調機器" => 0x9ec6e6,
+        "給湯機器" => 0xe5ece8,
+        "内壁" => 0xe8e4d8,
+        "バルコニー" => 0xc9ccd0,
+        "階段" => 0xb08a5a,
+        "外構" => 0xb9bdb0,
+        "敷地" => 0x9aa88a,
+        "塀" => 0xcfc9bd,
+        "手すり" => 0x6b7681,
+        "土台" => 0xb68a54,
+        "管柱" => 0xc9a26a,
+        "通し柱" => 0xc9a26a,
+        "胴差" => 0xd0aa6f,
+        "床梁" => 0xd0aa6f,
+        "桁" => 0xd0aa6f,
+        "小屋梁" => 0xd0aa6f,
+        "小屋束" => 0xc9a26a,
+        "棟木" => 0xd0aa6f,
+        "母屋" => 0xd0aa6f,
+        "垂木" => 0xddb985,
+        "コンセント" => 0xf0c040,
+        "照明" => 0xf5e08a,
+        "スイッチ" => 0xb0b8c0,
+        "分電盤" => 0x6f7d8c,
         "ドア" => 0x6d7884,
         _ => 0xa0a8b0,
     })

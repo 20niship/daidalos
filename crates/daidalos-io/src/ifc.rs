@@ -55,6 +55,7 @@ pub fn attr_count(ty: &str) -> Option<usize> {
         | "IFCWALL"
         | "IFCSLAB"
         | "IFCROOF"
+        | "IFCSTAIR"
         | "IFCMEMBER"
         | "IFCDUCTSEGMENT"
         | "IFCPIPESEGMENT"
@@ -62,6 +63,7 @@ pub fn attr_count(ty: &str) -> Option<usize> {
         | "IFCBUILDINGELEMENTPROXY"
         | "IFCOPENINGELEMENT" => 9,
         "IFCDOOR" | "IFCWINDOW" => 13,
+        "IFCREINFORCINGBAR" => 14,
         "IFCGRID" => 11,
         "IFCGRIDAXIS" => 3,
         "IFCALIGNMENT" => 8,
@@ -113,6 +115,8 @@ pub fn kind_of_class(class: &str) -> Option<Kind> {
         "IFCWALL" | "IFCWALLSTANDARDCASE" => Kind::Wall,
         "IFCSLAB" | "IFCSLABSTANDARDCASE" => Kind::Slab,
         "IFCROOF" => Kind::Roof,
+        "IFCREINFORCINGBAR" => Kind::Rebar,
+        "IFCSTAIR" => Kind::Stair,
         "IFCDOOR" | "IFCWINDOW" | "IFCOPENINGELEMENT" => Kind::Opening,
         "IFCDUCTSEGMENT" => Kind::Duct,
         "IFCPIPESEGMENT" => Kind::Pipe,

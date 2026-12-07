@@ -69,6 +69,8 @@ impl Profile {
                 t: m(2)?,
             }),
             ("○" | "P", 2) => Some(Profile::Pipe { d: m(0)?, t: m(1)? }),
+            // 木材の角材: 幅(局所 x)×せい(局所 y)
+            ("木" | "R", 2) => Some(Profile::Rect { w: m(0)?, h: m(1)? }),
             _ => None,
         }
     }

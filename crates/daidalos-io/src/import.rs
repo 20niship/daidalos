@@ -405,6 +405,8 @@ fn category_of(kind: Kind) -> &'static str {
         Kind::Beam | Kind::Brace => "構造フレーム",
         Kind::Wall => "外壁",
         Kind::Roof => "屋根",
+        Kind::Stair => "階段",
+        Kind::Rebar => "配筋",
         Kind::Equipment => "生産設備",
         Kind::Pipe => "配管",
         Kind::Duct => "ダクト",
