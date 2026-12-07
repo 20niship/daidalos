@@ -1189,6 +1189,10 @@ impl App {
         if let Some(k) = k.filter(|k| k.starts_with("plant:") && self.workspace == "factory") {
             return daidalos_plant::sheet(&self.doc, k);
         }
+        // 解析(CFD)の結果は、工場など別のワークスペースからでも出す
+        if let Some(k) = k.filter(|k| k.starts_with("cfd:") && self.workspace != "cfd") {
+            return daidalos_cfd::sheet(&self.doc, k);
+        }
         match self.workspace.as_str() {
             "civil" => daidalos_civil::sheet_of(&self.doc, k.filter(|k| k.starts_with("civil:"))?),
             "cfd" => daidalos_cfd::sheet(&self.doc, k.unwrap_or("cfd:contour")),
@@ -1261,7 +1265,12 @@ impl App {
                     let mut d = daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, cut, SCALE);
                     // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
                     let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE, self.plan_level);
-                    let (f_under, f_over) = daidalos_factory::plan_items(&self.doc, SCALE);
+                    // 保守エリアや動線は工場の図。意匠の平面図では住宅設備の保守エリアが重なって赤一色になるので出さない
+                    let (f_under, f_over) = if self.workspace == "arch" {
+                        Default::default()
+                    } else {
+                        daidalos_factory::plan_items(&self.doc, SCALE)
+                    };
                     d.items.splice(0..0, a_under.into_iter().chain(f_under));
                     d.items.extend(a_over.into_iter().chain(f_over));
                     d.items.extend(daidalos_struct::plan_items(&self.doc, SCALE).1);

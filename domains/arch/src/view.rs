@@ -70,7 +70,8 @@ pub fn schedule_table(doc: &Document) -> (Vec<String>, Vec<Vec<String>>) {
     (["符号", "種類", "寸法 mm", "数量"].map(String::from).to_vec(), rows)
 }
 
-const INK: [f32; 4] = [0.11, 0.13, 0.15, 1.0];
+/// 画面の配色が差し替えるので、`daidalos_view::plan::INK`(0x1d2126)と完全に同じ値にする
+const INK: [f32; 4] = [29.0 / 255.0, 33.0 / 255.0, 38.0 / 255.0, 1.0];
 const ROOM: [f32; 4] = [0.62, 0.78, 0.95, 0.35];
 
 /// 平面図に重ねる項目。室(塗り・名前・面積)を壁の下に、建具の記号(ドアの開き・符号)を壁の上に置く。`scale` は縮尺の分母
