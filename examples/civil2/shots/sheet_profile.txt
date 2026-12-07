@@ -1,0 +1,2 @@
+# 画面確認用: profile の図面を出す
+cmd civil.sheet {"kind": "profile"}

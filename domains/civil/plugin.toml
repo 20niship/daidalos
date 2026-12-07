@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:civil", "onCommand:civil.*", "onOpen:*.xml"]
 
 [permissions]
-read = ["Kind"]
-write = ["Tin", "Alignment", "Profile", "Corridor"]
+read = ["Kind", "Name", "Category", "Line", "Size", "Section", "Diameter", "System", "Transform", "Geometry", "Bridge", "RetWall", "Culvert", "Lamp", "Check"]
+write = ["Tin", "Alignment", "Profile", "Corridor", "Bridge", "RetWall", "Culvert", "Lamp", "Line", "Size", "Section", "Diameter", "System", "Transform", "Mass", "Load", "BeamLoad", "EndCond"]
 net = false
 fs = []
 
@@ -298,4 +298,435 @@ description = "省略すると書き出し用フォルダの civil.xml"
 
 [[contributes.menus]]
 command = "civil.landxml"
+at = "ribbon/civil/交換"
+
+[[contributes.commands]]
+id = "civil.bridge"
+title = "鋼橋を作成"
+yomi = "こうきょうをさくせい"
+group = "構造物"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "from"
+type = "number"
+title = "起点からの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "to"
+type = "number"
+title = "終点までの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "spans"
+type = "number"
+title = "径間数"
+description = ""
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "幅員 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "girder"
+type = "string"
+title = "主桁の断面"
+description = ""
+
+[[contributes.commands.args]]
+name = "pier"
+type = "string"
+title = "橋脚の断面"
+description = ""
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
+[[contributes.menus]]
+command = "civil.bridge"
+at = "ribbon/civil/構造物"
+
+[[contributes.commands]]
+id = "civil.wall"
+title = "擁壁を作成"
+yomi = "ようへきをさくせい"
+group = "構造物"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "L型 / 重力式"
+description = ""
+
+[[contributes.commands.args]]
+name = "from"
+type = "number"
+title = "起点からの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "to"
+type = "number"
+title = "終点までの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "side"
+type = "number"
+title = "側(+1 右 / -1 左)"
+description = ""
+
+[[contributes.commands.args]]
+name = "h"
+type = "number"
+title = "高さ m"
+description = ""
+
+[[contributes.commands.args]]
+name = "b"
+type = "number"
+title = "底版幅 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
+[[contributes.menus]]
+command = "civil.wall"
+at = "ribbon/civil/構造物"
+
+[[contributes.commands]]
+id = "civil.culvert"
+title = "ボックスカルバート"
+yomi = "ぼっくすかるばーと"
+group = "排水"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "at"
+type = "number"
+title = "起点からの距離 m(省略すると盛土が最大の所)"
+description = ""
+
+[[contributes.commands.args]]
+name = "w"
+type = "number"
+title = "内幅 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "h"
+type = "number"
+title = "内高 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "t"
+type = "number"
+title = "部材厚 m"
+description = ""
+
+[[contributes.menus]]
+command = "civil.culvert"
+at = "ribbon/civil/排水"
+
+[[contributes.commands]]
+id = "civil.pipe"
+title = "管路・埋設管"
+yomi = "かんろ まいせつかん"
+group = "排水"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統(雨水・ガス・上水・下水)"
+description = ""
+
+[[contributes.commands.args]]
+name = "from"
+type = "number"
+title = "起点からの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "to"
+type = "number"
+title = "終点までの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "offset"
+type = "number"
+title = "中心からのずれ m"
+description = ""
+
+[[contributes.commands.args]]
+name = "diameter"
+type = "number"
+title = "呼び径 mm"
+description = ""
+
+[[contributes.commands.args]]
+name = "depth"
+type = "number"
+title = "土被り m"
+description = ""
+
+[[contributes.commands.args]]
+name = "slope"
+type = "number"
+title = "勾配 ‰(0 で路面なり)"
+description = ""
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
+[[contributes.menus]]
+command = "civil.pipe"
+at = "ribbon/civil/排水"
+
+[[contributes.commands]]
+id = "civil.clash"
+undo = false
+title = "埋設管の干渉"
+yomi = "まいせつかんのかんしょう"
+group = "排水"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "clearance"
+type = "number"
+title = "必要な離隔 m"
+description = ""
+
+[[contributes.menus]]
+command = "civil.clash"
+at = "ribbon/civil/排水"
+
+[[contributes.commands]]
+id = "civil.lamp"
+title = "道路照明"
+yomi = "どうろしょうめい"
+group = "電気"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "from"
+type = "number"
+title = "起点からの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "to"
+type = "number"
+title = "終点までの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "spacing"
+type = "number"
+title = "間隔 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "取付高さ m"
+description = ""
+
+[[contributes.commands.args]]
+name = "lumen"
+type = "number"
+title = "光束 lm"
+description = ""
+
+[[contributes.commands.args]]
+name = "watt"
+type = "number"
+title = "消費電力 W"
+description = ""
+
+[[contributes.menus]]
+command = "civil.lamp"
+at = "ribbon/civil/電気"
+
+[[contributes.commands]]
+id = "civil.earth"
+title = "土工の要素を作成"
+yomi = "どこうのようそをさくせい"
+group = "施工"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "step"
+type = "number"
+title = "区間の長さ m"
+description = ""
+
+[[contributes.menus]]
+command = "civil.earth"
+at = "ribbon/civil/施工"
+
+[[contributes.commands]]
+id = "civil.pave"
+title = "舗装の要素を作成"
+yomi = "ほそうのようそをさくせい"
+group = "施工"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "step"
+type = "number"
+title = "区間の長さ m"
+description = ""
+
+[[contributes.menus]]
+command = "civil.pave"
+at = "ribbon/civil/施工"
+
+[[contributes.commands]]
+id = "civil.machine"
+title = "重機を置く"
+yomi = "じゅうきをおく"
+group = "施工"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "at"
+type = "number"
+title = "起点からの距離 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "offset"
+type = "number"
+title = "中心からのずれ m"
+description = ""
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = ""
+
+[[contributes.commands.args]]
+name = "mass_t"
+type = "number"
+title = "質量 t"
+description = ""
+
+[[contributes.commands.args]]
+name = "w"
+type = "number"
+title = "幅 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "l"
+type = "number"
+title = "長さ m"
+description = ""
+
+[[contributes.commands.args]]
+name = "h"
+type = "number"
+title = "高さ m"
+description = ""
+
+[[contributes.menus]]
+command = "civil.machine"
+at = "ribbon/civil/施工"
+
+[[contributes.commands]]
+id = "civil.asbuilt"
+undo = false
+title = "出来形の合成点群"
+yomi = "できがたのごうせいてんぐん"
+group = "施工"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先(ply)"
+description = ""
+
+[[contributes.commands.args]]
+name = "seed"
+type = "number"
+title = "乱数の種"
+description = ""
+
+[[contributes.menus]]
+command = "civil.asbuilt"
+at = "ribbon/civil/施工"
+
+[[contributes.commands]]
+id = "civil.sheet"
+undo = false
+title = "図面を表示"
+yomi = "ずめんをひょうじ"
+group = "図面"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "plan / profile / cross / earth / bridge / rebar / wall / drain / table"
+description = ""
+
+[[contributes.menus]]
+command = "civil.sheet"
+at = "ribbon/civil/図面"
+
+[[contributes.commands]]
+id = "civil.drawings"
+undo = false
+title = "図面一式を書き出す"
+yomi = "ずめんいっしきをかきだす"
+group = "図面"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "出力先フォルダ"
+description = ""
+
+[[contributes.menus]]
+command = "civil.drawings"
+at = "ribbon/civil/図面"
+
+[[contributes.commands]]
+id = "civil.ifc"
+undo = false
+title = "道路を IFC で書き出す"
+yomi = "どうろをあいえふしーでかきだす"
+group = "交換"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先"
+format = "path-save"
+description = "省略すると書き出し用フォルダの civil-road.ifc"
+
+[[contributes.menus]]
+command = "civil.ifc"
 at = "ribbon/civil/交換"

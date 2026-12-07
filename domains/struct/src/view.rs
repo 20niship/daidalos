@@ -101,12 +101,63 @@ fn hs(p: &Plane, v: V3) -> f64 {
     if p.y_const { v[0] } else { v[1] }
 }
 
+/// 通り芯のない骨組(橋など)の側面図: 節点の水平の広がりが一番大きい向きへ投影し、部材を検定比で色分けする
+fn projected(doc: &Document, fr: &Frame, mm: f64) -> Drawing {
+    let mut d = Drawing::default();
+    let pts: Vec<V3> = fr.mem.iter().flat_map(|m| m.p).collect();
+    let n = pts.len().max(1) as f64;
+    let c = [
+        pts.iter().map(|p| p[0]).sum::<f64>() / n,
+        pts.iter().map(|p| p[1]).sum::<f64>() / n,
+    ];
+    let (mut sxx, mut sxy, mut syy) = (0.0, 0.0, 0.0);
+    for p in &pts {
+        let (x, y) = (p[0] - c[0], p[1] - c[1]);
+        (sxx, sxy, syy) = (sxx + x * x, sxy + x * y, syy + y * y);
+    }
+    let a = 0.5 * (2.0 * sxy).atan2(sxx - syy);
+    let h = |p: V3| (p[0] - c[0]) * a.cos() + (p[1] - c[1]) * a.sin();
+    let ink = [0.12, 0.14, 0.18, 1.0];
+    let (mut xmin, mut zmax) = (f64::INFINITY, f64::NEG_INFINITY);
+    for p in &pts {
+        xmin = xmin.min(h(*p));
+        zmax = zmax.max(p[2]);
+    }
+    for m in &fr.mem {
+        let ratio = doc.get::<Check>(m.id).map(|k| k.ratio);
+        let col = ratio.map_or([0.5, 0.5, 0.55, 1.0], ratio_color);
+        let w = if m.kind == Kind::Column { 0.9 } else { 0.6 };
+        d.line(
+            Some(m.id),
+            col,
+            [h(m.p[0]), m.p[0][2]],
+            [h(m.p[1]), m.p[1][2]],
+            w * mm * 2.0,
+        );
+        if let (Some(r), true) = (ratio, m.kind != Kind::Beam || m.name.contains("G1")) {
+            let (x, z) = ((h(m.p[0]) + h(m.p[1])) / 2.0, (m.p[0][2] + m.p[1][2]) / 2.0);
+            d.text(ink, [x + 1.2, z + 1.4], 2.4 * mm, &format!("{r:.2}"), Anchor::Center);
+        }
+    }
+    d.text(
+        ink,
+        [xmin, zmax + 6.0],
+        3.2 * mm,
+        "側面図(通り芯がないので水平の主方向へ投影、部材は検定比の色)",
+        Anchor::Left,
+    );
+    d
+}
+
 /// 軸組図: 通り芯 `view.grid` の面にある部材と、`view.case` の M 図(引張側に描く)。スケールは最大の M が柱・梁の短い方の 3 割に収まるよう自動で決める
 pub fn elevation(doc: &Document, view: &View, scale: f64) -> Drawing {
     let mm = scale / 1000.0;
     let mut d = Drawing::default();
-    let (Some(pl), Ok(fr)) = (plane(doc, &view.grid), build(doc, false)) else {
+    let Ok(fr) = build(doc, false) else {
         return d;
+    };
+    let Some(pl) = plane(doc, &view.grid) else {
+        return projected(doc, &fr, mm);
     };
     let inplane: Vec<usize> = (0..fr.mem.len())
         .filter(|i| {

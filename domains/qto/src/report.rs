@@ -7,13 +7,18 @@ use crate::*;
 
 /// 中央の「概算工事費 内訳」。`after` は最適化を適用した場合の試算(あれば差を出す)
 pub fn center_panel(e: &Estimate, after: Option<&Estimate>) -> Value {
-    let mut ch: Vec<Value> = vec![json!({"type": "kv", "rows": [
-        ["概算工事費(税抜)", format!("{} 円", thousands(e.total))],
-        ["延床面積あたり", format!("{} 円/m²", thousands(e.per_m2()))],
-        ["坪単価", format!("{} 円/坪", thousands(e.per_tsubo()))],
-        ["直接工事費", format!("{} 円", thousands(e.direct))],
-        [format!("諸経費({:.0}%)", e.overhead_rate * 100.0), format!("{} 円", thousands(e.overhead))],
-    ]})];
+    // 延床面積のない積算(土木など)には面積あたりの単価を出さない
+    let mut rows: Vec<[String; 2]> = vec![["概算工事費(税抜)".into(), format!("{} 円", thousands(e.total))]];
+    if e.floor_area > 0.0 {
+        rows.push(["延床面積あたり".into(), format!("{} 円/m²", thousands(e.per_m2()))]);
+        rows.push(["坪単価".into(), format!("{} 円/坪", thousands(e.per_tsubo()))]);
+    }
+    rows.push(["直接工事費".into(), format!("{} 円", thousands(e.direct))]);
+    rows.push([
+        format!("諸経費({:.0}%)", e.overhead_rate * 100.0),
+        format!("{} 円", thousands(e.overhead)),
+    ]);
+    let mut ch: Vec<Value> = vec![json!({"type": "kv", "rows": rows})];
     if let Some(a) = after {
         let d = a.total - e.total;
         ch.push(json!({"type": "kv", "rows": [["最適化を適用した場合", format!("{} 円({}{:.2} 百万円)", thousands(a.total), if d < 0.0 { "−" } else { "+" }, d.abs() / 1e6)]]}));

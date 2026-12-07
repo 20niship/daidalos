@@ -1,0 +1,2 @@
+# 画面確認用: drain の図面を出す
+cmd civil.sheet {"kind": "drain"}

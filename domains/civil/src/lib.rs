@@ -4,12 +4,18 @@
 pub mod align;
 mod cmd;
 pub mod landxml;
+mod qty;
 pub mod section;
+pub mod sheets;
+mod sheets2;
 pub mod tin;
 mod view;
+pub mod works;
 
 pub use cmd::{COMMANDS, Civil, civil};
+pub use sheets::{KINDS as SHEET_KINDS, build as sheet_of};
 pub use view::{panel, sheet};
+pub use works::{Bridge, Culvert, Lamp, RetWall};
 
 use daidalos_core::bevy_ecs::component::Component;
 use daidalos_core::{ComponentInfo, Document, ElementId, bevy_ecs};
@@ -71,6 +77,15 @@ pub struct Corridor {
     pub c: f64,
     /// 横断図に出す測点(起点からの距離 m)
     pub cross_at: f64,
+    /// 舗装構成(上から。名前と厚さ m)。横断図・数量・舗装の要素に使う
+    #[serde(default = "default_layers")]
+    pub layers: Vec<(String, f64)>,
+}
+
+fn default_layers() -> Vec<(String, f64)> {
+    [("表層", 0.05), ("基層", 0.05), ("上層路盤", 0.15), ("下層路盤", 0.25)]
+        .map(|(n, t)| (n.to_string(), t))
+        .to_vec()
 }
 
 impl Default for Corridor {
@@ -84,6 +99,7 @@ impl Default for Corridor {
             ditch: 0.6,
             c: 0.9,
             cross_at: 0.0,
+            layers: default_layers(),
         }
     }
 }
@@ -95,6 +111,10 @@ pub fn register(doc: &mut Document) {
         doc.register::<Alignment>(c("Alignment")),
         doc.register::<Profile>(c("Profile")),
         doc.register::<Corridor>(c("Corridor")),
+        doc.register::<Bridge>(c("Bridge")),
+        doc.register::<RetWall>(c("RetWall")),
+        doc.register::<Culvert>(c("Culvert")),
+        doc.register::<Lamp>(c("Lamp")),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()
@@ -142,15 +162,26 @@ pub struct Road {
     pub ground: tin::Surface,
     pub sections: Vec<section::Section>,
     pub volume: section::Volume,
+    pub bridges: Vec<Bridge>,
+    pub walls: Vec<RetWall>,
 }
 
 pub fn road(doc: &Document) -> Option<Road> {
     let built = align::build(&alignment(doc)?.1).ok()?;
     let (profile, corridor) = (profile(doc)?, corridor(doc)?.1);
     let ground = tin::Surface::new(&ground(doc)?.1);
-    let sections = section::sections(&built, &profile, &corridor, &ground);
+    let bridges: Vec<Bridge> = doc.query::<&Bridge>().iter().cloned().collect();
+    let walls: Vec<RetWall> = doc.query::<&RetWall>().iter().cloned().collect();
+    let spans: Vec<(f64, f64, f64)> = walls.iter().map(|w| (w.from, w.to, w.side)).collect();
+    let mut sections = section::sections_with(&built, &profile, &corridor, &ground, &spans);
     if sections.len() < 2 {
         return None;
+    }
+    // 橋の区間は盛土も切土もない(橋台の位置より内側は土工から外す)
+    for s in &mut sections {
+        if bridges.iter().any(|b| s.s > b.from + 1e-6 && s.s < b.to - 1e-6) {
+            (s.cut, s.fill) = (0.0, 0.0);
+        }
     }
     let volume = section::volume(&sections, corridor.c);
     Some(Road {
@@ -160,6 +191,8 @@ pub fn road(doc: &Document) -> Option<Road> {
         ground,
         sections,
         volume,
+        bridges,
+        walls,
     })
 }
 
@@ -175,6 +208,25 @@ pub fn synthetic_terrain(n: usize, d: f64) -> Vec<[f64; 3]> {
             let z = 24.0 - 0.012 * x + 0.004 * y + hill(130.0, 170.0, 9.0, 55.0) + hill(330.0, 90.0, 11.0, 60.0)
                 - hill(240.0, 150.0, 5.0, 45.0)
                 + 0.15 * ((x * 0.31).sin() + (y * 0.27).cos());
+            v.push([x, y, z]);
+        }
+    }
+    v
+}
+
+/// 谷をまたぐ路線の合成地形(M14): 南北に谷(沢)が走り、東西に丘がある。格子 `nx` × `ny`、間隔 `d` m
+pub fn valley_terrain(nx: usize, ny: usize, d: f64) -> Vec<[f64; 3]> {
+    let mut v = Vec::new();
+    for j in 0..ny {
+        for i in 0..nx {
+            let (x, y) = (i as f64 * d, j as f64 * d);
+            let hill =
+                |cx: f64, cy: f64, h: f64, r: f64| h * (-((x - cx).powi(2) + (y - cy).powi(2)) / (2.0 * r * r)).exp();
+            // 谷は x = 250 付近を北へ少し振れながら通り、底は標高 12 m 前後
+            let gx = 250.0 + 0.12 * (y - 150.0);
+            let gully = 13.0 * (-((x - gx).powi(2)) / (2.0 * 32.0 * 32.0)).exp();
+            let z = 30.0 - 0.006 * x + 0.008 * y + hill(100.0, 200.0, 8.0, 45.0) + hill(410.0, 90.0, 9.0, 50.0) - gully
+                + 0.05 * ((x * 0.11).sin() + (y * 0.09).cos());
             v.push([x, y, z]);
         }
     }
