@@ -80,6 +80,8 @@ pub(crate) struct Shell {
     pub last_args: HashMap<String, serde_json::Value>,
     /// 実行したコマンドと引数の履歴(操作履歴パネル・再実行・スクリプト書き出し)
     pub history: Vec<(String, serde_json::Value)>,
+    /// 画面確認用: 右クリックメニューの項目を窓で見せる
+    pub ctx_demo: bool,
     /// アプリボタンのファイルメニューを開いているか
     pub file_menu: bool,
     /// 未保存の変更を捨てる操作の確認待ち(コマンド ID と引数)
@@ -189,6 +191,7 @@ impl Shell {
             last_args: HashMap::new(),
             history: Vec::new(),
             file_menu: false,
+            ctx_demo: false,
             confirm: None,
             help_open: false,
             cmd_query: String::new(),

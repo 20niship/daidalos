@@ -109,6 +109,10 @@ impl Shell {
             // 外から画面を撮るために止める(ミリ秒)
             "hold" => std::thread::sleep(std::time::Duration::from_millis(v.parse().unwrap_or(1000))),
             "icons" => self.gallery = v != "close",
+            // ファイルメニューを開く(`menu:file`)・閉じる(`menu:close`)
+            "menu" => self.file_menu = v == "file",
+            // 右クリックメニューの中身を見せる(`ctxmenu`)。実物の egui メニューは右クリックで開く
+            "ctxmenu" => self.ctx_demo = v != "close",
             "cmd" => self.run(v),
             // 新規プロジェクト(arch / factory)
             "new" => self.app.new_project(v),
@@ -175,6 +179,34 @@ impl Shell {
                             .map(|r| r.split(',').map(|c| c.trim().to_string()).collect())
                             .collect();
                         d.form.vals[i] = crate::argform::Val::Table(rows);
+                    }
+                    continue;
+                }
+                // 「図面で指定」を押す(`pick <引数>`)。3D の中央をクリックする(`click3`)・平面図の座標でクリックする(`wclick` と同じ)
+                "pick" => {
+                    if let Some(d) = self.dialog.take() {
+                        let mode = d
+                            .form
+                            .index(rest.trim())
+                            .and_then(|i| d.form.args[i].pick.clone().map(|m| (i, m)));
+                        match mode {
+                            Some((i, m)) => {
+                                self.app.start_pick(&m);
+                                self.dialog_hidden = Some((d, i));
+                            }
+                            None => self.dialog = Some(d),
+                        }
+                    }
+                    continue;
+                }
+                "click3" => {
+                    let (r3, _) = self.app.rects();
+                    if let Some(r) = r3 {
+                        let (x, y) = (r.x as f64 + r.w as f64 / 2.0, r.y as f64 + r.h as f64 / 2.0);
+                        use daidalos_viewer::{Button, Input};
+                        self.app.event(Input::Move(x, y));
+                        self.app.event(Input::Down(Button::Left, x, y));
+                        self.app.event(Input::Up(Button::Left, x, y));
                     }
                     continue;
                 }

@@ -1053,6 +1053,19 @@ impl Shell {
         if let Some((id, args)) = act {
             self.request(&id, args);
         }
+        if self.ctx_demo {
+            egui::Window::new("右クリックメニュー(中身)")
+                .anchor(Align2::CENTER_CENTER, [0.0, -200.0])
+                .show(ctx, |ui| {
+                    for (_, title, ok) in crate::viewport::context_items(&self.rb) {
+                        ui.add_enabled(ok, egui::Button::new(title));
+                    }
+                    ui.separator();
+                    for l in ["選択を隠す(H)", "選択だけを表示(I)", "隠したものを戻す(U)"] {
+                        let _ = ui.button(l);
+                    }
+                });
+        }
         if self.help_open {
             let mut open = true;
             egui::Window::new("操作のヘルプ")

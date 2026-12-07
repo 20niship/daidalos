@@ -494,7 +494,8 @@ pub fn generic_fields(doc: &Document, ids: &[ElementId]) -> Vec<GField> {
         let Some(Some(v0)) = vals.first() else { continue };
         let mut ls = Vec::new();
         leaves(v0, "", 0, &mut ls);
-        for (path, text) in ls {
+        // 位置のない値(Level・Category のような 1 つだけの値)は `core.set` の対象にできないので出さない
+        for (path, text) in ls.into_iter().filter(|(p, _)| !p.is_empty()) {
             let same = vals.iter().all(|v| {
                 let mut l = Vec::new();
                 if let Some(v) = v {
