@@ -33,6 +33,8 @@ pub struct ArgDialog {
     pub error: String,
     /// 1 行欄で Enter が押された(実行する)
     submit: bool,
+    /// 「図面で指定」の取り先が部品フォームの欄のとき(部品の番号・欄の番号)
+    pick_cell: Option<(usize, usize)>,
 }
 
 impl ArgDialog {
@@ -52,6 +54,7 @@ impl ArgDialog {
             picking: None,
             error: String::new(),
             submit: false,
+            pick_cell: None,
         })
     }
 
@@ -61,6 +64,14 @@ impl ArgDialog {
 
     /// 「図面で指定」の結果を欄に入れる(`point` は `x,y`、`polyline` は `x,y x,y …`、`element` は名前)
     pub fn apply_pick(&mut self, i: usize, text: &str) {
+        if let Some((k, j)) = self.pick_cell.take() {
+            if let Val::Parts(ps) = &mut self.form.vals[i]
+                && let Some(c) = ps.get_mut(k).and_then(|p| p.cells.get_mut(j))
+            {
+                *c = text.into();
+            }
+            return;
+        }
         match &mut self.form.vals[i] {
             Val::Text(s) => *s = text.into(),
             Val::Table(rows) => {
@@ -165,15 +176,12 @@ impl ArgDialog {
                 }
             }
             Val::Parts(parts) => {
-                parts_ui(
-                    ui,
-                    i,
-                    a,
-                    parts,
-                    &mut self.paste[i],
-                    &mut self.add_op[i],
-                    &mut self.error,
-                );
+                let mut cell = None;
+                parts_ui(ui, i, a, parts, (&mut self.paste[i], &mut self.add_op[i]), &mut self.error, &mut cell);
+                if let Some((k, j, m)) = cell {
+                    self.pick_cell = Some((k, j));
+                    pick_mode = Some(m);
+                }
             }
             Val::Text(_) if !a.choices.is_empty() => {
                 let Val::Text(t) = &mut self.form.vals[i] else {
@@ -348,9 +356,9 @@ fn parts_ui(
     i: usize,
     a: &Arg,
     parts: &mut Vec<Part>,
-    paste: &mut String,
-    add_op: &mut usize,
+    (paste, add_op): (&mut String, &mut usize),
     error: &mut String,
+    pick: &mut Option<(usize, usize, String)>,
 ) {
     let (mut del, mut dup) = (None, None);
     for (k, p) in parts.iter_mut().enumerate() {
@@ -367,14 +375,26 @@ fn parts_ui(
             .default_open(parts_len_small(item.fields.len()))
             .show(ui, |ui| {
                 egui::Grid::new(("partgrid", i, k)).num_columns(2).show(ui, |ui| {
-                    for (f, c) in item.fields.iter().zip(p.cells.iter_mut()) {
+                    for (j, (f, c)) in item.fields.iter().zip(p.cells.iter_mut()).enumerate() {
                         ui.label(if f.required {
                             format!("{} *", f.title)
                         } else {
                             f.title.clone()
                         });
                         if f.choices.is_empty() {
-                            ui.add(egui::TextEdit::singleline(c).desired_width(220.0));
+                            ui.horizontal(|ui| {
+                                ui.add(egui::TextEdit::singleline(c).desired_width(190.0));
+                                let mode = match f.format.as_deref() {
+                                    Some("xyz") => Some("point3d"),
+                                    Some("xy") => Some("point"),
+                                    _ => None,
+                                };
+                                if let Some(m) = mode
+                                    && ui.small_button("図面").on_hover_text("平面図でクリックして入れる").clicked()
+                                {
+                                    *pick = Some((k, j, m.into()));
+                                }
+                            });
                         } else {
                             egui::ComboBox::from_id_salt(("pc", i, k, &f.name))
                                 .selected_text(c.as_str())

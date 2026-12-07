@@ -273,6 +273,13 @@ impl Shell {
         } else {
             id
         };
+        if !self.open_dialog(id, None) {
+            self.run_args(id, serde_json::Value::Null);
+        }
+    }
+
+    /// 引数ダイアログを開く(`preset` があれば欄に入れておく)。ダイアログを出さないコマンドは偽
+    pub fn open_dialog(&mut self, id: &str, preset: Option<&serde_json::Value>) -> bool {
         let reg = self.app.host().registry().get(id);
         let schema = reg.map(|c| (c.title.clone(), c.args_schema.0.clone(), c.dialog));
         if let Some((title, args, true)) = schema.filter(|_| implemented(id))
@@ -284,14 +291,17 @@ impl Shell {
                 }
             }
             d.selected = self.app.selected_names();
-            if let Some(last) = self.last_args.get(id) {
+            if let Some(last) = self.last_args.get(id).filter(|_| preset.is_none()) {
                 // 前回の値が今の宣言で入らなければ、既定値のまま
                 let _ = d.form.set_all(last);
             }
+            if let Some(p) = preset {
+                let _ = d.form.set_all(p);
+            }
             self.dialog = Some(d);
-            return;
+            return true;
         }
-        self.run_args(id, serde_json::Value::Null);
+        false
     }
 
     /// 直前のコマンドを同じ引数で開き直す(Enter / Space)。ダイアログがあるコマンドは前回の値が入る
@@ -346,6 +356,7 @@ impl Shell {
         if matches!(
             id,
             "arch.schedule"
+                | "plant.validate"
                 | "arch.room"
                 | "fac.des"
                 | "fac.clear"

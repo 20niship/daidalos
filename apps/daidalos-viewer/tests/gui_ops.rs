@@ -240,3 +240,22 @@ fn view_template_copies_display_but_not_camera_and_roundtrips() {
     assert_eq!(a.candidates("view").len(), 2);
     let _ = std::fs::remove_file(p);
 }
+
+#[test]
+fn plant_validate_finds_unconnected_lines_and_missing_pid_symbols() {
+    let mut a = App::dummy(0, (800, 600));
+    a.workspace = "factory".into();
+    a.run_line("new plant").unwrap();
+    let ops = serde_json::json!([
+        {"op":"vessel","tag":"V-1","typ":"drum","c":[0.0,0.0,0.0],"d":1.0,"tl":2.0,"nozzles":[{"m":"N1","dn":50,"svc":"x","ang":0,"s":0.5}]},
+        {"op":"line","no":"L-1","spec":"A","dn":50,"fluid":"W","from":"V-1.N1","to":"V-9.N1","pts":[[1.0,0.0,0.5],[3.0,0.0,0.5]]},
+        {"op":"instr","tag":"FT-1","func":"FT","line":"L-404","at":[2.0,0.0,0.5]}
+    ]);
+    a.command_args("plant.add", serde_json::json!({ "ops": ops }));
+    let rows = daidalos_plant::validate(&a.doc);
+    let kinds: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert!(kinds.contains(&"P&ID に記号なし"), "{rows:?}");
+    assert!(kinds.contains(&"接続先なし"), "{rows:?}");
+    assert!(kinds.contains(&"3D にないライン"), "{rows:?}");
+}
+

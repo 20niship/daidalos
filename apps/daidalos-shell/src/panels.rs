@@ -217,6 +217,9 @@ impl Shell {
                     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         if self.ws_id == "factory" {
                             self.declui(ui, t, &daidalos_factory::catalog_panel(), &mut acts);
+                            if let Some(p) = self.parts_palette("plant.add", "ops", "プラント部品") {
+                                self.declui(ui, t, &p, &mut acts);
+                            }
                         }
                         if let Some(j) = self.side_domain_panel().or_else(|| {
                             matches!(self.ws_id.as_str(), "civil" | "pc" | "construct")
@@ -783,7 +786,15 @@ impl Shell {
     fn domain_panel(&self) -> Option<serde_json::Value> {
         match self.ws_id.as_str() {
             "arch" => Some(daidalos_arch::panel(&self.app.doc)),
-            "factory" => Some(daidalos_factory::result_panel(&self.app.doc)),
+            "factory" => {
+                let mut p = daidalos_factory::result_panel(&self.app.doc);
+                let rows = daidalos_plant::validate(&self.app.doc);
+                if let (false, Some(ch)) = (rows.is_empty(), p.get_mut("children").and_then(|c| c.as_array_mut())) {
+                    ch.push(json!({"type": "section", "title": format!("P&ID と 3D の突合({} 件)", rows.len()),
+                        "children": [{"type": "table", "columns": ["種類", "対象", "内容"], "rows": rows}]}));
+                }
+                Some(p)
+            }
             "struct" => Some(self.struct_result_panel()),
             "qto" => Some(self.qto_compare_panel()),
             "civil" => Some(daidalos_civil::panel(&self.app.doc)),
@@ -953,6 +964,15 @@ impl Shell {
                 continue;
             }
             if let daidalos_declui::Action::Command(c) = a {
+                // `dialog:<id> <JSON>`: 引数を入れた状態でダイアログを開く(部品パレットなど)
+                if let Some(rest) = c.strip_prefix("dialog:") {
+                    let (id, j) = rest.split_once(' ').unwrap_or((rest, ""));
+                    let preset = serde_json::from_str(j).ok();
+                    if !self.open_dialog(id, preset.as_ref()) {
+                        self.run(id);
+                    }
+                    continue;
+                }
                 match c.split_once(' ').map(|(i, a)| (i, serde_json::from_str(a))) {
                     Some((id, Ok(args))) => self.run_args(id, args),
                     _ => self.run(&c),
@@ -1226,5 +1246,22 @@ impl Shell {
             self.run_args("core.set", json!({"component": c, "field": p, "value": v}));
             self.gen_edits.clear();
         }
+    }
+}
+
+impl Shell {
+    /// 部品パレット: `format = "parts"` の引数が宣言する部品の種類を並べ、押すとその部品を 1 つ入れたダイアログを開く
+    fn parts_palette(&self, cmd: &str, arg: &str, title: &str) -> Option<serde_json::Value> {
+        let c = self.app.host().registry().get(cmd)?;
+        let a = c.args_schema.0.iter().find(|a| a.name == arg)?;
+        let buttons: Vec<_> = a
+            .item
+            .iter()
+            .map(|it| {
+                json!({"type": "button", "label": if it.title.is_empty() { it.op.clone() } else { it.title.clone() },
+                    "command": format!("dialog:{cmd} {}", json!({arg: [{"op": it.op}]}))})
+            })
+            .collect();
+        (!buttons.is_empty()).then(|| json!({"type": "section", "title": title, "children": buttons}))
     }
 }

@@ -8,7 +8,7 @@ mod lists;
 mod model;
 
 pub use build::{Noz, Op, Valve, od_mm, pipe_kg_per_m};
-pub use cmd::{COMMANDS, Plant, clashes, sheet};
+pub use cmd::{COMMANDS, Plant, clashes, sheet, validate};
 pub use draw::*;
 pub use draw2::{foundation, iso, pid, steel_detail};
 pub use lists::*;

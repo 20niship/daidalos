@@ -673,6 +673,18 @@ command = "plant.add"
 at = "ribbon/factory/プラント"
 
 [[contributes.commands]]
+id = "plant.validate"
+title = "P&ID と 3D を突合"
+yomi = "ぴーあんどあいでぃーとさんでぃーをとつごう"
+group = "検証"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.menus]]
+command = "plant.validate"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
 id = "plant.clash"
 title = "配管と鉄骨・機器の干渉"
 yomi = "はいかんとてっこつ・きき のかんしょう"

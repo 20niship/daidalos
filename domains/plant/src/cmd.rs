@@ -16,8 +16,9 @@ use crate::draw::{drawing, sheet_keys};
 use crate::lists::*;
 use crate::model::*;
 
-pub const COMMANDS: [&str; 6] = [
+pub const COMMANDS: [&str; 7] = [
     "plant.add",
+    "plant.validate",
     "plant.clash",
     "plant.mto",
     "plant.export",
@@ -67,6 +68,13 @@ impl Handler for Plant {
                 Ok(json!({"message": format!("{} 部品を追加({} 個の要素)", ops.len(), n), "count": n}))
             }
             "plant.clash" => self.clash(cx),
+            "plant.validate" => {
+                let rows = validate(cx.doc());
+                Ok(json!({
+                    "message": if rows.is_empty() { "P&ID と 3D の突合: 問題なし".to_string() } else { format!("P&ID と 3D の突合: {} 件", rows.len()) },
+                    "rows": rows,
+                }))
+            }
             "plant.mto" => {
                 let rows = mto(cx.doc());
                 let kg: f64 = rows.iter().map(|r| r.kg).sum();
@@ -314,4 +322,39 @@ impl Plant {
 /// 図面の画面表示用(`plant:<key>`)
 pub fn sheet(doc: &Document, kind: &str) -> Option<Vec<Item>> {
     drawing(doc, kind.strip_prefix("plant:")?).map(|d| d.items)
+}
+
+/// P&ID と 3D の突合。機器に P&ID の記号がない・ラインの接続先がノズルにない・計器のラインが 3D にない、を `[種類, 対象, 内容]` の行で返す
+pub fn validate(doc: &Document) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let nozzles: std::collections::BTreeSet<String> = doc
+        .query::<&Nozzle>()
+        .iter()
+        .map(|n| format!("{}.{}", n.equip, n.mark))
+        .collect();
+    let lines: std::collections::BTreeSet<String> = doc.query::<&PipeInfo>().iter().map(|p| p.line.clone()).collect();
+    const EQUIP: [&str; 7] = ["column", "drum", "hx", "tank", "pump", "comp", "reactor"];
+    for (id, p) in doc.query::<(&ElementId, &Part)>().iter() {
+        if EQUIP.contains(&p.cls.as_str()) && doc.get::<Pid>(*id).is_none() {
+            rows.push(vec!["P&ID に記号なし".into(), p.tag.clone(), "機器の P&ID 位置(pid)が未設定".into()]);
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for p in doc.query::<&PipeInfo>().iter() {
+        if !seen.insert(p.line.clone()) {
+            continue;
+        }
+        for (end, to) in [("始点", &p.from), ("終点", &p.to)] {
+            if !to.is_empty() && !nozzles.contains(to) {
+                rows.push(vec!["接続先なし".into(), p.line.clone(), format!("{end}の接続先 {to} がノズルにない")]);
+            }
+        }
+    }
+    for i in doc.query::<&Instr>().iter() {
+        if !lines.contains(&i.line) {
+            rows.push(vec!["3D にないライン".into(), i.tag.clone(), format!("計器のライン {} が 3D にない", i.line)]);
+        }
+    }
+    rows.sort();
+    rows
 }
