@@ -1,10 +1,10 @@
-//! examples の全 `cmd <id> <JSON>` 行を、GUI の引数フォーム(`ArgDialog`)で表現できるか検査する。
+//! examples の全 `cmd <id> <JSON>` 行を GUI の引数フォームで表現できるか検査し、フォーム経由でも台本と同じモデルになることを確かめる。
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::argdialog::ArgDialog;
+use daidalos_shell::argform::Form;
 
 fn txts(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -37,8 +37,11 @@ fn same(a: &Value, b: &Value) -> bool {
 }
 
 /// 失敗した行(ファイル:行番号 理由)
-pub fn failures() -> (usize, Vec<String>) {
-    let host = crate::test_host();
+fn failures() -> (usize, Vec<String>) {
+    let host = daidalos_contrib::Host::load(&[
+        daidalos_viewer::repo().join("domains"),
+        daidalos_viewer::repo().join("plugins"),
+    ]);
     let mut files = Vec::new();
     txts(&daidalos_viewer::repo().join("examples"), &mut files);
     files.sort();
@@ -72,13 +75,14 @@ pub fn failures() -> (usize, Vec<String>) {
                 }
             };
             let empty = args.as_object().is_none_or(|m| m.is_empty());
-            let Some(mut d) = ArgDialog::new(id, &cmd.title, &cmd.args_schema.0) else {
+            if cmd.args_schema.0.is_empty() {
                 if !empty {
                     bad.push(format!("{at}: 引数があるのに宣言がない"));
                 }
                 continue;
-            };
-            if let Err(e) = d.form.set_all(&args) {
+            }
+            let mut d = Form::new(&cmd.args_schema.0);
+            if let Err(e) = d.set_all(&args) {
                 bad.push(format!("{at}: フォームに入れられない {e}"));
                 continue;
             }
@@ -124,11 +128,10 @@ pub fn failures() -> (usize, Vec<String>) {
     (total, bad)
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn every_example_cmd_line_is_expressible_in_the_gui_form() {
-        let (total, bad) = super::failures();
+#[test]
+fn every_example_cmd_line_is_expressible_in_the_gui_form() {
+    {
+        let (total, bad) = failures();
         assert!(total > 500, "examples の cmd 行が少なすぎる: {total}");
         assert!(
             bad.is_empty(),
@@ -146,7 +149,7 @@ mod replay {
     use daidalos_viewer::App;
     use serde_json::Value;
 
-    use crate::argdialog::ArgDialog;
+    use daidalos_shell::argform::Form;
 
     fn digest(app: &App) -> BTreeMap<(u64, String), Vec<u8>> {
         let mut m = BTreeMap::new();
@@ -206,14 +209,11 @@ mod replay {
             } else {
                 serde_json::from_str(json).unwrap()
             };
-            let schema = b
-                .host()
-                .registry()
-                .get(id)
-                .map(|c| (c.title.clone(), c.args_schema.0.clone()));
-            let gui = match schema.and_then(|(t, s)| ArgDialog::new(id, &t, &s)) {
-                Some(mut d) if args.as_object().is_some_and(|m| !m.is_empty()) => {
-                    d.form.set_all(&args).unwrap();
+            let schema = b.host().registry().get(id).map(|c| c.args_schema.0.clone());
+            let gui = match schema.filter(|s| !s.is_empty()) {
+                Some(s) if args.as_object().is_some_and(|m| !m.is_empty()) => {
+                    let mut d = Form::new(&s);
+                    d.set_all(&args).unwrap();
                     d.collect().unwrap_or(args.clone())
                 }
                 _ => args.clone(),

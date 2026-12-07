@@ -3,10 +3,8 @@
 
 mod app;
 mod argdialog;
-mod argform;
+pub mod argform;
 mod chrome;
-#[cfg(test)]
-mod gui_parity;
 mod history;
 mod icons;
 pub mod inspector;
