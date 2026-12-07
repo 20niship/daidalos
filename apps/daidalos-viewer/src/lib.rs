@@ -151,6 +151,9 @@ pub struct App {
     render_ver: u64,
     /// `mep.compare` の経路案(ラベル・`mep.route` の引数・追加される長さ m・区間数)
     pub route_options: Vec<(String, serde_json::Value, f64, usize)>,
+    /// 土木の平面図で動かしている線形の IP(番号)と、ドラッグ中の位置(平面の座標)
+    grip: Option<usize>,
+    grip_to: Option<[f64; 2]>,
     /// スナップの入り切り(F3)と、直交(F8・Shift)・極角度(F10)の設定
     pub snap_on: bool,
     pub snap_opts: daidalos_arch::SnapOpts,
@@ -255,6 +258,8 @@ impl App {
             marquee: None,
             tool_opts: Default::default(),
             snap_on: true,
+            grip: None,
+            grip_to: None,
             route_options: Vec::new(),
             snap_opts: Default::default(),
         }
@@ -498,6 +503,9 @@ impl App {
                 self.mouse.alt = alt;
             }
             Input::Down(b, x, y) => {
+                if b == Button::Left && self.tool.is_none() {
+                    self.grip = self.grip_hit([x, y]);
+                }
                 self.mouse.down = Some((b, [x, y]));
                 self.mouse.last = [x, y];
                 self.mouse.dragged = false;
@@ -511,6 +519,10 @@ impl App {
                     return;
                 }
                 self.mouse.dragged = true;
+                if self.grip.is_some() {
+                    self.grip_to = self.world_at([x, y]);
+                    return;
+                }
                 let (r3, r2) = self.rects();
                 let in2d = r2.is_some_and(|r| r.contains(p0));
                 // 左ドラッグ = 窓選択(右→左は交差選択)。Alt+左・中ドラッグ = 回転(平面図は移動)、Shift+中ドラッグ = 移動
@@ -542,6 +554,13 @@ impl App {
             Input::Up(b, x, y) => {
                 let click = self.mouse.down.is_some_and(|(d, _)| d == b) && !self.mouse.dragged;
                 self.mouse.down = None;
+                if let Some(i) = self.grip.take() {
+                    if let (Some(w), true) = (self.grip_to.take(), self.mouse.dragged) {
+                        let q = |v: f64| (v * 100.0).round() / 100.0;
+                        self.command_args("civil.align.edit", serde_json::json!({"index": i, "x": q(w[0]), "y": q(w[1])}));
+                    }
+                    return;
+                }
                 if let Some((p0, _)) = self.marquee.take() {
                     self.select_marquee(p0, [x, y]);
                     return;
@@ -1101,6 +1120,39 @@ impl App {
                 }
             }
         }
+    }
+
+    /// 土木の平面図で、画面の位置 `p` にある線形の IP(グリップ)の番号
+    fn grip_hit(&self, p: [f64; 2]) -> Option<usize> {
+        if self.workspace != "civil" || self.plan.is_none() {
+            return None;
+        }
+        let (_, a) = daidalos_civil::alignment(&self.doc)?;
+        a.ips.iter().position(|ip| {
+            self.plan_px([ip.x, ip.y])
+                .is_some_and(|q| (q[0] - p[0]).hypot(q[1] - p[1]) <= 8.0)
+        })
+    }
+
+    /// 土木の平面図の IP のグリップ(四角)。ドラッグ中は動かす先も出す
+    fn grip_items(&self) -> Vec<daidalos_view::Item> {
+        let mut d = Drawing::default();
+        if self.workspace != "civil" || self.plan.is_none() || self.sheet_kind.is_some() {
+            return d.items;
+        }
+        let (Some((_, a)), Some(x)) = (daidalos_civil::alignment(&self.doc), self.sheet) else {
+            return d.items;
+        };
+        let r = 5.0 / x.scale;
+        let col = [0.9, 0.35, 0.05, 1.0];
+        for (i, ip) in a.ips.iter().enumerate() {
+            let c = if self.grip == Some(i) { self.grip_to.unwrap_or([ip.x, ip.y]) } else { [ip.x, ip.y] };
+            d.line(None, col, [c[0] - r, c[1] - r], [c[0] + r, c[1] - r], r * 0.3);
+            d.line(None, col, [c[0] + r, c[1] - r], [c[0] + r, c[1] + r], r * 0.3);
+            d.line(None, col, [c[0] + r, c[1] + r], [c[0] - r, c[1] + r], r * 0.3);
+            d.line(None, col, [c[0] - r, c[1] + r], [c[0] - r, c[1] - r], r * 0.3);
+        }
+        d.items
     }
 
     /// 作図ツールのプレビュー(ゴム紐の線とスナップ記号)。平面図の座標
@@ -1893,6 +1945,12 @@ impl App {
         // 作図ツールのプレビューは平面図の複製に足して描く(保存する図面は汚さない)
         let preview = self
             .tool_preview()
+            .into_iter()
+            .chain(Some(self.grip_items()))
+            .reduce(|mut a, b| {
+                a.extend(b);
+                a
+            })
             .filter(|p| !p.is_empty())
             .zip(self.plan.clone())
             .map(|(p, mut d)| {

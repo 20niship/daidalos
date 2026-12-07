@@ -10,7 +10,9 @@ use crate::tin::{Surface, delaunay};
 use crate::{Alignment, Corridor, Ip, Profile, Pvi, Tin, align, section};
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 21] = [
+pub const COMMANDS: [&str; 23] = [
+    "civil.align.edit",
+    "civil.profile.edit",
     "civil.tin",
     "civil.align",
     "civil.profile",
@@ -84,6 +86,8 @@ impl Handler for Civil {
         match command {
             "civil.tin" => tin(cx),
             "civil.align" => align_cmd(cx),
+            "civil.align.edit" => align_edit(cx),
+            "civil.profile.edit" => profile_edit(cx),
             "civil.profile" => profile(cx),
             "civil.corridor" => corridor(cx),
             "civil.grading" => grading(cx),
@@ -365,4 +369,49 @@ fn ifc(cx: &mut Exec) -> R {
     Ok(
         json!({"message": format!("道路の IFC 4.3(地形・線形・縦断)を書き出しました({} バイト) → {path}", ifc.len()), "path": path}),
     )
+}
+
+/// 線形の IP を動かす(グリップ編集)。`index` 番目の IP の位置を (x, y) にし、線形は作り直す
+fn align_edit(cx: &mut Exec) -> R {
+    let Some((id, mut a)) = crate::alignment(cx.doc()) else {
+        return fail("線形がありません(先に civil.align)");
+    };
+    let i = num(cx, "index").unwrap_or(-1.0);
+    let (Some(x), Some(y)) = (num(cx, "x"), num(cx, "y")) else {
+        return fail("x と y が要ります");
+    };
+    if i < 0.0 || i as usize >= a.ips.len() {
+        return fail(format!("IP {i} はありません(0〜{})", a.ips.len().saturating_sub(1)));
+    }
+    a.ips[i as usize].x = x;
+    a.ips[i as usize].y = y;
+    let built = align::build(&a).map_err(CommandError::Failed)?;
+    cx.set(id, a)?;
+    Ok(json!({"message": format!("IP{} を ({x:.2}, {y:.2}) に動かした。延長 {:.2} m", i as usize, built.length)}))
+}
+
+/// 縦断の PVI を動かす。`index` 番目の PVI の測点と計画高を変える
+fn profile_edit(cx: &mut Exec) -> R {
+    let Some((id, mut p)) = latest_profile(cx.doc()) else {
+        return fail("縦断がありません(先に civil.profile)");
+    };
+    let i = num(cx, "index").unwrap_or(-1.0);
+    if i < 0.0 || i as usize >= p.pvis.len() {
+        return fail(format!("PVI {i} はありません(0〜{})", p.pvis.len().saturating_sub(1)));
+    }
+    let v = &mut p.pvis[i as usize];
+    v.sta = num(cx, "sta").unwrap_or(v.sta);
+    v.z = num(cx, "z").unwrap_or(v.z);
+    if p.pvis.windows(2).any(|w| w[1].sta <= w[0].sta) {
+        return fail("PVI の測点は増えていく順にしてください");
+    }
+    cx.set(id, p)?;
+    Ok(json!({"message": format!("PVI{} を動かした", i as usize)}))
+}
+
+fn latest_profile(doc: &daidalos_core::Document) -> Option<(daidalos_core::ElementId, Profile)> {
+    doc.query::<(&daidalos_core::ElementId, &Profile)>()
+        .iter()
+        .max_by_key(|x| *x.0)
+        .map(|(i, p)| (*i, p.clone()))
 }

@@ -341,3 +341,32 @@ fn pick_station_returns_the_distance_along_the_alignment() {
     let (s1, _) = daidalos_civil::station_at(&a.doc, [440.0, 170.0]).unwrap();
     assert!(s1 > 400.0, "{s1}");
 }
+
+#[test]
+fn dragging_an_ip_grip_moves_the_alignment_in_one_tx_and_undoes() {
+    let mut a = App::dummy(0, (1200, 800));
+    a.workspace = "civil".into();
+    for l in [
+        "new road",
+        r#"cmd civil.tin {"demo": "valley", "name": "現況地盤"}"#,
+        r#"cmd civil.align {"ips": "10,110 150,170,150,50 320,150,200,60 470,230", "name": "本線"}"#,
+        r#"cmd civil.profile {"pvis": "0,30.5,0 140,31,60 300,32.5,100 490,28.8,0"}"#,
+        r#"cmd civil.corridor {"ditch": 0.6}"#,
+    ] {
+        a.run_line(l).unwrap();
+    }
+    a.set_layout(daidalos_viewer::Layout::Plan);
+    a.run_line("whover 10 110").unwrap();
+    let from = a.plan_px([150.0, 170.0]).expect("平面図が出ている");
+    let to = a.plan_px([154.0, 172.0]).unwrap();
+    let n = a.undo_count();
+    a.event(Input::Down(Button::Left, from[0], from[1]));
+    a.event(Input::Move(to[0], to[1]));
+    a.event(Input::Up(Button::Left, to[0], to[1]));
+    assert_eq!(a.undo_count(), n + 1, "{}", a.status);
+    let (_, al) = daidalos_civil::alignment(&a.doc).unwrap();
+    assert!((al.ips[1].x - 154.0).abs() < 0.5 && (al.ips[1].y - 172.0).abs() < 0.5, "{:?}", al.ips[1]);
+    a.command("core.undo");
+    let (_, al) = daidalos_civil::alignment(&a.doc).unwrap();
+    assert!((al.ips[1].y - 170.0).abs() < 1e-9);
+}

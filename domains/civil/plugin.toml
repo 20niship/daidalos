@@ -821,3 +821,59 @@ title = "コリドー"
 [[contributes.workflows.steps]]
 command = "civil.volume"
 title = "土量"
+
+[[contributes.commands]]
+id = "civil.align.edit"
+title = "IP を動かす"
+yomi = "あいぴーをうごかす"
+group = "線形"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "index"
+type = "integer"
+title = "IP の番号(0 から)"
+required = true
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X"
+required = true
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y"
+required = true
+
+[[contributes.commands]]
+id = "civil.profile.edit"
+title = "PVI を動かす"
+yomi = "ぴーぶいあいをうごかす"
+group = "線形"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "index"
+type = "integer"
+title = "PVI の番号(0 から)"
+required = true
+
+[[contributes.commands.args]]
+name = "sta"
+type = "number"
+title = "測点"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "計画高"
+
+[[contributes.menus]]
+command = "civil.align.edit"
+at = "ribbon/civil/線形"
+
+[[contributes.menus]]
+command = "civil.profile.edit"
+at = "ribbon/civil/線形"
