@@ -365,8 +365,37 @@ fn dragging_an_ip_grip_moves_the_alignment_in_one_tx_and_undoes() {
     a.event(Input::Up(Button::Left, to[0], to[1]));
     assert_eq!(a.undo_count(), n + 1, "{}", a.status);
     let (_, al) = daidalos_civil::alignment(&a.doc).unwrap();
-    assert!((al.ips[1].x - 154.0).abs() < 0.5 && (al.ips[1].y - 172.0).abs() < 0.5, "{:?}", al.ips[1]);
+    assert!(
+        (al.ips[1].x - 154.0).abs() < 0.5 && (al.ips[1].y - 172.0).abs() < 0.5,
+        "{:?}",
+        al.ips[1]
+    );
     a.command("core.undo");
     let (_, al) = daidalos_civil::alignment(&a.doc).unwrap();
     assert!((al.ips[1].y - 170.0).abs() < 1e-9);
+}
+
+#[test]
+fn mech_parameter_table_is_editable_and_drives_the_part() {
+    let mut a = App::dummy(0, (800, 600));
+    a.workspace = "mech".into();
+    a.run_line("new mech").unwrap();
+    a.run_line(r#"cmd mech.new {"template": "bracket"}"#).unwrap();
+    let j: serde_json::Value = daidalos_mech::side_panel(&a.doc);
+    let text = j.to_string();
+    assert!(
+        text.contains("\"row_args\"") && text.contains("\"command\":\"mech.param\""),
+        "{text}"
+    );
+    daidalos_declui::parse(&text).expect("宣言的 UI として読める");
+    let name = j["children"][1]["children"][0]["edit"]["row_args"][0]["name"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let n = a.undo_count();
+    // セルの編集は `mech.param {name, value}` になる
+    a.command_args("mech.param", serde_json::json!({"name": name, "value": 55.0}));
+    assert_eq!(a.undo_count(), n + 1);
+    let p = daidalos_mech::part_of(&a.doc).unwrap().1;
+    assert!((p.params.iter().find(|x| x.name == name).unwrap().value - 55.0).abs() < 1e-9);
 }

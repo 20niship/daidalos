@@ -131,7 +131,7 @@ impl Camera {
             return None;
         }
         let t = (z - a.z) / d.z;
-        (t > 0.0).then(|| [a.x + d.x * t, a.y + d.y * t])
+        (t > 0.0).then_some([a.x + d.x * t, a.y + d.y * t])
     }
 
     /// 全体座標の点の画面上の位置(ピクセル、左上原点)。視点の後ろなら `None`

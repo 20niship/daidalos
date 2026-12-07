@@ -557,7 +557,10 @@ impl App {
                 if let Some(i) = self.grip.take() {
                     if let (Some(w), true) = (self.grip_to.take(), self.mouse.dragged) {
                         let q = |v: f64| (v * 100.0).round() / 100.0;
-                        self.command_args("civil.align.edit", serde_json::json!({"index": i, "x": q(w[0]), "y": q(w[1])}));
+                        self.command_args(
+                            "civil.align.edit",
+                            serde_json::json!({"index": i, "x": q(w[0]), "y": q(w[1])}),
+                        );
                     }
                     return;
                 }
@@ -1146,7 +1149,11 @@ impl App {
         let r = 5.0 / x.scale;
         let col = [0.9, 0.35, 0.05, 1.0];
         for (i, ip) in a.ips.iter().enumerate() {
-            let c = if self.grip == Some(i) { self.grip_to.unwrap_or([ip.x, ip.y]) } else { [ip.x, ip.y] };
+            let c = if self.grip == Some(i) {
+                self.grip_to.unwrap_or([ip.x, ip.y])
+            } else {
+                [ip.x, ip.y]
+            };
             d.line(None, col, [c[0] - r, c[1] - r], [c[0] + r, c[1] - r], r * 0.3);
             d.line(None, col, [c[0] + r, c[1] - r], [c[0] + r, c[1] + r], r * 0.3);
             d.line(None, col, [c[0] + r, c[1] + r], [c[0] - r, c[1] + r], r * 0.3);

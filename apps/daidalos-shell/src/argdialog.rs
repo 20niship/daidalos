@@ -212,9 +212,35 @@ impl ArgDialog {
                 let has_sel = !self.selected.is_empty() && (a.refs.is_some() || a.pick.as_deref() == Some("element"));
                 let mut from_sel = false;
                 let mut enter = false;
+                // スケッチの図形データ: 図形の種類ごとの欄(寸法は式でもよい)
+                let labels: &[&str] = if a.format.as_deref() == Some("sketch") {
+                    match self.form.index("shape").map(|k| &self.form.vals[k]) {
+                        Some(Val::Text(sh)) if sh == "rect" => &["X", "Y", "幅", "高さ"],
+                        Some(Val::Text(sh)) if sh == "rrect" => &["X", "Y", "幅", "高さ", "R"],
+                        Some(Val::Text(sh)) if sh == "circle" => &["中心 X", "中心 Y", "直径"],
+                        _ => &[],
+                    }
+                } else {
+                    &[]
+                };
                 let Val::Text(t) = &mut self.form.vals[i] else {
                     unreachable!()
                 };
+                if !labels.is_empty() {
+                    let mut cells: Vec<String> = t.split(',').map(|c| c.trim().to_string()).collect();
+                    cells.resize(labels.len().max(cells.len()), String::new());
+                    let before = cells.clone();
+                    ui.horizontal(|ui| {
+                        for (c, l) in cells.iter_mut().zip(labels) {
+                            ui.label(*l);
+                            ui.add(egui::TextEdit::singleline(c).desired_width(54.0));
+                        }
+                    });
+                    if cells != before {
+                        let n = cells.iter().rposition(|c| !c.is_empty()).map_or(0, |k| k + 1);
+                        *t = cells[..n].join(",");
+                    }
+                }
                 ui.horizontal(|ui| {
                     if multiline {
                         ui.add(egui::TextEdit::multiline(t).desired_rows(3).desired_width(320.0));

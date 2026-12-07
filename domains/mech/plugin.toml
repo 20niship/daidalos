@@ -101,6 +101,7 @@ name = "data"
 type = "string"
 title = "数値"
 description = "rect: x,y,幅,高さ / rrect: +R / circle: 中心x,中心y,直径 / poly: x,y x,y …。; で複数。式を使える"
+format = "sketch"
 
 [[contributes.commands]]
 id = "mech.constraint"

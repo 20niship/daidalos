@@ -979,8 +979,28 @@ impl Shell {
     fn declui_actions(&mut self, acts: Vec<daidalos_declui::Action>) {
         for a in acts {
             if let daidalos_declui::Action::TableEdit { command, args, select } = &a {
-                self.app.view.selection = select.iter().map(|i| daidalos_core::ElementId(*i)).collect();
-                self.run_args(command, args.clone());
+                if !select.is_empty() {
+                    self.app.view.selection = select.iter().map(|i| daidalos_core::ElementId(*i)).collect();
+                }
+                // 表のセルは文字列。数値の引数には数にして渡す
+                let mut args = args.clone();
+                let kinds: Vec<(String, daidalos_command::ArgType)> = self
+                    .app
+                    .host()
+                    .registry()
+                    .get(command)
+                    .map(|c| c.args_schema.0.iter().map(|a| (a.name.clone(), a.ty)).collect())
+                    .unwrap_or_default();
+                for (k, ty) in kinds {
+                    let n = args
+                        .get(&k)
+                        .and_then(|v| v.as_str())
+                        .and_then(|t| t.parse::<f64>().ok());
+                    if let (Some(n), true) = (n, matches!(ty, daidalos_command::ArgType::Number)) {
+                        args[k.as_str()] = serde_json::json!(n);
+                    }
+                }
+                self.run_args(command, args);
                 continue;
             }
             if let daidalos_declui::Action::Command(c) = a {

@@ -106,6 +106,9 @@ pub struct TableEdit {
     pub args: Vec<Option<String>>,
     #[serde(default)]
     pub select: Vec<Vec<u64>>,
+    /// 行ごとに引数へ足す値(例: `{"name": "W"}`)。要素を選ばずに行の対象を示すときに使う
+    #[serde(default)]
+    pub row_args: Vec<serde_json::Value>,
 }
 
 pub fn parse(json: &str) -> Result<Node, serde_json::Error> {
@@ -278,7 +281,16 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Ac
                         if resp.lost_focus() && buf != *c && !buf.trim().is_empty() {
                             out.push(Action::TableEdit {
                                 command: e.command.clone(),
-                                args: serde_json::json!({ arg: buf.trim() }),
+                                args: {
+                                    let mut a = e
+                                        .row_args
+                                        .get(ri)
+                                        .cloned()
+                                        .filter(|v| v.is_object())
+                                        .unwrap_or_else(|| serde_json::json!({}));
+                                    a[arg.as_str()] = serde_json::json!(buf.trim());
+                                    a
+                                },
                                 select: e.select.get(ri).cloned().unwrap_or_default(),
                             });
                         }

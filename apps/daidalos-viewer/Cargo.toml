@@ -40,9 +40,11 @@ daidalos-plant = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }
-daidalos-declui = { workspace = true }
 daidalos-render = { workspace = true }
 serde_json = { workspace = true }
 wgpu = { workspace = true }
 winit = { workspace = true }
 pollster = { workspace = true }
+
+[dev-dependencies]
+daidalos-declui = { workspace = true }
