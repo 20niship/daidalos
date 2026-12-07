@@ -26,6 +26,12 @@ pub enum Kind {
     Equipment,
     Pipe,
     Duct,
+    /// RC の杭
+    Pile,
+    /// 基礎(パイルキャップ・独立基礎)
+    Footing,
+    /// 鉄筋(部材ごと・役割ごとの組)
+    Rebar,
 }
 
 /// 要素が属するレベル要素

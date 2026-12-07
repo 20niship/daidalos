@@ -366,6 +366,9 @@ fn class_and_type(kind: Kind, door_like_window: bool, has_system: bool) -> Optio
         Kind::Opening => ("IFCDOOR", "DOOR"),
         Kind::Duct => ("IFCDUCTSEGMENT", "RIGIDSEGMENT"),
         Kind::Pipe => ("IFCPIPESEGMENT", "RIGIDSEGMENT"),
+        Kind::Pile => ("IFCPILE", "BORED"),
+        Kind::Footing => ("IFCFOOTING", "PAD_FOOTING"),
+        Kind::Rebar => ("IFCREINFORCINGBAR", "MAIN"),
         Kind::Equipment if has_system => ("IFCFLOWTERMINAL", "NOTDEFINED"),
         Kind::Equipment => ("IFCBUILDINGELEMENTPROXY", "NOTDEFINED"),
         // 室は形状を持たないので、IfcSpace としては書かない(室の面積は建具表などの属性で持つ)
