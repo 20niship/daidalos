@@ -842,9 +842,13 @@ pub fn drain(doc: &Document, r: &Road) -> Vec<Item> {
         "計画高(路面)",
     );
     for (s0, s1, z0, z1, dia, sys) in &pipes {
-        if s0.max(*s1) < a || s0.min(*s1) > b {
+        if s0.max(*s1) < a || s0.min(*s1) > b || (s1 - s0).abs() < 1e-9 {
             continue;
         }
+        // 表示範囲 [a, b] からはみ出す分は切って、端の高さは線形に補う
+        let zat = |s: f64| z0 + (z1 - z0) * (s - s0) / (s1 - s0);
+        let (c0, c1) = (s0.clamp(a, b), s1.clamp(a, b));
+        let (s0, s1, z0, z1) = (&c0, &c1, &zat(c0), &zat(c1));
         let c = sys_color(sys);
         if sys == "雨水" {
             let (za0, za1) = (z0 - dia / 2.0, z1 - dia / 2.0);
