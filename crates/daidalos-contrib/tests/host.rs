@@ -116,7 +116,7 @@ fn mock_plugins_all_registered() {
     let r = h.registry();
     assert_eq!(r.get("arch.wall").unwrap().key.as_deref(), Some("Shift W"));
     assert_eq!(r.get("dev.reload").unwrap().key.as_deref(), Some("Ctrl Shift R"));
-    assert_eq!(r.iter().filter(|c| c.key.is_some()).count(), 12);
+    assert_eq!(r.iter().filter(|c| c.key.is_some()).count(), 14);
     assert_eq!(r.get("jp.fire").unwrap().tier, Tier::Wasm);
     assert_eq!(r.get("acme.beam-opt.run").unwrap().tier, Tier::Python);
     // 全コマンドがどこかのリボンに置かれている
