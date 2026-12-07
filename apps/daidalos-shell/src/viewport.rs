@@ -381,7 +381,11 @@ impl Shell {
                     }
                 }
                 ui.separator();
-                for (k, label) in [("H", "選択を隠す(H)"), ("I", "選択だけを表示(I)"), ("U", "隠したものを戻す(U)")] {
+                for (k, label) in [
+                    ("H", "選択を隠す(H)"),
+                    ("I", "選択だけを表示(I)"),
+                    ("U", "隠したものを戻す(U)"),
+                ] {
                     if ui.button(label).clicked() {
                         key = Some(k);
                     }

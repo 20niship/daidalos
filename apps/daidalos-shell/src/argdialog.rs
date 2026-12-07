@@ -299,7 +299,7 @@ fn table_ui(ui: &mut egui::Ui, i: usize, a: &Arg, rows: &mut Vec<Vec<String>>, p
         for (k, r) in rows.iter_mut().enumerate() {
             ui.label(format!("{}", k + 1));
             for c in r.iter_mut() {
-                ui.add(egui::TextEdit::singleline(c).desired_width(64.0));
+                ui.add_sized([72.0, 20.0], egui::TextEdit::singleline(c));
             }
             ui.horizontal(|ui| {
                 if ui.small_button("✕").on_hover_text("行を削除").clicked() {

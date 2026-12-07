@@ -1,0 +1,10 @@
+open core.new
+fill kind road
+submit
+open civil.tin
+fill demo valley
+fill name 現況地盤
+submit
+open civil.align
+rows ips 20,60|170,200,100,40|330,110,100,40|440,170
+fill name 本線

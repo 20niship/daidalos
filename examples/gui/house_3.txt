@@ -1,0 +1,59 @@
+submit
+open core.select.by
+fill kind Wall
+submit
+open arch.opening
+pickc host 1
+fill offset 2
+fill width 1.6
+fill height 1.1
+fill sill 0.9
+submit
+open arch.slab
+fill name 1F床
+fillj points "0,0 8,0 8,6 0,6"
+fill level 1FL
+fill thickness 0.15
+fill category 床
+submit
+open arch.room
+fill level 1FL
+fill ceiling_h 2.4
+fill names 4,3=居間
+submit
+open arch.stair
+fill name 階段
+fill x 1.5
+fill y 5
+fill dir -y
+fill from 1FL
+fill to 2FL
+fill width 0.9
+fill going 0.21
+fill risers 13
+submit
+open core.select.by
+fill kind Slab
+submit
+open arch.rebar
+fill host 1F床
+fill kind base
+fill dia 13
+fill pitch 200
+fill cover 40
+submit
+open mep.pipe
+fill start 1,1,2.4
+fill end 7,1,2.4
+fill system 給水
+fill diameter 20
+submit
+open el.device
+fill kind light
+fill x 4
+fill y 3
+fill level 1FL
+fill circuit L1
+fill watt 40
+submit
+open qto.take

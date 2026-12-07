@@ -405,19 +405,6 @@ pub fn template(kind: &str) -> Option<Part> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dpt_は往復する() {
-        let p = template("bracket").unwrap();
-        let q = Part::from_dpt(&p.to_dpt()).unwrap();
-        assert_eq!(p, q);
-        assert_eq!(p.features.len(), 9);
-    }
-}
-
 /// 部品のフィーチャ名(`sketch` なら Sketch だけ)
 pub fn feature_names(doc: &Document, sketches_only: bool) -> Vec<String> {
     crate::cmd::part_of(doc)
@@ -429,4 +416,17 @@ pub fn feature_names(doc: &Document, sketches_only: bool) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dpt_は往復する() {
+        let p = template("bracket").unwrap();
+        let q = Part::from_dpt(&p.to_dpt()).unwrap();
+        assert_eq!(p, q);
+        assert_eq!(p.features.len(), 9);
+    }
 }

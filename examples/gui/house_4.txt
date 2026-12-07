@@ -1,0 +1,11 @@
+open io.drawings
+fill dir /tmp/daidalos-gui-demo/drawings
+fill scale 100
+fill formats svg
+submit
+open core.saveas
+fill path /tmp/daidalos-gui-demo/house.dai
+submit
+open core.open
+fill path /tmp/daidalos-gui-demo/house.dai
+submit

@@ -38,6 +38,13 @@ domain の `src` に書いてはいけない(`architecture.rs` が一部を検�
 
 どれも UI のコマンド(リボン・パレット)から操作できる。
 
+## GUI の操作と宣言の分担
+
+- 引数ダイアログ・表エディタ・部品フォーム・候補コンボは、`plugin.toml` の引数宣言(`format`・`ref`・`pick`・`columns`・`item`)から `apps/daidalos-shell` が生成する。現場固有の値(部屋名・寸法・ライン番号)はシェルにも domain にも書かない。
+- 候補(`ref`)は `App::candidates`(種類名は汎用、通り芯・レベル・フィーチャは domain の関数)から取る。
+- 複写・移動・配列・鏡像・削除は `domains/core-edit` が、component の `ComponentInfo::coords`(座標の欄の宣言)だけを見て汎用に変換する。
+- `gui_parity`(`apps/daidalos-shell/src/gui_parity.rs`)が、examples の全 `cmd` 行をフォームで表せることと、フォーム経由でも台本と同じモデルになることを検査する。GUI だけの手順の例は `examples/gui/`。
+
 ## 拡張点(下の層が上の層を知らずに使う)
 
 - `daidalos_io::SheetSet`: `io.drawings` の実装。`domains/drawing` が実装し、アプリ(`daidalos-viewer`)が `core.io` に渡す。

@@ -4,13 +4,20 @@ use serde_json::Value;
 
 /// 履歴 1 件の台本の行
 pub fn line(id: &str, args: &Value) -> String {
-    if args.is_null() { format!("cmd {id}") } else { format!("cmd {id} {args}") }
+    if args.is_null() {
+        format!("cmd {id}")
+    } else {
+        format!("cmd {id} {args}")
+    }
 }
 
 /// 履歴全体の台本(1 行 1 コマンド)
 pub fn script(history: &[(String, Value)]) -> String {
     let mut s = String::from("# daidalos GUI の操作履歴(cmd <id> <JSON> の台本。ファイル・画面の操作は含まない)\n");
-    for (id, a) in history.iter().filter(|(id, _)| !id.starts_with("core.save") && !id.starts_with("core.open")) {
+    for (id, a) in history
+        .iter()
+        .filter(|(id, _)| !id.starts_with("core.save") && !id.starts_with("core.open"))
+    {
         s.push_str(&line(id, a));
         s.push('\n');
     }
@@ -26,7 +33,10 @@ mod tests {
     fn history_script_replays_in_the_viewer() {
         let h = vec![
             ("core.new".to_string(), json!({"kind": "arch"})),
-            ("arch.wall".to_string(), json!({"x0": 0.0, "y0": 0.0, "x1": 4.0, "y1": 0.0, "snap": false})),
+            (
+                "arch.wall".to_string(),
+                json!({"x0": 0.0, "y0": 0.0, "x1": 4.0, "y1": 0.0, "snap": false}),
+            ),
             ("core.save".to_string(), json!({"path": "/tmp/x.dai"})),
         ];
         let text = script(&h);

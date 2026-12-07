@@ -201,8 +201,16 @@ mod replay {
                 continue;
             };
             let (id, json) = rest.split_once(' ').unwrap_or((rest, ""));
-            let args: Value = if json.trim().is_empty() { Value::Null } else { serde_json::from_str(json).unwrap() };
-            let schema = b.host().registry().get(id).map(|c| (c.title.clone(), c.args_schema.0.clone()));
+            let args: Value = if json.trim().is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_str(json).unwrap()
+            };
+            let schema = b
+                .host()
+                .registry()
+                .get(id)
+                .map(|c| (c.title.clone(), c.args_schema.0.clone()));
             let gui = match schema.and_then(|(t, s)| ArgDialog::new(id, &t, &s)) {
                 Some(mut d) if args.as_object().is_some_and(|m| !m.is_empty()) => {
                     d.form.set_all(&args).unwrap();
@@ -217,8 +225,16 @@ mod replay {
         assert_eq!(a.doc.elements().len(), b.doc.elements().len(), "{tag}: 要素数");
         let (da, db) = (digest(&a), digest(&b));
         // 点群は合成スキャンの乱数で毎回違うので比べない(要素数は上で比べている)
-        let diff: Vec<_> = da.iter().filter(|(k, v)| k.1 != "PointCloud" && db.get(*k) != Some(v)).map(|(k, _)| k.clone()).take(5).collect();
-        assert!(diff.is_empty(), "{tag}: GUI フォーム経由とスクリプトでモデルが違う {diff:?}");
+        let diff: Vec<_> = da
+            .iter()
+            .filter(|(k, v)| k.1 != "PointCloud" && db.get(*k) != Some(v))
+            .map(|(k, _)| k.clone())
+            .take(5)
+            .collect();
+        assert!(
+            diff.is_empty(),
+            "{tag}: GUI フォーム経由とスクリプトでモデルが違う {diff:?}"
+        );
     }
 
     #[test]

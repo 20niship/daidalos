@@ -1,0 +1,42 @@
+# GUI だけで作る最小の住宅(プログラム・台本の cmd を使わず、ダイアログ・ツール・メニューの経路)。
+# 動詞: open(ボタンを押す)・fill/fillj/pickc/rows(欄に入れる)・submit(実行)・wclick(平面図のクリック)
+open core.new
+fill kind empty
+submit
+open core.project
+fill title 木造2階建て住宅(GUI 最小例)
+submit
+open arch.level
+fill name 1FL
+fill z 0
+submit
+open arch.level
+fill name 2FL
+fill z 2.8
+submit
+open arch.level
+fill name RFL
+fill z 5.6
+submit
+open arch.grid
+fill name X1
+fill x0 0
+fill y0 -1
+fill x1 0
+fill y1 7
+submit
+open arch.grid
+fill name Y1
+fill x0 -1
+fill y0 0
+fill x1 9
+fill y1 0
+submit
+open arch.wall
+key P
+wclick 0 0
+wclick 8 0
+wclick 8 6
+wclick 0 6
+wclick 0 0
+key Esc

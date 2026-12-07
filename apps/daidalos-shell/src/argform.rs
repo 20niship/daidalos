@@ -359,7 +359,7 @@ mod tests {
             {"op":"grid","fields":[{"name":"name","type":"string","title":"名前","required":true},
                 {"name":"a","type":"json","format":"xy"},{"name":"b","type":"json","format":"xy"}]}]}),
         );
-        let mut f = Form::new(&[a.clone()]);
+        let mut f = Form::new(std::slice::from_ref(&a));
         let v = json!([{"op":"grid","name":"X1","a":[0.0,-2.0],"b":[0.0,14.0]}]);
         f.set_json("ops", &v).unwrap();
         assert_eq!(f.collect().unwrap(), json!({ "ops": v }));

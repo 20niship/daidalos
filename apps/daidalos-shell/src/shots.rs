@@ -147,10 +147,34 @@ impl Shell {
                     let r = if verb == "fill" {
                         d.form.set_json(name, &serde_json::Value::String(v.trim().into()))
                     } else {
-                        serde_json::from_str(v).map_err(|e| e.to_string()).and_then(|j| d.form.set_json(name, &j))
+                        serde_json::from_str(v)
+                            .map_err(|e| e.to_string())
+                            .and_then(|j| d.form.set_json(name, &j))
                     };
                     if let Err(e) = r {
                         eprintln!("{line}: {e}");
+                    }
+                    continue;
+                }
+                // 候補のコンボから N 番目を選ぶ(`pickc <引数> <N>`)。表の行は `rows <引数> 行|行|…`(各行は列をカンマ区切り)
+                "pickc" | "rows" => {
+                    let (name, v) = rest.split_once(' ').unwrap_or((rest, ""));
+                    let Some(d) = self.dialog.as_mut() else { continue };
+                    let Some(i) = d.form.index(name) else { continue };
+                    if verb == "pickc" {
+                        let c = v.trim().parse::<usize>().ok().and_then(|n| d.cands[i].get(n).cloned());
+                        match c {
+                            Some(c) => {
+                                let _ = d.form.set_json(name, &serde_json::Value::String(c));
+                            }
+                            None => eprintln!("{line}: 候補がありません"),
+                        }
+                    } else {
+                        let rows = v
+                            .split('|')
+                            .map(|r| r.split(',').map(|c| c.trim().to_string()).collect())
+                            .collect();
+                        d.form.vals[i] = crate::argform::Val::Table(rows);
                     }
                     continue;
                 }

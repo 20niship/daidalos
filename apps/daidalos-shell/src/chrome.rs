@@ -889,7 +889,14 @@ fn ribbon_small(ui: &mut Ui, t: &Theme, b: &Button, r: Rect) -> Response {
 pub fn file_menu_items() -> Vec<(&'static str, Option<(&'static str, serde_json::Value)>)> {
     use serde_json::json;
     let mut v = vec![];
-    for (n, k) in [("意匠", "arch"), ("工場", "factory"), ("土木", "road"), ("機械", "mech"), ("プラント", "plant"), ("空", "empty")] {
+    for (n, k) in [
+        ("意匠", "arch"),
+        ("工場", "factory"),
+        ("土木", "road"),
+        ("機械", "mech"),
+        ("プラント", "plant"),
+        ("空", "empty"),
+    ] {
         v.push((n, Some(("core.new", json!({"kind": k})))));
     }
     v.push(("", None));
@@ -897,7 +904,12 @@ pub fn file_menu_items() -> Vec<(&'static str, Option<(&'static str, serde_json:
     v.push(("保存", Some(("core.save", serde_json::Value::Null))));
     v.push(("名前を付けて保存…", Some(("core.saveas", serde_json::Value::Null))));
     v.push(("", None));
-    for (n, id) in [("IFC を書き出す…", "io.ifc"), ("DXF を書き出す…", "io.dxf"), ("glTF を書き出す…", "io.gltf"), ("図面一式を書き出す…", "io.drawings")] {
+    for (n, id) in [
+        ("IFC を書き出す…", "io.ifc"),
+        ("DXF を書き出す…", "io.dxf"),
+        ("glTF を書き出す…", "io.gltf"),
+        ("図面一式を書き出す…", "io.drawings"),
+    ] {
         v.push((n, Some((id, serde_json::Value::Null))));
     }
     v
@@ -932,7 +944,11 @@ impl Shell {
                                     ui.separator();
                                 }
                                 Some((id, args)) => {
-                                    let label = if id == "core.new" { format!("   {name}") } else { name.to_string() };
+                                    let label = if id == "core.new" {
+                                        format!("   {name}")
+                                    } else {
+                                        name.to_string()
+                                    };
                                     if ui.button(label).clicked() {
                                         act = Some((id.into(), args));
                                     }
@@ -945,7 +961,10 @@ impl Shell {
                         }
                     });
                 });
-            if act.is_some() || help || (ctx.input(|i| i.pointer.any_click()) && !r.response.contains_pointer() && !r.response.clicked()) {
+            if act.is_some()
+                || help
+                || (ctx.input(|i| i.pointer.any_click()) && !r.response.contains_pointer() && !r.response.clicked())
+            {
                 // 開いた直後のクリック(アプリボタン)では閉じない
                 if act.is_some() || help || ctx.input(|i| i.pointer.interact_pos().is_some_and(|p| p.y > TITLE_H)) {
                     self.file_menu = false;
@@ -960,11 +979,14 @@ impl Shell {
         }
         if self.help_open {
             let mut open = true;
-            egui::Window::new("操作のヘルプ").open(&mut open).collapsible(false).show(ctx, |ui| {
-                for l in daidalos_viewer::HELP_LINES {
-                    ui.label(l);
-                }
-            });
+            egui::Window::new("操作のヘルプ")
+                .open(&mut open)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    for l in daidalos_viewer::HELP_LINES {
+                        ui.label(l);
+                    }
+                });
             self.help_open = open;
         }
         if let Some((id, args)) = self.confirm.clone() {
