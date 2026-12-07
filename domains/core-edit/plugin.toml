@@ -474,3 +474,111 @@ command = "core.select.none"
 [[contributes.keybindings]]
 key = "M"
 command = "core.measure"
+
+[[contributes.commands]]
+id = "view.save"
+title = "ビューを保存"
+yomi = "びゅーをほぞん"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "空なら「ビュー N」。今の視点・表示スタイル・カテゴリの表示・断面を保存する"
+
+[[contributes.commands]]
+id = "view.apply"
+title = "ビューを開く・テンプレートを適用"
+yomi = "びゅーをひらく"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "ビュー"
+ref = "view"
+required = true
+
+[[contributes.commands.args]]
+name = "template"
+type = "boolean"
+title = "テンプレートとして適用"
+description = "オンなら視点は変えず、表示スタイル・カテゴリの表示・断面だけを写す"
+default = false
+
+[[contributes.commands]]
+id = "view.rename"
+title = "ビューの名前を変更"
+yomi = "びゅーのなまえをへんこう"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "ビュー"
+ref = "view"
+required = true
+
+[[contributes.commands.args]]
+name = "to"
+type = "string"
+title = "新しい名前"
+required = true
+
+[[contributes.commands]]
+id = "view.duplicate"
+title = "ビューを複製"
+yomi = "びゅーをふくせい"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "ビュー"
+ref = "view"
+required = true
+
+[[contributes.commands]]
+id = "view.delete"
+title = "ビューを削除"
+yomi = "びゅーをさくじょ"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "ビュー"
+ref = "view"
+required = true
+
+[[contributes.menus]]
+command = "view.save"
+at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "view.apply"
+at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "view.rename"
+at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "view.duplicate"
+at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "view.delete"
+at = "ribbon/*/ビュー"

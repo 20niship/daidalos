@@ -211,3 +211,32 @@ fn feature_tree_right_click_menu_runs_suppress_and_rollback() {
     a.command("core.undo");
     assert_eq!(daidalos_mech::part_of(&a.doc).unwrap().1.features.iter().filter(|f| f.suppressed).count(), before);
 }
+
+#[test]
+fn view_template_copies_display_but_not_camera_and_roundtrips() {
+    let mut a = app();
+    a.view.toggle_category("通り芯");
+    let cam0 = a.view.camera;
+    a.command_args("view.save", serde_json::json!({"name": "T1"}));
+    a.view.toggle_category("通り芯");
+    a.view.camera.yaw += 1.0;
+    let cam1 = a.view.camera;
+    a.command_args("view.apply", serde_json::json!({"name": "T1", "template": true}));
+    assert!(a.view.hidden_categories.contains("通り芯"), "表示は写る");
+    assert_eq!(a.view.camera, cam1, "テンプレートは視点を変えない");
+    a.command_args("view.apply", serde_json::json!({"name": "T1"}));
+    assert_eq!(a.view.camera, cam0);
+    a.command_args("view.rename", serde_json::json!({"name": "T1", "to": "T2"}));
+    a.command_args("view.duplicate", serde_json::json!({"name": "T2"}));
+    assert_eq!(a.candidates("view"), vec!["T2".to_string(), "T2 (コピー)".to_string()]);
+    let p = std::env::temp_dir().join("daidalos-view-tpl.dai");
+    a.save_project(Some(&p)).unwrap();
+    let mut b = App::dummy(0, (800, 600));
+    b.open_project(&p).unwrap();
+    assert_eq!(b.candidates("view").len(), 2);
+    a.command_args("view.delete", serde_json::json!({"name": "T2 (コピー)"}));
+    assert_eq!(a.candidates("view").len(), 1);
+    a.command("core.undo");
+    assert_eq!(a.candidates("view").len(), 2);
+    let _ = std::fs::remove_file(p);
+}

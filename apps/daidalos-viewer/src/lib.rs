@@ -445,6 +445,7 @@ impl App {
     pub fn candidates(&self, refs: &str) -> Vec<String> {
         let d = &self.doc;
         match refs {
+            "view" => daidalos_view::views(d).into_iter().map(|v| v.1).collect(),
             "grid" => daidalos_core::components::names_of(d, Kind::Grid),
             "grid-ref" => daidalos_struct::grid_refs(d),
             "level" => daidalos_arch::levels(d).into_iter().map(|l| l.1).collect(),
@@ -832,6 +833,62 @@ impl App {
             ToolKind::Place(_) => Some("fac.place"),
             ToolKind::Pick(_) => None,
         }
+    }
+
+    /// ビューの管理(`view.save`・`view.apply`・`view.rename`・`view.duplicate`・`view.delete`)。
+    /// `view.apply` の `template` が真なら、カメラは変えずに表示(スタイル・カテゴリ・断面)だけを別のビューへ写す
+    fn view_command(&mut self, op: &str, args: &serde_json::Value) {
+        let s = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let name = s("name");
+        let views = daidalos_view::views(&self.doc);
+        let found = views.iter().find(|v| v.1 == name).cloned();
+        let kind = if self.layout == Layout::Plan {
+            ViewKind::Plan { elevation: self.plan_level }
+        } else {
+            ViewKind::ThreeD
+        };
+        self.status = match (op, found) {
+            ("save", _) => {
+                let n = if name.is_empty() { format!("ビュー {}", views.len() + 1) } else { name };
+                daidalos_view::save_view(&mut self.doc, &n, self.view.to_def(kind, SCALE as u32));
+                format!("ビュー {n} を保存")
+            }
+            ("apply", Some((_, n, d))) => {
+                if args.get("template").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    self.view.style = d.style;
+                    self.view.section = d.section;
+                    self.view.hidden_categories = d.hidden_categories.iter().cloned().collect();
+                } else {
+                    self.view.apply_def(&d);
+                }
+                self.plan = None;
+                format!("ビュー {n} を適用")
+            }
+            ("rename", Some((id, ..))) => {
+                let to = s("to");
+                if to.is_empty() {
+                    "新しい名前を入れてください".into()
+                } else {
+                    let mut tx = self.doc.begin("ビュー名の変更");
+                    let _ = tx.set(id, Name(to.clone()));
+                    tx.commit(daidalos_core::Op::new("view.rename", Source::Ui));
+                    format!("ビューを {to} に改名")
+                }
+            }
+            ("duplicate", Some((_, n, d))) => {
+                let copy = format!("{n} (コピー)");
+                daidalos_view::save_view(&mut self.doc, &copy, d);
+                format!("ビュー {copy} を作成")
+            }
+            ("delete", Some((id, n, _))) => {
+                let mut tx = self.doc.begin("ビューを削除");
+                let _ = tx.despawn(id);
+                tx.commit(daidalos_core::Op::new("view.delete", Source::Ui));
+                format!("ビュー {n} を削除")
+            }
+            (_, None) => format!("ビュー {name:?} がありません"),
+            (o, _) => format!("不明なビュー操作: {o}"),
+        };
     }
 
     /// 引数ダイアログの「図面で指定」を始める。結果は `pick_result` に出る
@@ -1287,6 +1344,10 @@ impl App {
                 _ => Err("ファイルのパスが要ります".into()),
             };
             self.status = r.unwrap_or_else(|e| format!("{id} に失敗: {e}"));
+            return;
+        }
+        if let Some(op) = id.strip_prefix("view.") {
+            self.view_command(op, &args);
             return;
         }
         if id == "core.new" {
