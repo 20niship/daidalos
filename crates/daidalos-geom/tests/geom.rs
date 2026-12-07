@@ -401,3 +401,46 @@ fn tier_a_frame_and_mesh() {
     close(end[1], 4.0);
     close(end[2], 12.0);
 }
+
+#[test]
+fn 床版の上に載せた高欄は床版に削られない() {
+    // 高欄の端が床版の厚みの中にあっても、高さが重ならない(積んである)壁は取り合わない
+    let deck = Wall {
+        start: [0.0, 0.0],
+        end: [10.0, 0.0],
+        base: 0.0,
+        height: 0.25,
+        thickness: 9.0,
+    };
+    let rail = Wall {
+        start: [0.0, 4.0],
+        end: [10.0, 4.0],
+        base: 0.25,
+        height: 1.1,
+        thickness: 0.4,
+    };
+    let w = [(1, deck), (2, rail)];
+    close(area(&wall_plan(2, &rail, &w)), 10.0 * 0.4);
+    close(area(&wall_plan(1, &deck, &w)), 10.0 * 9.0);
+}
+
+#[test]
+fn 高さの違う壁は重なっても削り合わない() {
+    // 高さの違う壁は、端が相手の厚みの中でも T 字として削らない
+    let wide = Wall {
+        start: [0.0, 0.0],
+        end: [10.0, 0.0],
+        base: 0.0,
+        height: 1.0,
+        thickness: 9.0,
+    };
+    let thin = Wall {
+        start: [0.0, 4.0],
+        end: [10.0, 4.0],
+        base: 0.0,
+        height: 2.0,
+        thickness: 0.4,
+    };
+    let w = [(1, wide), (2, thin)];
+    close(area(&wall_plan(2, &thin, &w)), 10.0 * 0.4);
+}
