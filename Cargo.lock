@@ -1502,9 +1502,24 @@ dependencies = [
  "daidalos-core",
  "daidalos-elec",
  "daidalos-factory",
+ "daidalos-rc",
  "daidalos-struct",
  "daidalos-testkit",
  "rust_xlsxwriter",
+ "serde_json",
+]
+
+[[package]]
+name = "daidalos-rc"
+version = "0.1.0"
+dependencies = [
+ "daidalos-arch",
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-struct",
+ "serde",
  "serde_json",
 ]
 
@@ -1566,6 +1581,7 @@ dependencies = [
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",
+ "daidalos-rc",
  "daidalos-rd",
  "daidalos-render",
  "daidalos-struct",
@@ -1670,6 +1686,7 @@ dependencies = [
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",
+ "daidalos-rc",
  "daidalos-rd",
  "daidalos-render",
  "daidalos-store",

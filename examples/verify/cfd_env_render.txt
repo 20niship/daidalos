@@ -1,0 +1,18 @@
+# M13: factory2 で流体・環境・パース
+new factory
+cmd cfd.domain {"cell": 2.0}
+cmd cfd.bc {"role": "supply", "x": -20, "y": 19.5, "z": 1.5, "w": 6, "h": 2, "d": 0, "dir": "0,-1,0", "flow": 30000, "temp": 20, "label": "SA-1"}
+cmd cfd.bc {"role": "exhaust", "x": 0, "y": -19.5, "z": 1.5, "w": 4, "h": 2, "d": 0, "flow": 30000, "label": "EF-1"}
+cmd cfd.mesh {}
+cmd cfd.run {"steps": 300}
+cmd cfd.contour {"quantity": "temp", "z": 1.5}
+cmd cfd.probe {"x": 0, "y": 0, "z": 1.5, "name": "P1"}
+cmd env.shadow {"lat": 35.68, "lon": 139.77, "zone": "準工業地域", "boundary": "-45,-25,45,25"}
+cmd env.solar {}
+cmd env.energy {}
+cmd env.report {"path": "$DATA/vf-env.csv"}
+cmd rd.camera {"kind": "外観", "name": "C1"}
+cmd rd.material {"target": "Wall", "color": "#e9e4d8", "rough": 0.7}
+cmd rd.sun {"month": 6, "day": 21, "hour": 10}
+cmd rd.env {"sky": "晴天", "width": 160, "height": 90, "spp": 4}
+cmd rd.usd {"path": "$DATA/vf-scene.usda"}

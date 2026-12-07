@@ -1,0 +1,240 @@
+# RC 躯体(柱・梁・地下・基礎・配筋)。実装は domains/rc(daidalos-rc)
+id = "dd.rc"
+name = "RC 躯体・配筋"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-rc"
+requires = []
+activation = ["onCommand:rc.*"]
+
+[permissions]
+read = ["Kind", "Name", "Slab", "Wall", "TypeRef", "GridLine"]
+write = ["RcMember", "RcRebarSet", "Excavation"]
+net = false
+fs = []
+
+[[contributes.commands]]
+id = "rc.column"
+title = "RC 柱"
+yomi = "あーるしーはしら"
+group = "RC"
+workspaces = ["arch", "struct"]
+
+[[contributes.commands.args]]
+name = "at"
+type = "string"
+title = "位置(X1/YA または x,y)"
+required = true
+
+[[contributes.commands.args]]
+name = "b"
+type = "number"
+title = "幅 m"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "d"
+type = "number"
+title = "せい m"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "base"
+type = "number"
+title = "下端 m"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "top"
+type = "number"
+title = "上端 m"
+default = 3.0
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
+id = "rc.beam"
+title = "RC 梁"
+yomi = "あーるしーはり"
+group = "RC"
+workspaces = ["arch", "struct"]
+
+[[contributes.commands.args]]
+name = "start"
+type = "string"
+title = "始点(X1/YA)"
+required = true
+
+[[contributes.commands.args]]
+name = "end"
+type = "string"
+title = "終点(X2/YA)"
+required = true
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "天端 m"
+default = 3.0
+
+[[contributes.commands.args]]
+name = "b"
+type = "number"
+title = "幅 m"
+default = 0.3
+
+[[contributes.commands.args]]
+name = "d"
+type = "number"
+title = "せい m"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "foundation"
+type = "number"
+title = "基礎梁なら 1"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
+id = "rc.basement"
+title = "地下・基礎"
+yomi = "ちか きそ"
+group = "RC"
+workspaces = ["arch", "struct"]
+
+[[contributes.commands.args]]
+name = "depth"
+type = "number"
+title = "根切り深さ m"
+default = 3.0
+minimum = 0.5
+maximum = 20.0
+
+[[contributes.commands.args]]
+name = "margin"
+type = "number"
+title = "山留めまでの余裕 m"
+default = 0.8
+
+[[contributes.commands.args]]
+name = "foundation"
+type = "string"
+title = "基礎形式"
+default = "pile"
+enum = ["pile", "spread"]
+
+[[contributes.commands.args]]
+name = "pile_dia"
+type = "number"
+title = "杭径 m"
+default = 0.6
+
+[[contributes.commands.args]]
+name = "pile_len"
+type = "number"
+title = "杭長 m"
+default = 15.0
+
+[[contributes.commands.args]]
+name = "wall_t"
+type = "number"
+title = "地下外壁の厚さ m"
+default = 0.3
+
+[[contributes.commands.args]]
+name = "mat_t"
+type = "number"
+title = "耐圧盤の厚さ m"
+default = 0.6
+
+[[contributes.commands]]
+id = "rc.rebar"
+title = "配筋を作る"
+yomi = "はいきん"
+group = "RC"
+workspaces = ["arch", "struct"]
+
+[[contributes.commands]]
+id = "rc.rebar_view"
+title = "配筋の表示 / 非表示"
+yomi = "はいきんひょうじ"
+group = "RC"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "show"
+type = "boolean"
+title = "表示する"
+default = true
+
+[[contributes.commands]]
+id = "rc.clip"
+title = "断面クリップ(範囲指定)"
+yomi = "だんめんくりっぷ"
+group = "RC"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "最小 x(省略でクリップ解除)"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "最小 y"
+
+[[contributes.commands.args]]
+name = "z0"
+type = "number"
+title = "最小 z"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "最大 x"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "最大 y"
+
+[[contributes.commands.args]]
+name = "z1"
+type = "number"
+title = "最大 z"
+
+[[contributes.menus]]
+command = "rc.column"
+at = "ribbon/arch/RC"
+
+[[contributes.menus]]
+command = "rc.beam"
+at = "ribbon/arch/RC"
+
+[[contributes.menus]]
+command = "rc.basement"
+at = "ribbon/arch/RC"
+
+[[contributes.menus]]
+command = "rc.rebar"
+at = "ribbon/arch/RC"
+
+[[contributes.menus]]
+command = "rc.rebar_view"
+at = "ribbon/arch/RC"
+
+[[contributes.menus]]
+command = "rc.clip"
+at = "ribbon/arch/RC"

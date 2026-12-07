@@ -18,5 +18,6 @@ daidalos-struct = { workspace = true }
 daidalos-arch = { workspace = true }
 daidalos-elec = { workspace = true }
 daidalos-factory = { workspace = true }
+daidalos-rc = { workspace = true }
 serde_json = { workspace = true }
 rust_xlsxwriter = "0.105.0"

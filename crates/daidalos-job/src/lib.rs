@@ -169,6 +169,21 @@ pub struct Jobs {
     pending: BTreeMap<JobId, Pending>,
 }
 
+/// 破棄するとき、走っているジョブをキャンセルして終わるまで待つ。
+/// rayon のプールは Drop でスレッドを待たないので、待たないとジョブ(Python の pyarrow など)が走ったままプロセスが終わり、
+/// 終了処理中の C++ のグローバルと競合して SIGSEGV になる
+impl Drop for Jobs {
+    fn drop(&mut self) {
+        let mut jobs = self.shared.jobs.lock().unwrap();
+        for e in jobs.values().filter(|e| e.info.status == Status::Running) {
+            e.cancel.store(true, Ordering::Relaxed);
+        }
+        while jobs.values().any(|e| e.info.status == Status::Running) {
+            jobs = self.shared.finished.wait(jobs).unwrap();
+        }
+    }
+}
+
 impl Default for Jobs {
     fn default() -> Self {
         Self::new(0)

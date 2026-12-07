@@ -1010,7 +1010,52 @@ impl App {
                     _ => {}
                 }
                 match id {
+                    // 配筋の表示・非表示と、範囲指定の断面クリップ(どちらもモデルは変えない)
+                    "rc.rebar_view" => {
+                        let show = args_n.get("show").and_then(|v| v.as_bool()).unwrap_or(true);
+                        let ids: Vec<_> = self
+                            .doc
+                            .query::<(&daidalos_core::ElementId, &Kind)>()
+                            .iter()
+                            .filter(|(_, k)| **k == Kind::Rebar)
+                            .map(|(i, _)| *i)
+                            .collect();
+                        for i in &ids {
+                            if show {
+                                self.view.hidden.remove(i);
+                            } else {
+                                self.view.hidden.insert(*i);
+                            }
+                        }
+                        self.plan = None;
+                    }
+                    "rc.clip" => {
+                        let n = |k: &str| args_n.get(k).and_then(|v| v.as_f64());
+                        self.view.section = match (n("x0"), n("y0"), n("z0"), n("x1"), n("y1"), n("z1")) {
+                            (Some(x0), Some(y0), Some(z0), Some(x1), Some(y1), Some(z1)) => Some(daidalos_geom::Aabb {
+                                min: [x0.min(x1), y0.min(y1), z0.min(z1)],
+                                max: [x0.max(x1), y0.max(y1), z0.max(z1)],
+                            }),
+                            _ => None,
+                        };
+                        self.plan = None;
+                    }
                     "core.select.none" => self.view.click(None, false),
+                    "core.select.same" => {
+                        let kinds: Vec<_> = self
+                            .view
+                            .selection
+                            .iter()
+                            .filter_map(|i| self.doc.get::<Kind>(*i).copied())
+                            .collect();
+                        self.view.selection = self
+                            .doc
+                            .query::<(&daidalos_core::ElementId, &Kind)>()
+                            .iter()
+                            .filter(|(_, k)| kinds.contains(k))
+                            .map(|(i, _)| *i)
+                            .collect();
+                    }
                     "core.isolate" => self.view.toggle_isolate(),
                     "core.section" => self.view.toggle_section(&self.scene.bounds),
                     _ => self.model_changed(),
@@ -1020,6 +1065,21 @@ impl App {
                 self.status = match (id, msg) {
                     (_, Some(s)) => s.to_string(),
                     ("core.isolate", _) if self.view.isolated.is_some() => "選択要素だけを表示".into(),
+                    ("rc.rebar_view", _) => format!(
+                        "配筋: {}",
+                        if args_n.get("show").and_then(|v| v.as_bool()).unwrap_or(true) {
+                            "表示"
+                        } else {
+                            "非表示"
+                        }
+                    ),
+                    ("rc.clip", _) => {
+                        if self.view.section.is_some() {
+                            "断面クリップ: オン".into()
+                        } else {
+                            "断面クリップ: 解除".into()
+                        }
+                    }
                     ("core.section", _) if self.view.section.is_some() => "断面ボックス: オン".into(),
                     ("core.section", _) => "断面ボックス: オフ".into(),
                     _ => format!("{id} を実行"),

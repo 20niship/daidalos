@@ -63,62 +63,68 @@ impl RebarSet {
     }
 }
 
-fn sub(a: V, b: V) -> V {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: V, b: V) -> V {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn unit(a: V) -> V {
-    let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-12);
-    [a[0] / l, a[1] / l, a[2] / l]
-}
-
-/// 鉄筋の中心線を 6 角柱にする
-fn bar(m: &mut Mesh, a: V, b: V, dia: f64) {
-    let axis = unit(sub(b, a));
-    let helper = if axis[2].abs() < 0.9 {
-        [0.0, 0.0, 1.0]
-    } else {
-        [1.0, 0.0, 0.0]
-    };
-    let u = unit(cross(axis, helper));
-    let v = cross(axis, u);
+/// 折れ線に太さをつけたメッシュ(断面は正六角形、折れ点は各区間を別の柱として継ぐ)
+pub fn sweep(bars: &[Vec<V>], dia: f64) -> Mesh {
     let r = dia / 2.0;
-    let n = 6;
-    let o = m.positions.len() as u32;
-    for p in [a, b] {
-        for i in 0..n {
-            let t = std::f64::consts::TAU * i as f64 / n as f64;
-            let (c, s) = (t.cos() * r, t.sin() * r);
-            m.positions.push([
-                p[0] + u[0] * c + v[0] * s,
-                p[1] + u[1] * c + v[1] * s,
-                p[2] + u[2] * c + v[2] * s,
-            ]);
+    let mut m = Mesh::default();
+    for b in bars {
+        for w in b.windows(2) {
+            let (p, q) = (w[0], w[1]);
+            let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if l < 1e-9 {
+                continue;
+            }
+            let z = d.map(|v| v / l);
+            let a = if z[2].abs() < 0.9 {
+                [0.0, 0.0, 1.0]
+            } else {
+                [1.0, 0.0, 0.0]
+            };
+            let x = {
+                let c = [
+                    z[1] * a[2] - z[2] * a[1],
+                    z[2] * a[0] - z[0] * a[2],
+                    z[0] * a[1] - z[1] * a[0],
+                ];
+                let n = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+                c.map(|v| v / n)
+            };
+            let y = [
+                z[1] * x[2] - z[2] * x[1],
+                z[2] * x[0] - z[0] * x[2],
+                z[0] * x[1] - z[1] * x[0],
+            ];
+            let base = m.positions.len() as u32;
+            for end in [p, q] {
+                for i in 0..6 {
+                    let t = std::f64::consts::TAU * i as f64 / 6.0;
+                    m.positions
+                        .push([0, 1, 2].map(|k| end[k] + r * (t.cos() * x[k] + t.sin() * y[k])));
+                }
+            }
+            for i in 0..6u32 {
+                let j = (i + 1) % 6;
+                m.triangles.push([base + i, base + j, base + 6 + j]);
+                m.triangles.push([base + i, base + 6 + j, base + 6 + i]);
+            }
+            for i in 1..5u32 {
+                m.triangles.push([base, base + i + 1, base + i]);
+                m.triangles.push([base + 6, base + 6 + i, base + 6 + i + 1]);
+            }
         }
     }
-    for i in 0..n as u32 {
-        let j = (i + 1) % n as u32;
-        let (a0, a1, b0, b1) = (o + i, o + j, o + n as u32 + i, o + n as u32 + j);
-        m.triangles.push([a0, a1, b1]);
-        m.triangles.push([a0, b1, b0]);
-    }
+    m
 }
 
 /// 配筋のメッシュ(局所座標 = ワールド座標)
 pub fn mesh(set: &RebarSet) -> Mesh {
     let mut m = Mesh::default();
     for g in &set.groups {
-        for l in &g.lines {
-            bar(&mut m, l[0], l[1], g.dia / 1e3);
-        }
+        let part = sweep(&g.lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(), g.dia / 1e3);
+        let o = m.positions.len() as u32;
+        m.positions.extend(part.positions);
+        m.triangles.extend(part.triangles.iter().map(|t| t.map(|i| i + o)));
     }
     m
 }

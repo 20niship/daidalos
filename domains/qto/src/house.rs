@@ -14,9 +14,9 @@ use daidalos_testkit::{Diameter, Line, Section, System};
 
 use crate::{Ctx, Origin, Row, len3, row};
 
-/// 住宅のモデルか(意匠の壁がある)
+/// 木造住宅のモデルか(意匠の壁と、木造の軸組の土台がある)。RC の集合住宅などは意匠の汎用の拾いにする
 pub fn is_house(doc: &Document) -> bool {
-    doc.query::<&WallDef>().iter().next().is_some()
+    doc.query::<&WallDef>().iter().next().is_some() && doc.query::<&Category>().iter().any(|c| c.0 == "土台")
 }
 
 fn cat(doc: &Document, id: ElementId) -> &str {
