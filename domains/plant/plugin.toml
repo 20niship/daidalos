@@ -1,0 +1,126 @@
+# プラント(蒸留系ユニットなどの作り込み)。実装は domains/plant(daidalos-plant)
+id = "dd.plant"
+name = "プラント"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-plant"
+requires = []
+activation = ["onWorkspace:factory", "onCommand:plant.*"]
+
+[permissions]
+read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Section", "Geometry", "Part", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Mass"]
+write = ["Part", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Line", "Diameter", "System", "Section", "Size", "Transform", "Equipment", "BeamLoad", "MepClash", "Mass", "Tint", "GridLine"]
+net = false
+fs = []
+
+[[contributes.commands]]
+id = "plant.add"
+title = "プラント部品を追加"
+yomi = "ぷらんとぶひんをついか"
+group = "作図"
+workspaces = ["factory"]
+
+[[contributes.commands.args]]
+name = "ops"
+type = "json"
+title = "部品の配列(JSON)"
+description = "steel・slab・bx・cyl・wall・stair・ladder・rail・vessel・equip・line・tray・instr の配列"
+required = true
+
+[[contributes.menus]]
+command = "plant.add"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.clash"
+title = "配管と鉄骨・機器の干渉"
+yomi = "はいかんとてっこつ・きき のかんしょう"
+group = "解析"
+workspaces = ["factory"]
+
+[[contributes.commands.args]]
+name = "tol_mm"
+type = "number"
+title = "許容 mm"
+description = "これ以下のめり込みは無視"
+default = 20.0
+
+[[contributes.menus]]
+command = "plant.clash"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.mto"
+title = "配管 MTO"
+yomi = "はいかん えむてぃーおー"
+group = "積算"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "CSV の出力先"
+description = "省略すると書き出さない"
+
+[[contributes.menus]]
+command = "plant.mto"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.lists"
+title = "リストを書き出し"
+yomi = "りすとをかきだし"
+group = "出力"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "出力先のフォルダ"
+description = "機器リスト・配管リスト・MTO・鉄骨リスト(CSV)"
+required = true
+
+[[contributes.menus]]
+command = "plant.lists"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.export"
+title = "施工図を書き出し"
+yomi = "せこうずをかきだし"
+group = "出力"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "出力先のフォルダ"
+description = "配置図・平面図・立面図・P&ID・アイソメ・基礎伏図・鉄骨詳細・リスト(DXF・SVG・PDF)"
+required = true
+
+[[contributes.menus]]
+command = "plant.export"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.sheet"
+title = "施工図を表示"
+yomi = "せこうずをひょうじ"
+group = "出力"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.commands.args]]
+name = "key"
+type = "string"
+title = "図面"
+description = "plot / plan:<レベル> / elev:s / elev:e / pid / found / steel / equip / lines / mto / iso:<ライン番号>"
+default = "plot"
+
+[[contributes.menus]]
+command = "plant.sheet"
+at = "ribbon/factory/プラント"

@@ -55,6 +55,7 @@ impl ArgDialog {
                 ArgType::String => json!(t),
                 ArgType::Number => json!(t.parse::<f64>().map_err(|_| format!("{label} は数値にしてください"))?),
                 ArgType::Integer => json!(t.parse::<i64>().map_err(|_| format!("{label} は整数にしてください"))?),
+                ArgType::Json => serde_json::from_str(t).map_err(|e| format!("{label} は JSON にしてください({e})"))?,
             };
             m.insert(a.name.clone(), v);
         }
@@ -164,7 +165,7 @@ mod tests {
 
     fn arg(name: &str, ty: ArgType, format: Option<&str>, required: bool, default: Option<Value>) -> Arg {
         serde_json::from_value(json!({"name": name, "type": match ty {
-            ArgType::String => "string", ArgType::Number => "number", ArgType::Integer => "integer", ArgType::Boolean => "boolean" },
+            ArgType::String => "string", ArgType::Number => "number", ArgType::Integer => "integer", ArgType::Boolean => "boolean", ArgType::Json => "json" },
             "format": format, "required": required, "default": default})).unwrap()
     }
 

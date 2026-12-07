@@ -2,7 +2,7 @@
 //! 日影は建物の形(壁)から表示のたびに計算する(結果は形と敷地のハッシュでキャッシュ)ので、建物が変わると自動で再計算される。
 
 mod cmd;
-mod pdf;
+pub mod pdf;
 mod shadow;
 mod solar;
 pub mod sun;

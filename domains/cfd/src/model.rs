@@ -127,6 +127,10 @@ pub fn build(doc: &Document) -> Result<Model, String> {
     };
     // 設備を障害物にする(中心が箱に入る格子。1 つも入らない小さな設備は中央の 1 格子)
     for (_, c, s) in equipment_boxes(doc) {
+        // 領域の外の設備は障害物にしない(格子の端に押し込まれて給排気の口をふさぐ)
+        if (0..3).any(|k| c[k] + s[k] / 2.0 < d.min[k] || c[k] - s[k] / 2.0 > d.max[k]) {
+            continue;
+        }
         for i in m.cells(c, s, |_| true) {
             m.flags[i] = SOLID;
         }

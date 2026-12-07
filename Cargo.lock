@@ -1401,6 +1401,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-plant"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-env",
+ "daidalos-factory",
+ "daidalos-geom",
+ "daidalos-io",
+ "daidalos-mep",
+ "daidalos-qto",
+ "daidalos-struct",
+ "daidalos-testkit",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-pointcloud"
 version = "0.1.0"
 dependencies = [
@@ -1497,6 +1517,7 @@ dependencies = [
  "daidalos-io",
  "daidalos-job",
  "daidalos-mep",
+ "daidalos-plant",
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",
@@ -1597,6 +1618,7 @@ dependencies = [
  "daidalos-io",
  "daidalos-job",
  "daidalos-mep",
+ "daidalos-plant",
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",

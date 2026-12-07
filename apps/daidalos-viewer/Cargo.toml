@@ -30,6 +30,7 @@ daidalos-mep = { workspace = true }
 daidalos-cfd = { workspace = true }
 daidalos-env = { workspace = true }
 daidalos-rd = { workspace = true }
+daidalos-plant = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }

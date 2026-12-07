@@ -53,14 +53,14 @@ fn host_with(extra: &[&str]) -> Host {
 fn mock_plugins_all_registered() {
     let h = Host::load(&roots());
     assert!(h.broken().is_empty(), "{:?}", h.broken());
-    assert_eq!(h.plugins().len(), 20);
+    assert_eq!(h.plugins().len(), 21);
     assert!(
         h.plugins().iter().all(|p| p.is_enabled()),
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep)
-    assert_eq!(h.registry().len(), 142);
+    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の dd.plant 6
+    assert_eq!(h.registry().len(), 148);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -88,14 +88,46 @@ fn mock_plugins_all_registered() {
     assert_eq!(
         h.conflicts(),
         [
-            // ダクトも構造の部材も Line(両端)を書く
+            // ダクト・構造の部材・プラントの配管と鉄骨は同じ component(Line など)を書く。dd.plant は他ドメインの component を作図に使う
+            Conflict::Write {
+                component: "BeamLoad".into(),
+                plugins: vec!["dd.plant".into(), "dd.struct".into()]
+            },
+            Conflict::Write {
+                component: "Diameter".into(),
+                plugins: vec!["dd.mep".into(), "dd.plant".into()]
+            },
+            Conflict::Write {
+                component: "Equipment".into(),
+                plugins: vec!["dd.factory".into(), "dd.plant".into()]
+            },
             Conflict::Write {
                 component: "Line".into(),
-                plugins: vec!["dd.mep".into(), "dd.struct".into()]
+                plugins: vec!["dd.mep".into(), "dd.plant".into(), "dd.struct".into()]
+            },
+            Conflict::Write {
+                component: "MepClash".into(),
+                plugins: vec!["dd.mep".into(), "dd.plant".into()]
             },
             Conflict::Write {
                 component: "Section".into(),
-                plugins: vec!["dd.struct".into(), "acme.beam-opt".into()]
+                plugins: vec!["dd.plant".into(), "dd.struct".into(), "acme.beam-opt".into()]
+            },
+            Conflict::Write {
+                component: "Size".into(),
+                plugins: vec!["dd.mep".into(), "dd.plant".into()]
+            },
+            Conflict::Write {
+                component: "System".into(),
+                plugins: vec!["dd.mep".into(), "dd.plant".into()]
+            },
+            Conflict::Write {
+                component: "Tint".into(),
+                plugins: vec!["dd.plant".into(), "dd.pointcloud".into()]
+            },
+            Conflict::Write {
+                component: "Transform".into(),
+                plugins: vec!["dd.factory".into(), "dd.plant".into()]
             }
         ]
     );
@@ -316,7 +348,7 @@ fn disabling_removes_contributions() {
     assert!(h.menus().iter().all(|(p, _)| *p != "dd.struct"));
     // ほかのワークスペースの arch.sectionview の構造タブ分のメニューは dd.arch のものなので残る
     assert!(h.menus().iter().any(|(_, m)| m.at == "ribbon/struct/図面"));
-    assert!(h.conflicts().is_empty());
+    assert!(h.conflicts().iter().all(|c| !format!("{c:?}").contains("dd.struct")));
     let mut doc = Document::new();
     assert!(
         h.execute(
@@ -495,8 +527,8 @@ fn two_hundred_dummy_plugins_load_fast() {
     let t = Instant::now();
     let h = Host::load(&roots);
     let dt = t.elapsed();
-    assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 142 + 1000);
+    assert_eq!(h.plugins().len(), 221);
+    assert_eq!(h.registry().len(), 148 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

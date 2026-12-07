@@ -11,3 +11,92 @@ base.footing,躯体,独立基礎,箇所,650000
 base.slab,躯体,土間コンクリート t200,m³,28000
 pipe.冷却水,設備,冷却水配管,m,58000
 pipe.圧縮空気,設備,圧縮空気配管,m,38000
+plp.pipe.50,プラント配管,直管 50A(SGP/STPG・溶接・保温別),m,8050
+plp.elbow.50,プラント配管,エルボ 90°LR 50A,個,5250
+plp.tee.50,プラント配管,ティー 50A,個,7200
+plp.flange.50,プラント配管,WN フランジ 50A,個,6300
+plp.support.50,プラント配管,配管サポート 50A,個,12000
+plp.valve.gate.50,プラント配管,弁 gate 50A,個,26000
+plp.valve.globe.50,プラント配管,弁 globe 50A,個,32500
+plp.valve.check.50,プラント配管,弁 check 50A,個,23400
+plp.valve.ctrl.50,プラント配管,弁 ctrl 50A,個,156000
+plp.valve.ball.50,プラント配管,弁 ball 50A,個,20800
+plp.valve.psv.50,プラント配管,弁 psv 50A,個,91000
+plp.pipe.80,プラント配管,直管 80A(SGP/STPG・溶接・保温別),m,13360
+plp.elbow.80,プラント配管,エルボ 90°LR 80A,個,9660
+plp.tee.80,プラント配管,ティー 80A,個,13080
+plp.flange.80,プラント配管,WN フランジ 80A,個,10920
+plp.support.80,プラント配管,配管サポート 80A,個,13800
+plp.valve.gate.80,プラント配管,弁 gate 80A,個,42080
+plp.valve.globe.80,プラント配管,弁 globe 80A,個,52600
+plp.valve.check.80,プラント配管,弁 check 80A,個,37872
+plp.valve.ctrl.80,プラント配管,弁 ctrl 80A,個,252480
+plp.valve.ball.80,プラント配管,弁 ball 80A,個,33664
+plp.valve.psv.80,プラント配管,弁 psv 80A,個,147280
+plp.pipe.100,プラント配管,直管 100A(SGP/STPG・溶接・保温別),m,17800
+plp.elbow.100,プラント配管,エルボ 90°LR 100A,個,13500
+plp.tee.100,プラント配管,ティー 100A,個,18200
+plp.flange.100,プラント配管,WN フランジ 100A,個,14800
+plp.support.100,プラント配管,配管サポート 100A,個,15000
+plp.valve.gate.100,プラント配管,弁 gate 100A,個,56000
+plp.valve.globe.100,プラント配管,弁 globe 100A,個,70000
+plp.valve.check.100,プラント配管,弁 check 100A,個,50400
+plp.valve.ctrl.100,プラント配管,弁 ctrl 100A,個,336000
+plp.valve.ball.100,プラント配管,弁 ball 100A,個,44800
+plp.valve.psv.100,プラント配管,弁 psv 100A,個,196000
+plp.pipe.150,プラント配管,直管 150A(SGP/STPG・溶接・保温別),m,32050
+plp.elbow.150,プラント配管,エルボ 90°LR 150A,個,26250
+plp.tee.150,プラント配管,ティー 150A,個,35200
+plp.flange.150,プラント配管,WN フランジ 150A,個,27300
+plp.support.150,プラント配管,配管サポート 150A,個,18000
+plp.valve.gate.150,プラント配管,弁 gate 150A,個,102000
+plp.valve.globe.150,プラント配管,弁 globe 150A,個,127500
+plp.valve.check.150,プラント配管,弁 check 150A,個,91800
+plp.valve.ctrl.150,プラント配管,弁 ctrl 150A,個,612000
+plp.valve.ball.150,プラント配管,弁 ball 150A,個,81600
+plp.valve.psv.150,プラント配管,弁 psv 150A,個,357000
+plp.pipe.200,プラント配管,直管 200A(SGP/STPG・溶接・保温別),m,50800
+plp.elbow.200,プラント配管,エルボ 90°LR 200A,個,43500
+plp.tee.200,プラント配管,ティー 200A,個,58200
+plp.flange.200,プラント配管,WN フランジ 200A,個,43800
+plp.support.200,プラント配管,配管サポート 200A,個,21000
+plp.valve.gate.200,プラント配管,弁 gate 200A,個,164000
+plp.valve.globe.200,プラント配管,弁 globe 200A,個,205000
+plp.valve.check.200,プラント配管,弁 check 200A,個,147600
+plp.valve.ctrl.200,プラント配管,弁 ctrl 200A,個,984000
+plp.valve.ball.200,プラント配管,弁 ball 200A,個,131200
+plp.valve.psv.200,プラント配管,弁 psv 200A,個,574000
+plp.pipe.250,プラント配管,直管 250A(SGP/STPG・溶接・保温別),m,74050
+plp.elbow.250,プラント配管,エルボ 90°LR 250A,個,65250
+plp.tee.250,プラント配管,ティー 250A,個,87200
+plp.flange.250,プラント配管,WN フランジ 250A,個,64300
+plp.support.250,プラント配管,配管サポート 250A,個,24000
+plp.valve.gate.250,プラント配管,弁 gate 250A,個,242000
+plp.valve.globe.250,プラント配管,弁 globe 250A,個,302500
+plp.valve.check.250,プラント配管,弁 check 250A,個,217800
+plp.valve.ctrl.250,プラント配管,弁 ctrl 250A,個,1452000
+plp.valve.ball.250,プラント配管,弁 ball 250A,個,193600
+plp.valve.psv.250,プラント配管,弁 psv 250A,個,847000
+plp.pipe.300,プラント配管,直管 300A(SGP/STPG・溶接・保温別),m,101800
+plp.elbow.300,プラント配管,エルボ 90°LR 300A,個,91500
+plp.tee.300,プラント配管,ティー 300A,個,122200
+plp.flange.300,プラント配管,WN フランジ 300A,個,88800
+plp.support.300,プラント配管,配管サポート 300A,個,27000
+plp.valve.gate.300,プラント配管,弁 gate 300A,個,336000
+plp.valve.globe.300,プラント配管,弁 globe 300A,個,420000
+plp.valve.check.300,プラント配管,弁 check 300A,個,302400
+plp.valve.ctrl.300,プラント配管,弁 ctrl 300A,個,2016000
+plp.valve.ball.300,プラント配管,弁 ball 300A,個,268800
+plp.valve.psv.300,プラント配管,弁 psv 300A,個,1176000
+plp.pipe.400,プラント配管,直管 400A(SGP/STPG・溶接・保温別),m,170800
+plp.elbow.400,プラント配管,エルボ 90°LR 400A,個,157500
+plp.tee.400,プラント配管,ティー 400A,個,210200
+plp.flange.400,プラント配管,WN フランジ 400A,個,149800
+plp.support.400,プラント配管,配管サポート 400A,個,33000
+plp.valve.gate.400,プラント配管,弁 gate 400A,個,572000
+plp.valve.globe.400,プラント配管,弁 globe 400A,個,715000
+plp.valve.check.400,プラント配管,弁 check 400A,個,514800
+plp.valve.ctrl.400,プラント配管,弁 ctrl 400A,個,3432000
+plp.valve.ball.400,プラント配管,弁 ball 400A,個,457600
+plp.valve.psv.400,プラント配管,弁 psv 400A,個,2002000
+plp.gasket.0,プラント配管,ガスケット・ボルト組,組,3200

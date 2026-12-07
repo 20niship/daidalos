@@ -50,7 +50,7 @@ pub struct Catalog {
 }
 
 /// カタログ ID の一覧(`fac.place` の選択肢)
-pub const CATALOG_IDS: [&str; 8] = [
+pub const CATALOG_IDS: [&str; 12] = [
     "nc-lathe",
     "machining-center",
     "press-200t",
@@ -59,6 +59,10 @@ pub const CATALOG_IDS: [&str; 8] = [
     "inspection",
     "conveyor",
     "pallet-rack",
+    "pump-11kw",
+    "pump-37kw",
+    "pump-75kw",
+    "compressor-132kw",
 ];
 
 /// 組み込みのカタログ(バイナリに埋め込む)
@@ -76,7 +80,11 @@ pub fn catalog() -> &'static [Catalog] {
             "washer",
             "inspection",
             "conveyor",
-            "pallet-rack"
+            "pallet-rack",
+            "pump-11kw",
+            "pump-37kw",
+            "pump-75kw",
+            "compressor-132kw"
         )
     })
 }
