@@ -240,6 +240,38 @@ fn kerr(what: &str, e: impl std::fmt::Display) -> String {
     format!("{what}: {e}")
 }
 
+/// 円筒のシームなど接線連続の辺は丸められない。カーネルが「is smooth」と返した辺を外して選び直す(`all`・`z` で穴のある形状を扱えるように)
+fn skip_smooth<T, E: std::fmt::Display>(mut pts: Vec<Vec3>, f: impl Fn(&[Vec3]) -> Result<T, E>) -> Result<T, String> {
+    loop {
+        let e = match f(&pts) {
+            Ok(v) => return Ok(v),
+            Err(e) => e.to_string(),
+        };
+        let at = e
+            .split_once("the edge at (")
+            .and_then(|(_, r)| r.split_once(')'))
+            .filter(|_| e.contains("is smooth"));
+        let Some(v) = at.map(|(c, _)| {
+            c.split(',')
+                .filter_map(|x| x.trim().parse::<f64>().ok())
+                .collect::<Vec<_>>()
+        }) else {
+            return Err(e);
+        };
+        let d = |p: &Vec3| (p.x - v[0]).powi(2) + (p.y - v[1]).powi(2) + (p.z - v[2]).powi(2);
+        let Some(i) = (v.len() == 3)
+            .then(|| (0..pts.len()).min_by(|&a, &b| d(&pts[a]).total_cmp(&d(&pts[b]))))
+            .flatten()
+        else {
+            return Err(e);
+        };
+        if d(&pts[i]) > 0.25 || pts.len() == 1 {
+            return Err(e);
+        }
+        pts.remove(i);
+    }
+}
+
 fn union(body: Option<Body>, tool: Body) -> Res<Body> {
     match body {
         None => Ok(tool),
@@ -269,8 +301,9 @@ fn pick_edges(b: &Body, sel: &str) -> Res<Vec<Vec3>> {
     }
     let eps = 1e-3;
     let mut out = Vec::new();
-    for (_, pts) in &data {
-        if pts.len() < 2 {
+    for (fs, pts) in &data {
+        // 面が 1 枚だけの辺は円筒のシーム(接線連続)で、面取り・フィレットの対象にならない
+        if pts.len() < 2 || fs.len() < 2 {
             continue;
         }
         let (a, e) = (pts[0], pts[pts.len() - 1]);
@@ -461,13 +494,14 @@ fn run_feature(cx: &Cx, f: &Feature, body: Option<Body>) -> Res<Body> {
         Feature::Fillet { edges, radius } => {
             let b = body.ok_or("丸める形状がありません")?;
             let pts = pick_edges(&b, edges)?;
-            K.fillet(&b, &pts, ev(cx, radius)?, FilletTurn::Mitre)
-                .map_err(|e| kerr("フィレット", e))
+            let r = ev(cx, radius)?;
+            skip_smooth(pts, |p| K.fillet(&b, p, r, FilletTurn::Mitre)).map_err(|e| kerr("フィレット", e))
         }
         Feature::Chamfer { edges, distance } => {
             let b = body.ok_or("面取りする形状がありません")?;
             let pts = pick_edges(&b, edges)?;
-            K.chamfer(&b, &pts, ev(cx, distance)?).map_err(|e| kerr("面取り", e))
+            let d = ev(cx, distance)?;
+            skip_smooth(pts, |p| K.chamfer(&b, p, d)).map_err(|e| kerr("面取り", e))
         }
         Feature::Shell { thickness, open } => {
             let b = body.ok_or("シェルにする形状がありません")?;

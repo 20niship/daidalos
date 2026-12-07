@@ -23,6 +23,7 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
     daidalos_mep::register(&mut doc);
     daidalos_mech::register(&mut doc);
     daidalos_cam::register(&mut doc);
+    daidalos_rc::register(&mut doc);
     daidalos_cfd::register(&mut doc);
     daidalos_env::register(&mut doc);
     daidalos_rd::register(&mut doc);
@@ -41,6 +42,7 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
             daidalos_arch::spec(d, i)
                 .or_else(|| daidalos_factory::spec(d, i))
                 .or_else(|| daidalos_mech::spec(d, i))
+                .or_else(|| daidalos_rc::spec(d, i))
                 .or_else(|| daidalos_testkit::spec(d, i))
         }),
         None,
@@ -50,6 +52,7 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
         .iter()
         .chain(&daidalos_factory::GEOM_INPUTS)
         .chain(&daidalos_mech::GEOM_INPUTS)
+        .chain(&daidalos_rc::GEOM_INPUTS)
     {
         if !inputs.contains(i) {
             inputs.push(i);
@@ -76,6 +79,7 @@ pub fn open(path: &std::path::Path) -> Result<(Document, Dag, Geom), String> {
     daidalos_mep::register(&mut doc);
     daidalos_mech::register(&mut doc);
     daidalos_cam::register(&mut doc);
+    daidalos_rc::register(&mut doc);
     daidalos_cfd::register(&mut doc);
     daidalos_env::register(&mut doc);
     daidalos_rd::register(&mut doc);

@@ -194,15 +194,22 @@ fn short(cx: &mut Exec) -> R {
         .iter()
         .map(|g| format!("{} 二次 {:.1} kA", g.name, isc_ka(source_z(&d.utility, g.kva, g.z_pct))))
         .collect();
-    let end_min = v.iter().map(|x| x.3.isc_end).fold(f64::INFINITY, f64::min);
+    // 回路がなければ最小値は無限大になる。表示と JSON には出さない
+    let end_min_ka = v.iter().map(|x| x.3.isc_end).fold(f64::INFINITY, f64::min);
+    let end_min = if end_min_ka.is_finite() {
+        format!("{end_min_ka:.2} kA")
+    } else {
+        "なし(回路がない)".into()
+    };
+    let end_min_ka = end_min_ka.is_finite().then_some(end_min_ka);
     let (vk, ng) = (
         vcb(&d.utility, d.groups.iter().map(|g| g.kva).sum()),
         v.iter().filter(|x| !x.3.ok).count(),
     );
     Ok(json!({
-        "message": format!("短絡電流(%インピーダンス法・基準 10 MVA): 受電点 {prim:.1} kA(VCB {} kA)、{}、回路末端の最小 {end_min:.2} kA、遮断器の NG {ng} 回路",
+        "message": format!("短絡電流(%インピーダンス法・基準 10 MVA): 受電点 {prim:.1} kA(VCB {} kA)、{}、回路末端の最小 {end_min}、遮断器の NG {ng} 回路",
             vk.1, each.join(" / ")),
-        "primary_ka": prim, "end_min_ka": end_min,
+        "primary_ka": prim, "end_min_ka": end_min_ka,
         "secondary_ka": d.groups.iter().map(|g| isc_ka(source_z(&d.utility, g.kva, g.z_pct))).collect::<Vec<_>>(),
     }))
 }

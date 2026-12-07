@@ -6,8 +6,10 @@ mod report;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use daidalos_core::components::{Kind, Name};
+use daidalos_arch::{OpeningDef, OpeningKind, RoofDef, SlabDef, WallDef};
+use daidalos_core::components::{Kind, Name, TypeRef};
 use daidalos_core::{Document, ElementId};
+use daidalos_rc::{Excavation, RcMember, RebarSet};
 use daidalos_struct::section;
 use daidalos_testkit::{Diameter, Line, Section, Size};
 
@@ -231,11 +233,214 @@ fn building(c: &Ctx) -> Vec<Row> {
     out
 }
 
+fn poly_area(p: &[[f64; 2]]) -> f64 {
+    (0..p.len())
+        .map(|i| p[i][0] * p[(i + 1) % p.len()][1] - p[(i + 1) % p.len()][0] * p[i][1])
+        .sum::<f64>()
+        .abs()
+        / 2.0
+}
+
+/// 意匠の壁(タイプ別の面積 − 開口)・床スラブ・屋根・建具(`Line`・`Size` を持たない意匠の要素)
+fn arch(c: &Ctx) -> Vec<Row> {
+    let d = c.doc;
+    let mut out = Vec::new();
+    let mut walls: std::collections::BTreeMap<String, (f64, usize)> = Default::default();
+    for (w, t) in d.query::<(&WallDef, &TypeRef)>().iter() {
+        let n = d.get::<Name>(t.0).map_or("壁".to_string(), |n| n.0.clone());
+        let e = walls.entry(n).or_default();
+        e.0 += w.length() * w.height;
+        e.1 += 1;
+    }
+    let mut ops: std::collections::BTreeMap<&str, (f64, usize)> = Default::default();
+    let mut open_area = 0.0;
+    for o in d.query::<&OpeningDef>().iter() {
+        let k = match o.kind {
+            OpeningKind::Door => "ドア",
+            OpeningKind::Window => "窓",
+            OpeningKind::Shutter => "シャッター",
+            OpeningKind::Void => continue,
+        };
+        open_area += o.width * o.height;
+        let e = ops.entry(k).or_default();
+        e.0 += o.width * o.height;
+        e.1 += 1;
+    }
+    let total: f64 = walls.values().map(|v| v.0).sum();
+    for (t, (a, n)) in &walls {
+        // 開口は壁面積に比例して各タイプから控除する
+        let a = a - open_area * a / total.max(1e-9);
+        out.push(row(
+            &format!("arch.wall.{t}"),
+            "壁",
+            &format!("壁 {t}"),
+            a,
+            "m²",
+            Origin::Model,
+            format!("モデル 壁 {n} 枚(開口控除)"),
+        ));
+    }
+    let (mut vol, mut sa, mut ns) = (0.0, 0.0, 0);
+    for s in d.query::<&SlabDef>().iter().filter(|s| s.top >= -0.01) {
+        let a = poly_area(&s.outline) - s.holes.iter().map(|h| poly_area(h)).sum::<f64>();
+        vol += a * s.thickness;
+        sa += a;
+        ns += 1;
+    }
+    if ns > 0 {
+        out.push(row(
+            "arch.slab",
+            "躯体",
+            "床スラブ",
+            vol,
+            "m³",
+            Origin::Model,
+            format!("モデル 床 {ns} 枚"),
+        ));
+        out.push(row(
+            "arch.floor",
+            "仕上",
+            "床仕上げ",
+            sa,
+            "m²",
+            Origin::Model,
+            format!("モデル 床 {ns} 枚"),
+        ));
+    }
+    let (mut ra, mut nr) = (0.0, 0);
+    for r in d.query::<&RoofDef>().iter() {
+        ra += poly_area(&r.outline);
+        nr += 1;
+    }
+    if nr > 0 {
+        out.push(row(
+            "arch.roof",
+            "屋根",
+            "屋根(水平投影)",
+            ra,
+            "m²",
+            Origin::Model,
+            format!("モデル 屋根 {nr} 枚"),
+        ));
+    }
+    for (k, (_, n)) in ops {
+        let key = match k {
+            "ドア" => "arch.door",
+            "窓" => "arch.window",
+            _ => "arch.shutter",
+        };
+        out.push(row(
+            key,
+            "建具",
+            k,
+            n as f64,
+            "箇所",
+            Origin::Model,
+            "モデル 建具".into(),
+        ));
+    }
+    out
+}
+
+/// RC 躯体: 根切り・山留め・コンクリート(部材別)・杭・鉄筋(径別、実形状の折れ線の長さ × 単位質量)
+fn rc(c: &Ctx) -> Vec<Row> {
+    let d = c.doc;
+    let mut out = Vec::new();
+    let ex: f64 = d
+        .query::<&Excavation>()
+        .iter()
+        .map(|e| poly_area(&e.outline) * e.depth)
+        .sum();
+    if ex > 0.0 {
+        out.push(row(
+            "rc.excavation",
+            "土工",
+            "根切り",
+            ex,
+            "m³",
+            Origin::Model,
+            "モデル 根切り".into(),
+        ));
+    }
+    let mut conc: std::collections::BTreeMap<String, (f64, usize)> = Default::default();
+    let (mut shoring, mut pile) = (0.0, 0.0);
+    for m in d.query::<&RcMember>().iter() {
+        let l = (0..3).map(|k| (m.end[k] - m.start[k]).powi(2)).sum::<f64>().sqrt();
+        match m.role.as_str() {
+            "山留め" => shoring += l * m.h,
+            "杭" => {
+                pile += l;
+                let e = conc.entry("杭".into()).or_default();
+                e.0 += std::f64::consts::PI * m.w * m.w / 4.0 * l;
+                e.1 += 1;
+            }
+            r => {
+                let e = conc.entry(r.into()).or_default();
+                e.0 += m.w * m.h * l;
+                e.1 += 1;
+            }
+        }
+    }
+    if shoring > 0.0 {
+        out.push(row(
+            "rc.shoring",
+            "土工",
+            "山留め壁",
+            shoring,
+            "m²",
+            Origin::Model,
+            "モデル 山留め".into(),
+        ));
+    }
+    if pile > 0.0 {
+        out.push(row(
+            "rc.pile",
+            "基礎",
+            "場所打ち杭",
+            pile,
+            "m",
+            Origin::Model,
+            "モデル 杭".into(),
+        ));
+    }
+    for (r, (v, n)) in conc {
+        out.push(row(
+            &format!("rc.conc.{r}"),
+            "躯体",
+            &format!("コンクリート {r}"),
+            v,
+            "m³",
+            Origin::Model,
+            format!("モデル {n} 本"),
+        ));
+    }
+    let mut bars: std::collections::BTreeMap<i64, (f64, usize)> = Default::default();
+    for r in d.query::<&RebarSet>().iter() {
+        let e = bars.entry((r.dia * 1000.0).round() as i64).or_default();
+        e.0 += daidalos_rc::rebar::mass(&r.bars, r.dia) / 1000.0;
+        e.1 += r.bars.len();
+    }
+    for (dia, (t, n)) in bars {
+        out.push(row(
+            &format!("rc.rebar.D{dia}"),
+            "鉄筋",
+            &format!("異形鉄筋 D{dia}"),
+            t,
+            "t",
+            Origin::Model,
+            format!("モデル {n} 本"),
+        ));
+    }
+    out
+}
+
 /// 数量を拾う
 pub fn take(doc: &Document, section: &dyn Fn(ElementId) -> Option<String>) -> Vec<Row> {
     let c = Ctx { doc, section };
     let mut rows = steel(&c);
     rows.extend(building(&c));
+    rows.extend(arch(&c));
+    rows.extend(rc(&c));
     for f in EXTRA.lock().expect("lock").iter() {
         rows.extend(f(&c));
     }
@@ -345,7 +550,7 @@ pub fn price(rows: Vec<Row>, m: &Master, overhead_rate: f64) -> Estimate {
     let direct: f64 = items.iter().map(|i| i.amount).sum();
     let floor_area = items
         .iter()
-        .find(|i| i.row.key == "roof.main")
+        .find(|i| i.row.key == "roof.main" || i.row.key == "arch.floor")
         .map_or(0.0, |i| i.row.qty);
     Estimate {
         direct,

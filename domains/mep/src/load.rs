@@ -96,7 +96,7 @@ pub fn hvac(doc: &Document, p: &Load) -> Option<HvacLoad> {
         };
         env += len * s.0[2] * p.u_wall * (dt + te);
     }
-    let equip: f64 = doc.query::<&Circuit>().iter().map(|c| c.kw * p.use_factor).sum::<f64>() * 1e3;
+    let equip: f64 = doc.query::<&Circuit>().iter().map(|c| c.kw * p.use_factor).sum::<f64>() * 1e3 + 0.0;
     let light = area * p.light;
     let persons = area / 50.0;
     let (people_s, people_l) = (persons * 70.0, persons * 50.0);

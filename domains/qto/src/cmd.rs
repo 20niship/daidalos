@@ -69,7 +69,7 @@ impl Handler for Qto {
         match command {
             "qto.take" => Ok(json!({
                 "message": format!("数量を {} 項目拾いました(鉄骨 {:.1} t)", e.items.len(),
-                    e.items.iter().filter(|i| i.row.work == "鉄骨").map(|i| i.row.qty).sum::<f64>()),
+                    e.items.iter().filter(|i| i.row.work == "鉄骨").map(|i| i.row.qty).sum::<f64>() + 0.0),
                 "rows": e.items.iter().map(|i| json!({"work": i.row.work, "name": i.row.name, "qty": i.row.qty, "unit": i.row.unit, "origin": i.row.origin.label()})).collect::<Vec<_>>(),
             })),
             "qto.price" => {
