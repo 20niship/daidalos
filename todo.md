@@ -1238,3 +1238,5 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 - [ ] 既知の層またぎを解消する: `daidalos-io` → arch/mep、`daidalos-py` → struct、`daidalos-shell` → viewer
 - [ ] 工場の数量ルール(`daidalos-qto` の `building`: ALC 外壁 t100・折板屋根・土間 t200)と testkit の `factory2` を、`qto.rules` の規則表と examples のデータにする
 - [ ] 土木の配筋図の寸法注記(D19 @125 など)と RC・電気の標準表(VVF・需要率)を、データ(規則表)から読めるようにする
+- [x] 全コマンドの undo/redo・保存 → 開く → 再保存の一致・登録漏れ・材質 → レンダの検査(`apps/daidalos-viewer/tests/consistency.rs`)。課題の一覧は `docs/design/issues.md`
+- [ ] 配筋の component を rc に一本化(arch と rc で二重)。`docs/design/issues.md` の未対応を順に直す
