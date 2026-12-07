@@ -102,6 +102,7 @@ fn mock_plugins_all_registered() {
             w("Load", &["dd.civil", "dd.struct"]),
             w("Mass", &["dd.civil", "dd.plant"]),
             w("MepClash", &["dd.mep", "dd.plant"]),
+            w("RebarSet", &["dd.arch", "dd.rc"]),
             w("Section", &["dd.civil", "dd.plant", "dd.struct", "acme.beam-opt"]),
             w("Size", &["dd.civil", "dd.mep", "dd.plant"]),
             w("System", &["dd.civil", "dd.elec", "dd.mep", "dd.plant"]),
