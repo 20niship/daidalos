@@ -54,28 +54,31 @@ pub fn name_of(doc: &Document, id: ElementId) -> String {
     doc.get::<Name>(id).map_or(id.to_string(), |n| n.0.clone())
 }
 
+/// 要素 1 つのダクト区間
+pub fn seg_of(doc: &Document, id: ElementId, l: &Line) -> Seg {
+    let (w, h, round) = match (doc.get::<Diameter>(id), doc.get::<Size>(id)) {
+        (Some(d), _) => (d.0, d.0, true),
+        (None, Some(s)) => (s.0[0], s.0[2], false),
+        _ => (0.3, 0.3, false),
+    };
+    Seg {
+        id,
+        name: name_of(doc, id),
+        a: l.start,
+        b: l.end,
+        w,
+        h,
+        round,
+    }
+}
+
 /// 系統のダクト区間(要素 ID 順)
 pub fn segs(doc: &Document, system: &str) -> Vec<Seg> {
     let mut v: Vec<Seg> = doc
         .query::<(&ElementId, &Kind, &Line, &System)>()
         .iter()
         .filter(|(_, k, _, s)| **k == Kind::Duct && s.0 == system)
-        .map(|(i, _, l, _)| {
-            let (w, h, round) = match (doc.get::<Diameter>(*i), doc.get::<Size>(*i)) {
-                (Some(d), _) => (d.0, d.0, true),
-                (None, Some(s)) => (s.0[0], s.0[2], false),
-                _ => (0.3, 0.3, false),
-            };
-            Seg {
-                id: *i,
-                name: name_of(doc, *i),
-                a: l.start,
-                b: l.end,
-                w,
-                h,
-                round,
-            }
-        })
+        .map(|(i, _, l, _)| seg_of(doc, *i, l))
         .collect();
     v.sort_by_key(|s| s.id);
     v
@@ -95,21 +98,22 @@ pub fn systems(doc: &Document) -> Vec<String> {
 
 /// 系統の種類の表示名と色
 pub fn system_kind(name: &str) -> (&'static str, [f32; 4]) {
-    if name.starts_with("SA") {
-        ("給気", [0.16, 0.5, 0.72, 1.0])
+    let label = if name.starts_with("SA") {
+        "給気"
     } else if name.starts_with("EA") {
-        ("排気", [0.69, 0.42, 0.07, 1.0])
+        "排気"
     } else if name.starts_with("RA") {
-        ("還気", [0.3, 0.6, 0.3, 1.0])
+        "還気"
     } else if name.starts_with("OA") {
-        ("外気", [0.45, 0.6, 0.75, 1.0])
+        "外気"
     } else if name.contains("冷却水") {
-        ("冷却水", [0.12, 0.54, 0.54, 1.0])
+        "冷却水"
     } else if name.contains("圧縮空気") {
-        ("圧縮空気", [0.48, 0.36, 0.72, 1.0])
+        "圧縮空気"
     } else {
-        ("その他", [0.4, 0.4, 0.45, 1.0])
-    }
+        "その他"
+    };
+    (label, daidalos_view::system_color(name))
 }
 
 pub fn is_source(role: &str) -> bool {

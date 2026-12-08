@@ -57,7 +57,14 @@ pub(crate) struct LogEntry {
     pub msg: String,
 }
 
+/// 文書の変更の印(変更 tick・要素数・操作履歴の長さ・意匠か)
+pub(crate) type BrowserStamp = (u32, usize, usize, bool);
+
 pub(crate) struct Shell {
+    /// 「サンプルを開く」の一覧(`samples.toml`。起動時に読む)
+    pub samples: Vec<daidalos_viewer::sample::Sample>,
+    /// プロジェクトブラウザのツリー(文書の変更の印と、作ったツリー)
+    pub browser_cache: Option<(BrowserStamp, std::rc::Rc<Vec<crate::tree::Node>>)>,
     pub rs: RenderState,
     pub r: Renderer,
     pub app: App,
@@ -157,6 +164,10 @@ impl Shell {
         let r = Renderer::new(&gpu, FORMAT);
         let mut app = App::factory2((1280, 720));
         app.overlay = false;
+        // 起動時に新規プロジェクトを開く(`DAIDALOS_NEW=large` など。性能確認用)
+        if let Ok(kind) = std::env::var("DAIDALOS_NEW") {
+            app.new_project(&kind);
+        }
         let settings = layout::Settings::load(&layout::settings_path());
         let themes = Themes::load(&layout::config_dir());
         let theme = themes.get(&settings.theme).clone();
@@ -171,6 +182,8 @@ impl Shell {
             .view
             .to_def(daidalos_view::ViewKind::ThreeD, daidalos_viewer::SCALE as u32);
         let mut sh = Shell {
+            browser_cache: None,
+            samples: daidalos_viewer::sample::index(&daidalos_viewer::repo()),
             rs,
             r,
             app,
@@ -494,11 +507,49 @@ impl Shell {
     }
 }
 
+thread_local! {
+    static PROF: std::cell::RefCell<(std::collections::BTreeMap<&'static str, f64>, u32, std::time::Instant)> =
+        std::cell::RefCell::new((Default::default(), 0, std::time::Instant::now()));
+}
+
+/// `DAIDALOS_PROFILE=1` のとき、UI の各区間の平均時間(ms)を 2 秒ごとに標準エラーへ出す(重い所を探すための計測)
+pub(crate) fn prof<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("DAIDALOS_PROFILE").is_some()) {
+        return f();
+    }
+    let t = std::time::Instant::now();
+    let r = f();
+    let ms = t.elapsed().as_secs_f64() * 1e3;
+    PROF.with(|p| *p.borrow_mut().0.entry(name).or_default() += ms);
+    r
+}
+
+fn prof_frame() {
+    PROF.with(|p| {
+        let mut p = p.borrow_mut();
+        p.1 += 1;
+        if p.2.elapsed().as_secs_f64() >= 2.0 {
+            let n = p.1 as f64;
+            let line: Vec<String> = p.0.iter().map(|(k, v)| format!("{k} {:.1}", v / n)).collect();
+            eprintln!(
+                "[prof] {} フレーム / {:.1} fps: {} (ms/フレーム)",
+                p.1,
+                n / p.2.elapsed().as_secs_f64(),
+                line.join(" | ")
+            );
+            p.0.clear();
+            p.1 = 0;
+            p.2 = std::time::Instant::now();
+        }
+    });
+}
+
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         // ワークスペースはプラグインの有効 / 無効で変わる
-        self.wss = workspace::list(self.app.host());
+        self.wss = prof("workspaces", || workspace::list(self.app.host()));
         if !self.wss.iter().any(|w| w.id == self.ws_id) {
             let id = self.wss.first().map(|w| w.id.clone()).unwrap_or_default();
             self.set_ws(&id);
@@ -512,8 +563,8 @@ impl eframe::App for Shell {
         ) {
             ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
-        self.app.pump_jobs();
-        self.drive(&ctx);
+        prof("jobs", || self.app.pump_jobs());
+        prof("drive", || self.drive(&ctx));
         if let Some(id) = self.app.take_dialog() {
             self.run(&id);
         }
@@ -533,16 +584,20 @@ impl eframe::App for Shell {
         let t = self.theme.clone();
 
         let cx = self.app.context();
-        self.rb = crate::ribbon::build(self.app.host(), &cx, &implemented);
+        self.rb = prof("ribbon_build", || {
+            crate::ribbon::build(self.app.host(), &cx, &implemented)
+        });
 
-        self.title_bar(ui, &t);
-        self.ws_tabs(ui, &t);
-        self.ribbon(ui, &t);
-        self.option_bar(ui, &t);
+        prof("title+tabs", || {
+            self.title_bar(ui, &t);
+            self.ws_tabs(ui, &t);
+        });
+        prof("ribbon", || self.ribbon(ui, &t));
+        prof("option_bar", || self.option_bar(ui, &t));
         Panel::bottom("status")
             .exact_size(STATUS_H)
             .frame(fill(t.rib))
-            .show(ui, |ui| self.status_bar(ui, &t));
+            .show(ui, |ui| prof("status", || self.status_bar(ui, &t)));
         self.activity_bar(ui, &t);
         let gap = GAP as f32;
         let bgf = |l, r| Frame::new().fill(t.bg.color()).inner_margin(work_margin(l, r));
@@ -553,7 +608,7 @@ impl eframe::App for Shell {
                 .size_range(layout::SIDE_RANGE.0 + gap..=layout::SIDE_RANGE.1 + gap)
                 .resizable(true)
                 .frame(bgf(0, GAP))
-                .show(ui, |ui| self.side_panel(ui, &t, tab));
+                .show(ui, |ui| prof("side_panel", || self.side_panel(ui, &t, tab)));
             side_w = side.response.rect.width() - gap;
         }
         let right = Panel::right("props")
@@ -561,13 +616,13 @@ impl eframe::App for Shell {
             .size_range(layout::RIGHT_RANGE.0 + 2.0 * gap..=layout::RIGHT_RANGE.1 + 2.0 * gap)
             .resizable(true)
             .frame(bgf(GAP, GAP))
-            .show(ui, |ui| self.inspector(ui, &t));
+            .show(ui, |ui| prof("inspector", || self.inspector(ui, &t)));
         let bottom = Panel::bottom("bottom")
             .default_size(self.settings.layout.bottom + 2.0 * gap)
             .size_range(layout::BOTTOM_RANGE.0 + 2.0 * gap..=layout::BOTTOM_RANGE.1 + 2.0 * gap)
             .resizable(true)
             .frame(bgf(0, 0))
-            .show(ui, |ui| self.bottom_pane(ui, &t));
+            .show(ui, |ui| prof("bottom", || self.bottom_pane(ui, &t)));
         egui::CentralPanel::default()
             .frame(Frame::new().fill(t.bg.color()).inner_margin(Margin {
                 left: 0,
@@ -575,7 +630,7 @@ impl eframe::App for Shell {
                 top: GAP,
                 bottom: 0,
             }))
-            .show(ui, |ui| self.center(ui, &t));
+            .show(ui, |ui| prof("center", || self.center(ui, &t)));
         self.palette_window(&ctx, &t);
         self.file_menu_ui(&ctx);
         if let Some(mut d) = self.dialog.take() {
@@ -601,6 +656,15 @@ impl eframe::App for Shell {
             self.dialog = Some(d);
         }
         self.icon_gallery(&ctx, &t);
+        // この描画の中で始まった生成(大規模モデルの平面図など)の結果を拾うために、終わるまで描き直し続ける
+        if self.app.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        // 計測のときは描き続けて、実際に出せる fps を測る
+        if std::env::var_os("DAIDALOS_PROFILE").is_some() {
+            ctx.request_repaint();
+        }
+        prof_frame();
 
         // 境界をつかんでいる間は保存せず、離したときに 1 回だけ書く
         self.settings.layout = layout::Layout {

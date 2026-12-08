@@ -1453,6 +1453,7 @@ dependencies = [
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
+ "daidalos-dag",
  "daidalos-elec",
  "daidalos-factory",
  "daidalos-geom",
@@ -1694,6 +1695,7 @@ dependencies = [
  "geo",
  "glam",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1733,7 +1735,9 @@ dependencies = [
  "daidalos-testkit",
  "daidalos-view",
  "pollster",
+ "serde",
  "serde_json",
+ "toml",
  "wgpu",
  "winit",
 ]

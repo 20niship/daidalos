@@ -1,0 +1,68 @@
+# 100 万要素の大規模工場(daidalos-viewer --large 1000000 --headless --script この台本)。属性フィルタ・視点移動・2D 連携の動作を撮る
+# 配管・ダクト・継手は流体系統ごとの色(給水 青 / 排水 茶 / 蒸気 赤 / 圧縮空気 青緑 / 冷却水 緑 / N2 紫 / 排気 橙 / 給気 黄)
+
+# 1. 全景。外壁は背が高く内部を隠すので隠す
+key 9
+do cmd core.view.filter {"kind":"category","name":"外壁","visible":false}
+wait 3
+shot 01-overview.png
+
+# 軌道を回す録画(rec orbit → orbit/ の連番)
+rec orbit
+drag middle 800 500 1100 440 45
+drag middle 1100 440 500 560 60
+drag middle 500 560 800 500 45
+rec off
+
+# 2. 工場の中へ寄る(配管が系統色で見える)
+do cam 79 79 8 40 35 40
+wait 3
+shot 02-closeup.png
+
+# 3. 3F・4F を隠して下の階だけ見る
+do cam 79 79 8 5 12 230
+do cmd core.view.filter {"kind":"floor","name":"3F","visible":false}
+do cmd core.view.filter {"kind":"floor","name":"4F","visible":false}
+wait 3
+shot 03-floors-34-hidden.png
+
+# 4. 系統だけ(蒸気 → 冷却水)。階は全部戻す
+do cmd core.view.filter {"kind":"floor","all":true}
+do cam 79 79 8 40 40 120
+do cmd core.view.filter {"kind":"system","name":"蒸気","only":true}
+wait 3
+shot 04-steam-only.png
+do cmd core.view.filter {"kind":"system","name":"冷却水","only":true}
+wait 3
+shot 05-coolwater-only.png
+do cmd core.view.filter {"kind":"system","all":true}
+
+# 6. 構造柱を隠す(02 と同じ視点で比べる)
+do cam 79 79 8 40 35 40
+do cmd core.view.filter {"kind":"category","name":"構造柱","visible":false}
+wait 3
+shot 06-no-columns.png
+do cmd core.view.filter {"kind":"category","name":"構造柱","visible":true}
+
+# 7. 真上から
+key 6
+wait 3
+shot 07-top.png
+
+# 8. 上 3D・下 2D の分割(1F)。2D は切断面 + 設備図(系統色の線・継手の記号)。1F だけ残して 2D を拡大
+key 9
+do cmd core.view.filter {"kind":"floor","name":"1F","only":true}
+do cam 79 79 2 40 40 150
+key P
+key P
+wait 3
+wheel 800 800 22
+wait 5
+shot 08-split-plan.png
+
+# 9. 全系統・全階を系統色で。工場の内部の寄り(3D に戻す)
+key P
+do cmd core.view.filter {"kind":"floor","all":true}
+do cam 40 40 8 35 30 45
+wait 3
+shot 09-system-colors.png

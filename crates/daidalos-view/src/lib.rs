@@ -8,7 +8,7 @@ pub mod plan;
 use std::collections::BTreeSet;
 
 use daidalos_core::bevy_ecs::component::Component;
-use daidalos_core::components::{Category, Name};
+use daidalos_core::components::{Category, Level, Name, System};
 use daidalos_core::{ComponentInfo, Document, ElementId, Op, Source, bevy_ecs};
 use daidalos_geom::Aabb;
 use serde::{Deserialize, Serialize};
@@ -59,6 +59,10 @@ pub struct ViewState {
     /// 選択要素だけ表示(`core.isolate`)
     pub isolated: Option<BTreeSet<ElementId>>,
     pub hidden_categories: BTreeSet<String>,
+    /// 非表示のフロア(`Level` 要素)。3D も 2D 図面も同じ集合で絞る
+    pub hidden_levels: BTreeSet<ElementId>,
+    /// 非表示の系統(流体の種類。`System` の名前)
+    pub hidden_systems: BTreeSet<String>,
     /// 断面ボックス(`core.section`)。箱の外は描かない
     pub section: Option<Aabb>,
 }
@@ -103,6 +107,60 @@ impl ViewState {
         }
     }
 
+    /// 属性(フロア・系統・カテゴリ)で描くか。3D(`Scene` の添字ごとの表)と 2D(要素ごと)の両方がこれ 1 つで決める
+    pub fn visible_attrs(&self, level: Option<ElementId>, system: Option<&str>, category: Option<&str>) -> bool {
+        level.is_none_or(|l| !self.hidden_levels.contains(&l))
+            && system.is_none_or(|s| !self.hidden_systems.contains(s))
+            && category.is_none_or(|c| !self.hidden_categories.contains(c))
+    }
+
+    /// ドキュメントの要素について `visible`(ID 単位)と `visible_attrs` をまとめて見る(2D 用)
+    pub fn element_visible(&self, doc: &Document, id: ElementId) -> bool {
+        self.visible(id, None)
+            && self.visible_attrs(
+                doc.get::<Level>(id).map(|l| l.0),
+                doc.get::<System>(id).map(|s| s.0.as_str()),
+                doc.get::<Category>(id).map(|c| c.0.as_str()),
+            )
+    }
+
+    /// 属性フィルタが何かかかっているか
+    pub fn has_attr_filter(&self) -> bool {
+        !self.hidden_levels.is_empty() || !self.hidden_systems.is_empty() || !self.hidden_categories.is_empty()
+    }
+
+    /// 1 つの値の表示・非表示を設定する(`core.view.filter`)
+    pub fn set_filter(&mut self, kind: FilterKind, name: &str, level: Option<ElementId>, visible: bool) {
+        match (kind, level) {
+            (FilterKind::Floor, Some(l)) => set_in(&mut self.hidden_levels, l, visible),
+            (FilterKind::Floor, None) => {}
+            (FilterKind::System, _) => set_in(&mut self.hidden_systems, name.to_string(), visible),
+            (FilterKind::Category, _) => set_in(&mut self.hidden_categories, name.to_string(), visible),
+        }
+    }
+
+    /// その種類のフィルタをすべて解除する
+    pub fn show_all(&mut self, kind: FilterKind) {
+        match kind {
+            FilterKind::Floor => self.hidden_levels.clear(),
+            FilterKind::System => self.hidden_systems.clear(),
+            FilterKind::Category => self.hidden_categories.clear(),
+        }
+    }
+
+    /// 指定の 1 つ以外(`all` の中身)を隠す
+    pub fn only_floor(&mut self, keep: ElementId, all: impl IntoIterator<Item = ElementId>) {
+        self.hidden_levels = all.into_iter().filter(|l| *l != keep).collect();
+    }
+
+    pub fn only_system(&mut self, keep: &str, all: impl IntoIterator<Item = String>) {
+        self.hidden_systems = all.into_iter().filter(|s| s != keep).collect();
+    }
+
+    pub fn only_category(&mut self, keep: &str, all: impl IntoIterator<Item = String>) {
+        self.hidden_categories = all.into_iter().filter(|c| c != keep).collect();
+    }
+
     /// 断面ボックスの切り替え。既定は全体から東側 1/4 と上側 4 割をはがした箱
     pub fn toggle_section(&mut self, model: &Aabb) {
         self.section = match self.section {
@@ -136,6 +194,8 @@ impl ViewState {
             style: self.style,
             hidden_categories: self.hidden_categories.iter().cloned().collect(),
             scale,
+            hidden_levels: self.hidden_levels.iter().copied().collect(),
+            hidden_systems: self.hidden_systems.iter().cloned().collect(),
         }
     }
 
@@ -144,7 +204,49 @@ impl ViewState {
         self.section = d.section;
         self.style = d.style;
         self.hidden_categories = d.hidden_categories.iter().cloned().collect();
+        self.hidden_levels = d.hidden_levels.iter().copied().collect();
+        self.hidden_systems = d.hidden_systems.iter().cloned().collect();
     }
+}
+
+fn set_in<T: Ord>(s: &mut BTreeSet<T>, v: T, visible: bool) {
+    if visible {
+        s.remove(&v);
+    } else {
+        s.insert(v);
+    }
+}
+
+/// `core.view.filter` の対象
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilterKind {
+    Floor,
+    System,
+    Category,
+}
+
+impl FilterKind {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "floor" => Some(Self::Floor),
+            "system" => Some(Self::System),
+            "category" => Some(Self::Category),
+            _ => None,
+        }
+    }
+}
+
+/// フロア(`Kind::Level`)の一覧。高さ順(ID 順で安定)。(要素, 名前, 高さ m)
+pub fn floors(doc: &Document) -> Vec<(ElementId, String, f64)> {
+    use daidalos_core::components::{Elevation, Kind};
+    let mut v: Vec<_> = doc
+        .query::<(&ElementId, &Kind, &Name, Option<&Elevation>)>()
+        .iter()
+        .filter(|(_, k, ..)| **k == Kind::Level)
+        .map(|(i, _, n, e)| (*i, n.0.clone(), e.map_or(0.0, |e| e.0)))
+        .collect();
+    v.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
+    v
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -171,6 +273,11 @@ pub struct ViewDef {
     pub hidden_categories: Vec<String>,
     /// 縮尺の分母(1 : 200 なら 200)
     pub scale: u32,
+    /// 以降は後から足した欄。古い保存データには無いので既定値で読む
+    #[serde(default)]
+    pub hidden_levels: Vec<ElementId>,
+    #[serde(default)]
+    pub hidden_systems: Vec<String>,
 }
 
 pub const PLUGIN: &str = "core.view";
@@ -215,8 +322,65 @@ pub fn rgb(hex: u32) -> [f32; 4] {
     [c(16), c(8), c(0), 1.0]
 }
 
-/// カテゴリの表示色(`docs/mock/factory-3d.html` と同じ)
+/// 流体系統の表示色(3D・左パネル・2D 設備図で共通)。名前から決まる(既知の系統は固定色、未知は名前の hash で色相を決める)
+pub fn system_color(name: &str) -> [f32; 4] {
+    let known = |k: &str| name.contains(k);
+    let hex = if known("冷却水") {
+        0x2e9e5b // 緑
+    } else if known("圧縮空気") {
+        0x17a2b8 // 青緑
+    } else if known("給湯") {
+        0xe0523f
+    } else if known("給水") {
+        0x2f6fd0 // 青
+    } else if known("排水") {
+        0x8a5a2b // 茶
+    } else if known("蒸気") {
+        0xd03a2f // 赤
+    } else if known("N2") || known("窒素") {
+        0x8e4fc4 // 紫
+    } else if known("排気") || name.starts_with("EA") {
+        0xe58a1f // 橙
+    } else if known("給気") || name.starts_with("SA") {
+        0xd9b200 // 黄
+    } else if name.starts_with("RA") {
+        0x4d994d
+    } else if name.starts_with("OA") {
+        0x7399bf
+    } else {
+        // FNV-1a の hash を色相に(彩度・明度は固定)
+        let h = name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |a, b| {
+            (a ^ b as u64).wrapping_mul(0x100_0000_01b3)
+        });
+        return hsl((h % 360) as f32, 0.55, 0.45);
+    };
+    rgb(hex)
+}
+
+fn hsl(h: f32, s: f32, l: f32) -> [f32; 4] {
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c / 2.0;
+    let (r, g, b) = match (h / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    [r + m, g + m, b + m, 1.0]
+}
+
+/// カテゴリの表示色(`docs/mock/factory-3d.html` と同じ)。「○○配管」「○○ダクト」で未登録のものは系統 ○○ の色
 pub fn category_color(c: &str) -> [f32; 4] {
+    if let Some(s) = c
+        .strip_suffix("配管")
+        .or_else(|| c.strip_suffix("ダクト"))
+        .filter(|s| !s.is_empty() && !CATEGORY_NAMES.contains(&c))
+    {
+        return system_color(s);
+    }
     rgb(match c {
         "構造柱" => 0x9aa7b4,
         "構造フレーム" => 0xb3bdc7,
@@ -285,8 +449,31 @@ pub fn category_color(c: &str) -> [f32; 4] {
     })
 }
 
+/// `category_color` に固定色のあるカテゴリのうち、「配管」「ダクト」で終わるもの
+const CATEGORY_NAMES: [&str; 2] = ["プロセス配管", "配管"];
+
 /// 選択の色
 pub const SELECTED: u32 = 0xf0a040;
+
+#[cfg(test)]
+mod system_color_tests {
+    use super::*;
+
+    #[test]
+    fn 系統の色は決まっていて区別できる() {
+        let names = ["給水", "排水", "蒸気", "圧縮空気", "冷却水", "N2", "排気", "給気"];
+        for (i, a) in names.iter().enumerate() {
+            assert_eq!(system_color(a), system_color(a));
+            for b in &names[i + 1..] {
+                assert_ne!(system_color(a), system_color(b), "{a} {b}");
+            }
+        }
+        // 未知の名前は hash で決まる。カテゴリ「○○配管」は系統 ○○ の色
+        assert_eq!(system_color("謎"), system_color("謎"));
+        assert_eq!(category_color("蒸気配管"), system_color("蒸気"));
+        assert_eq!(category_color("プロセス配管"), rgb(0xd08b3a));
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -320,6 +507,37 @@ mod tests {
         assert!(!v.visible(b, Some("外壁")) && v.visible(b, Some("構造柱")));
         v.hide_selection();
         assert!(!v.visible(a, None) && v.selection.is_empty());
+    }
+
+    #[test]
+    fn attr_filters() {
+        let mut v = ViewState::default();
+        let (l1, l2) = (ElementId(10), ElementId(11));
+        assert!(v.visible_attrs(Some(l1), Some("冷却水"), Some("配管")));
+        v.set_filter(FilterKind::Floor, "", Some(l2), false);
+        assert!(v.visible_attrs(Some(l1), None, None) && !v.visible_attrs(Some(l2), None, None));
+        // 属性の無い要素はフロア・系統の絞り込みでは消えない
+        assert!(v.visible_attrs(None, None, None));
+        v.set_filter(FilterKind::System, "SA-1", None, false);
+        assert!(!v.visible_attrs(None, Some("SA-1"), None) && v.visible_attrs(None, Some("SA-2"), None));
+        v.only_system("SA-2", ["SA-1".to_string(), "SA-2".to_string(), "EA-1".to_string()]);
+        assert!(v.visible_attrs(None, Some("SA-2"), None) && !v.visible_attrs(None, Some("EA-1"), None));
+        v.show_all(FilterKind::System);
+        v.set_filter(FilterKind::Floor, "", Some(l2), true);
+        assert!(!v.has_attr_filter());
+        // 保存して戻すと同じ
+        v.set_filter(FilterKind::Floor, "", Some(l1), false);
+        v.set_filter(FilterKind::System, "SA-1", None, false);
+        let def = v.to_def(ViewKind::ThreeD, 100);
+        let mut w = ViewState::default();
+        w.apply_def(&def);
+        assert_eq!((w.hidden_levels, w.hidden_systems), (v.hidden_levels, v.hidden_systems));
+        // 古い保存(欄がない JSON)も読める
+        let mut j = serde_json::to_value(&def).unwrap();
+        j.as_object_mut().unwrap().remove("hidden_levels");
+        j.as_object_mut().unwrap().remove("hidden_systems");
+        let old: ViewDef = serde_json::from_value(j).unwrap();
+        assert!(old.hidden_levels.is_empty() && old.hidden_systems.is_empty());
     }
 
     #[test]

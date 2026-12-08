@@ -27,9 +27,29 @@ name = "kind"
 type = "string"
 title = "種類"
 description = "新しいモデルの出発点(意匠は通り芯とレベルつき、それ以外は空に近い状態)"
-enum = ["arch", "factory", "road", "mech", "plant", "empty"]
+enum = ["arch", "factory", "road", "mech", "plant", "empty", "large", "large-100k"]
 default = "arch"
 required = true
+
+[[contributes.commands]]
+id = "core.sample"
+title = "サンプルを開く"
+yomi = "さんぷるをひらく"
+group = "ファイル"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.commands.args]]
+name = "id"
+type = "string"
+title = "サンプル"
+description = "samples.toml の id(house・plant・civil2・large など)"
+required = true
+
+[[contributes.menus]]
+command = "core.sample"
+at = "ribbon/*/ファイル"
 
 [[contributes.commands]]
 id = "core.move"
@@ -280,6 +300,48 @@ ctx = true
 undo = false
 
 [[contributes.commands]]
+id = "core.view.filter"
+title = "表示フィルタ(フロア・系統・カテゴリ)"
+yomi = "ひょうじふぃるた"
+group = "表示"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+description = "絞り込む属性。floor(フロア)・system(系統)・category(カテゴリ)"
+enum = ["floor", "system", "category"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "フロア名・系統名・カテゴリ名(`all` では不要)"
+
+[[contributes.commands.args]]
+name = "visible"
+type = "boolean"
+title = "表示する"
+description = "その名前を表示(true)/ 非表示(false)。省略すると切り替え"
+
+[[contributes.commands.args]]
+name = "only"
+type = "boolean"
+title = "これだけ表示"
+description = "true なら名前の 1 つ以外を隠す"
+default = false
+
+[[contributes.commands.args]]
+name = "all"
+type = "boolean"
+title = "すべて表示"
+description = "true ならその種類のフィルタをすべて解除"
+default = false
+
+[[contributes.commands]]
 id = "core.project"
 title = "工事名・脚注を設定"
 yomi = "こうじめい・きゃくちゅうをせってい"
@@ -459,6 +521,8 @@ command = "core.saveas"
 key = "Ctrl O"
 command = "core.open"
 
+# フロアの表示切替は Ctrl + 1〜9(0 で全フロア表示)、系統は Ctrl Shift + 1〜9(0 で全系統表示)。
+# 番号はパネルの並び順なので、コマンドではなくビューアのキー処理が受ける
 [[contributes.keybindings]]
 key = "Ctrl Z"
 command = "core.undo"
@@ -582,3 +646,7 @@ at = "ribbon/*/ビュー"
 [[contributes.menus]]
 command = "view.delete"
 at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "core.view.filter"
+at = "ribbon/*/表示"

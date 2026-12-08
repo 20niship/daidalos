@@ -43,7 +43,7 @@ pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
 }
 
 /// 登録済みの component を持つドキュメントに、導出と形状を張って一度計算する
-fn wire(mut doc: Document) -> (Document, Dag, Geom) {
+pub fn wire(mut doc: Document) -> (Document, Dag, Geom) {
     let mut dag = Dag::new();
     daidalos_testkit::rules(&mut dag, &doc).expect("導出は循環しない");
     daidalos_arch::rules(&mut dag, &doc).expect("導出は循環しない");

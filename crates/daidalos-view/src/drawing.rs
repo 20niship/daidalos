@@ -55,9 +55,86 @@ pub struct Drawing {
     pub items: Vec<Item>,
 }
 
+/// `Drawing::lod` が残す文字の数の上限
+const MAX_TEXTS: usize = 400;
+
 impl Drawing {
     fn push(&mut self, id: Option<ElementId>, color: [f32; 4], shape: Shape) {
         self.items.push(Item { id, color, shape });
+    }
+
+    /// 縮小表示用の間引き。`ppm` は 1 m あたりの画面 px、`budget` は残す図形数の上限の目安。
+    /// 画面上 0.5 px 未満の図形と 8 px 未満の文字と 400 個を超える文字は捨て、2 px 未満の図形は同じ色・同じ種類のものを 2 px 格子ごとに 1 つにまとめる。
+    /// それでも `budget` を超えるときは、画面上の大きい順に `budget` 個だけ残す(塗りは大きく数える。ピッキングの ID は残ったものだけ)
+    pub fn lod(self, ppm: f64, budget: usize) -> Drawing {
+        let mut seen = std::collections::HashSet::new();
+        let mut size = Vec::new();
+        let mut texts = 0;
+        let mut items: Vec<Item> = self
+            .items
+            .into_iter()
+            .filter(|it| {
+                let (lo, hi, kind) = match &it.shape {
+                    Shape::Text { size: h, .. } => {
+                        // 文字は描くのが重いので、読める大きさのものを先着 `MAX_TEXTS` 個まで
+                        let keep = *h * ppm >= 8.0 && texts < MAX_TEXTS;
+                        if keep {
+                            texts += 1;
+                            size.push(*h * ppm * 2.0);
+                        }
+                        return keep;
+                    }
+                    Shape::Line { a, b, width, dashed } => (
+                        [a[0].min(b[0]), a[1].min(b[1])],
+                        [a[0].max(b[0]), a[1].max(b[1])],
+                        (*width * ppm >= 2.0) as u8 * 2 + *dashed as u8,
+                    ),
+                    Shape::Circle { c, r, .. } => ([c[0] - r, c[1] - r], [c[0] + r, c[1] + r], 4),
+                    Shape::Fill { rings, .. } => {
+                        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                        for p in rings.iter().flatten() {
+                            for k in 0..2 {
+                                lo[k] = lo[k].min(p[k]);
+                                hi[k] = hi[k].max(p[k]);
+                            }
+                        }
+                        (lo, hi, 5)
+                    }
+                };
+                let mut ext = (hi[0] - lo[0]).max(hi[1] - lo[1]) * ppm;
+                if ext < 0.5 {
+                    return false;
+                }
+                if ext < 2.0 {
+                    let cell = |k: usize| ((lo[k] + hi[k]) * 0.5 * ppm / 2.0).floor() as i64;
+                    if !seen.insert((it.color.map(|c| (c * 255.0) as u8), kind, cell(0), cell(1))) {
+                        return false;
+                    }
+                }
+                if kind == 5 {
+                    ext *= 4.0;
+                }
+                size.push(ext);
+                true
+            })
+            .collect();
+        if items.len() > budget {
+            let mut s = size.clone();
+            let (_, t, _) = s.select_nth_unstable_by(items.len() - budget, f64::total_cmp);
+            let t = *t;
+            // しきい値と同じ大きさのものは、上限まで先着順に残す
+            let mut ties = budget - size.iter().filter(|v| **v > t).count();
+            let mut k = size.iter();
+            items.retain(|_| {
+                let v = *k.next().expect("同数");
+                v > t
+                    || (v == t && ties > 0 && {
+                        ties -= 1;
+                        true
+                    })
+            });
+        }
+        Drawing { items }
     }
 
     pub fn line(&mut self, id: Option<ElementId>, color: [f32; 4], a: P2, b: P2, width: f64) {
@@ -369,6 +446,24 @@ fn inside(rings: &[Vec<P2>], p: P2) -> bool {
         }
     }
     c
+}
+
+#[cfg(test)]
+mod lod_tests {
+    use super::*;
+
+    #[test]
+    fn lod_drops_tiny_and_merges_small() {
+        let mut d = Drawing::default();
+        let c = [1.0, 0.0, 0.0, 1.0];
+        d.line(None, c, [0.0, 0.0], [0.1, 0.0], 0.0); // 0.1 px
+        d.line(None, c, [0.0, 0.0], [1.0, 0.0], 0.0); // 1 px
+        d.line(None, c, [0.1, 0.0], [1.1, 0.0], 0.0); // 同じ格子
+        d.line(None, c, [0.0, 0.0], [10.0, 0.0], 0.0); // 10 px
+        d.text(c, [0.0, 0.0], 1.0, "x", Anchor::Center); // 1 px の文字
+        assert_eq!(d.clone().lod(1.0, 100).items.len(), 2);
+        assert_eq!(d.lod(1.0, 1).items.len(), 1);
+    }
 }
 
 #[cfg(test)]

@@ -90,7 +90,7 @@ fn 日影は規制ラインを判定し_建物の高さを変えると判定が�
         .filter(|(_, k)| **k == daidalos_core::components::Kind::Wall)
         .map(|(i, _)| *i)
         .collect();
-    let mut tx = app.doc.begin("壁を低くする");
+    let mut tx = app.doc_mut().begin("壁を低くする");
     for w in walls {
         let mut s = *tx.doc().get::<daidalos_testkit::Size>(w).unwrap();
         s.0[2] = 9.0;

@@ -205,10 +205,25 @@ impl Shell {
             match tab {
                 SideTab::Browser => {
                     // 意匠はレベル → カテゴリ → 要素のツリー、工場は設備カタログ + 通常のツリー
-                    let nodes = if self.ws_id == "arch" {
-                        tree::arch_browser(&self.app.doc)
-                    } else {
-                        tree::browser(&self.app.doc)
+                    // 毎フレーム全要素を舐めないよう、文書が変わったときだけ作り直す(100 万要素で 1 フレーム 100 ms 超だった)
+                    let doc = &self.app.doc;
+                    let stamp = (
+                        doc.world().read_change_tick().get(),
+                        doc.len(),
+                        doc.oplog().len(),
+                        self.ws_id == "arch",
+                    );
+                    let nodes = match &self.browser_cache {
+                        Some((s, n)) if *s == stamp => n.clone(),
+                        _ => {
+                            let n = std::rc::Rc::new(if stamp.3 {
+                                tree::arch_browser(doc)
+                            } else {
+                                tree::browser(doc)
+                            });
+                            self.browser_cache = Some((stamp, n.clone()));
+                            n
+                        }
                     };
                     let cur = self.tabs[self.tab].name.clone();
                     let sel = self.app.view.selection.clone();
@@ -246,43 +261,115 @@ impl Shell {
         }
     }
 
+    /// 表示フィルタ: フロア・系統・カテゴリのチェック一覧。操作はすべて `core.view.filter` を通す(3D と 2D 図面が同じ状態を見る)
     fn categories(&mut self, ui: &mut Ui, t: &Theme) {
-        let mut toggle = None;
-        subhead(ui, t, "Shift+1〜6 と同じ切り替え");
-        for c in &self.app.categories() {
-            let c: &str = c;
-            let (r, resp) = st::row(ui, st::H_ROW, Sense::click());
-            let on = !self.app.view.hidden_categories.contains(c);
-            let p = ui.painter();
-            if resp.hovered() {
-                p.rect_filled(r, 0.0, t.hover.color());
+        let col8 = |c: [f32; 4]| Color32::from_rgb((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8);
+        // (種類, 名前, 表示中, 件数, 色, 見出しの番号)
+        type Row = (&'static str, String, bool, u32, Option<Color32>);
+        let view = &self.app.view;
+        let floors: Vec<Row> = self
+            .app
+            .floor_list()
+            .into_iter()
+            .map(|f| ("floor", f.1, !view.hidden_levels.contains(&f.0), f.3, None))
+            .collect();
+        let systems: Vec<Row> = self
+            .app
+            .system_list()
+            .into_iter()
+            .map(|(s, n)| {
+                let c = col8(daidalos_view::system_color(&s));
+                ("system", s.clone(), !view.hidden_systems.contains(&s), n, Some(c))
+            })
+            .collect();
+        let cats: Vec<Row> = self
+            .app
+            .categories()
+            .into_iter()
+            .map(|c| {
+                let col = col8(daidalos_view::category_color(&c));
+                let on = !view.hidden_categories.contains(&c);
+                ("category", c.clone(), on, self.app.category_count(&c), Some(col))
+            })
+            .collect();
+        let mut act: Option<serde_json::Value> = None;
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for (title, kind, rows) in [
+                ("フロア(Ctrl+1〜9、Ctrl+0 で全表示)", "floor", &floors),
+                ("系統(Ctrl+Shift+1〜9)", "system", &systems),
+                ("カテゴリ(Shift+1〜6)", "category", &cats),
+            ] {
+                if rows.is_empty() {
+                    continue;
+                }
+                subhead(ui, t, title);
+                for (k, name, on, n, color) in rows {
+                    let (r, resp) = st::row(ui, st::H_ROW, Sense::click());
+                    // 右端: 「のみ」ボタン(クリックはその行だけ表示)
+                    let only = Rect::from_min_size(pos2(r.right() - 36.0, r.top() + 2.0), vec2(32.0, r.height() - 4.0));
+                    let only_resp = ui.interact(only, ui.scope_id().with((*k, name.as_str(), "only")), Sense::click());
+                    let p = ui.painter();
+                    if resp.hovered() {
+                        p.rect_filled(r, 0.0, t.hover.color());
+                        st::frame(p, only, R_SM, t.line2.color(), None);
+                        text(
+                            p,
+                            only.center(),
+                            Align2::CENTER_CENTER,
+                            "のみ",
+                            body(st::F_XS),
+                            t.ink.color(),
+                        );
+                    }
+                    st::checkbox(p, t, pos2(r.left() + 14.5, r.center().y), *on);
+                    let mut x = r.left() + 28.0;
+                    if let Some(c) = color {
+                        let sw = Rect::from_center_size(pos2(x + 5.5, r.center().y), vec2(11.0, 11.0));
+                        st::frame(p, sw, R_SM, *c, Some(t.line.color()));
+                        x += 17.0;
+                    }
+                    let ink = if *on { t.ink.color() } else { t.mute.color() };
+                    text(
+                        p,
+                        pos2(x, r.center().y),
+                        Align2::LEFT_CENTER,
+                        name,
+                        body(st::F_BODY),
+                        ink,
+                    );
+                    text(
+                        p,
+                        pos2(only.left() - 6.0, r.center().y),
+                        Align2::RIGHT_CENTER,
+                        n,
+                        mono(st::F_XS),
+                        t.mute.color(),
+                    );
+                    if only_resp.clicked() {
+                        act = Some(json!({"kind": k, "name": name, "only": true}));
+                    } else if resp.clicked() {
+                        act = Some(json!({"kind": k, "name": name, "visible": !on}));
+                    }
+                }
+                let (r, resp) = st::row(ui, st::H_ROW, Sense::click());
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, 0.0, t.hover.color());
+                }
+                text(
+                    ui.painter(),
+                    pos2(r.left() + 28.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    "すべて表示",
+                    body(st::F_BODY),
+                    t.accent.color(),
+                );
+                if resp.clicked() {
+                    act = Some(json!({"kind": kind, "all": true}));
+                }
             }
-            st::checkbox(p, t, pos2(r.left() + 14.5, r.center().y), on);
-            text(
-                p,
-                pos2(r.left() + 28.0, r.center().y),
-                Align2::LEFT_CENTER,
-                c,
-                body(st::F_BODY),
-                t.ink.color(),
-            );
-            let col = daidalos_view::category_color(c);
-            let to8 = |v: f32| (v * 255.0) as u8;
-            let sw = Rect::from_center_size(pos2(r.right() - 14.5, r.center().y), vec2(11.0, 11.0));
-            st::frame(
-                p,
-                sw,
-                R_SM,
-                Color32::from_rgb(to8(col[0]), to8(col[1]), to8(col[2])),
-                Some(t.line.color()),
-            );
-            if resp.clicked() {
-                toggle = Some(c.to_string());
-            }
-        }
-        if let Some(c) = toggle {
-            self.app.view.toggle_category(&c);
-            self.app.plan = None;
+        });
+        if let Some(a) = act {
+            self.app.command_args("core.view.filter", a);
         }
     }
 

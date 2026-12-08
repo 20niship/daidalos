@@ -15,7 +15,7 @@ pub use load::{Load, hvac};
 pub use net::*;
 pub use phys::*;
 pub use route::{Route, route};
-pub use view::{panel, plan_items, side_panel, system_sheet};
+pub use view::{PlanScope, panel, plan_ids, plan_items, plan_items_for, plan_items_in, side_panel, system_sheet};
 
 use daidalos_core::bevy_ecs::component::Component;
 use daidalos_core::{ComponentInfo, Document, bevy_ecs};

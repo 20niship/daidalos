@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use daidalos_core::components::{Category, GridLine};
+use daidalos_core::components::{Category, GridLine, Level, System};
 use daidalos_core::{Document, ElementId};
 use daidalos_geom::{Aabb, Geometry, Mesh, MeshKey};
 
@@ -15,6 +15,10 @@ pub struct SceneItem {
     pub bounds: Aabb,
     /// `Scene::categories` の添字
     pub category: u16,
+    /// `Scene::levels` の添字(0 = フロアなし)
+    pub level: u16,
+    /// `Scene::systems` の添字(0 = 系統なし)
+    pub system: u16,
     /// 色の上書き(解析結果の色分け)
     pub tint: Option<[f32; 4]>,
 }
@@ -24,11 +28,26 @@ pub struct Scene {
     pub items: Vec<SceneItem>,
     pub meshes: Vec<MeshKey>,
     pub categories: Vec<String>,
+    /// 先頭は「なし」。属性の表引き用(`SceneItem::level`)
+    pub levels: Vec<Option<ElementId>>,
+    /// 先頭は「なし」(空文字)
+    pub systems: Vec<String>,
+    /// 添字ごとの要素数(カテゴリ・フロア・系統。パネルの件数表示用)
+    pub category_counts: Vec<u32>,
+    pub level_counts: Vec<u32>,
+    pub system_counts: Vec<u32>,
+    /// 添字ごとの表示色(sRGB。系統の添字 0 は色なし)。`base_color` の表引き用
+    pub category_colors: Vec<[f32; 4]>,
+    pub system_colors: Vec<[f32; 4]>,
     pub bounds: Aabb,
     pub grids: Vec<(ElementId, GridLine)>,
     /// 床に重ねる領域(保守エリアなど)。凸多角形
     pub zones: Vec<Vec<[f64; 2]>>,
+    /// 作るたびに増える番号。GPU 側の常駐データ(`Renderer`)がシーンの作り直しを見分ける
+    pub rev: u64,
 }
+
+static REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl Scene {
     pub fn build(doc: &Document) -> Scene {
@@ -36,16 +55,28 @@ impl Scene {
             items: Vec::new(),
             meshes: Vec::new(),
             categories: Vec::new(),
+            levels: vec![None],
+            systems: vec![String::new()],
+            category_counts: Vec::new(),
+            level_counts: vec![0],
+            system_counts: vec![0],
+            category_colors: Vec::new(),
+            system_colors: vec![[0.0; 4]],
             bounds: Aabb::EMPTY,
             grids: Vec::new(),
             zones: Vec::new(),
+            rev: REV.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         };
         let mut slots: HashMap<MeshKey, u32> = HashMap::new();
-        let mut cats: HashMap<String, u16> = HashMap::new();
+        let mut cats: HashMap<&str, u16> = HashMap::new();
+        let mut lvls: HashMap<ElementId, u16> = HashMap::new();
+        let mut syss: HashMap<&str, u16> = HashMap::new();
         let mut rows: Vec<(ElementId, &Geometry)> = doc
             .query::<(&ElementId, &Geometry)>()
             .iter()
             .map(|(i, g)| (*i, g))
+            // 外接箱が有限でない形状は描かず、全体の bounds を壊さない
+            .filter(|(_, g)| g.bounds.min.iter().chain(&g.bounds.max).all(|v| v.is_finite()))
             .collect();
         // 同じ入力なら同じ並び(描画結果を比べられるように)
         rows.sort_by_key(|r| r.0);
@@ -57,10 +88,39 @@ impl Scene {
             });
             let c = doc.get::<Category>(id).map_or("", |c| c.0.as_str());
             let n = cats.len() as u16;
-            let category = *cats.entry(c.to_string()).or_insert_with(|| {
+            let category = *cats.entry(c).or_insert_with(|| {
                 s.categories.push(c.to_string());
+                s.category_colors.push(daidalos_view::category_color(c));
+                s.category_counts.push(0);
                 n
             });
+            s.category_counts[category as usize] += 1;
+            // 添字は u16。多すぎる分は「なし」に寄せる(個々のフロア・系統は数十まで)
+            let level = match doc.get::<Level>(id) {
+                Some(l) => {
+                    let n = lvls.len() as u16 + 1;
+                    *lvls.entry(l.0).or_insert_with(|| {
+                        s.levels.push(Some(l.0));
+                        s.level_counts.push(0);
+                        n
+                    })
+                }
+                None => 0,
+            };
+            s.level_counts[level as usize] += 1;
+            let system = match doc.get::<System>(id) {
+                Some(y) => {
+                    let n = syss.len() as u16 + 1;
+                    *syss.entry(y.0.as_str()).or_insert_with(|| {
+                        s.systems.push(y.0.clone());
+                        s.system_colors.push(daidalos_view::system_color(&y.0));
+                        s.system_counts.push(0);
+                        n
+                    })
+                }
+                None => 0,
+            };
+            s.system_counts[system as usize] += 1;
             s.bounds = s.bounds.union(&g.bounds);
             s.items.push(SceneItem {
                 id,
@@ -68,6 +128,8 @@ impl Scene {
                 transform: g.transform.0.map(|r| r.map(|v| v as f32)),
                 bounds: g.bounds,
                 category,
+                level,
+                system,
                 tint: doc.get::<daidalos_core::components::Tint>(id).map(|t| t.0),
             });
         }
@@ -85,6 +147,15 @@ impl Scene {
         z.sort_by_key(|z| z.0);
         s.zones = z.into_iter().map(|z| z.1).collect();
         s
+    }
+
+    /// 要素の基本色(sRGB)。系統があれば系統色、なければカテゴリ色。選択・`tint` はこの上に重ねる
+    pub fn base_color(&self, it: &SceneItem) -> [f32; 4] {
+        if it.system > 0 {
+            self.system_colors[it.system as usize]
+        } else {
+            self.category_colors[it.category as usize]
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -180,5 +251,10 @@ mod tests {
         assert_eq!(s.len(), 161);
         assert_eq!(s.grids.len(), 14);
         assert!(s.meshes.len() < s.len());
+        assert_eq!(s.category_counts.iter().sum::<u32>() as usize, s.len());
+        assert_eq!(s.level_counts.iter().sum::<u32>() as usize, s.len());
+        assert_eq!(s.system_counts.iter().sum::<u32>() as usize, s.len());
+        // 配管 2 本は系統を持つ
+        assert!(s.systems.len() > 1 && s.system_counts[0] < s.len() as u32);
     }
 }

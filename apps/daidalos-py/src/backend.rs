@@ -90,17 +90,20 @@ impl Backend for Local {
 }
 
 /// アプリ内の持ち主。Python スレッドから届いたクロージャを UI スレッドが [`Pump::pump`] で実行する
-pub struct Bridge(Mutex<Sender<Job>>);
+pub struct Bridge(Mutex<Sender<Job>>, Arc<std::sync::atomic::AtomicUsize>);
 
-pub struct Pump(Receiver<Job>);
+/// 受け取った操作の数を数えて、何も来ていないフレームでは文書を触らずに済むようにする(`pending`)
+pub struct Pump(Receiver<Job>, Arc<std::sync::atomic::AtomicUsize>);
 
 pub fn bridge() -> (Arc<Bridge>, Pump) {
     let (tx, rx) = channel();
-    (Arc::new(Bridge(Mutex::new(tx))), Pump(rx))
+    let n = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    (Arc::new(Bridge(Mutex::new(tx), n.clone())), Pump(rx, n))
 }
 
 impl Backend for Bridge {
     fn submit(&self, job: Job) -> Result<(), String> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.0
             .lock()
             .map_err(|_| "キューのロックが壊れています".to_string())?
@@ -110,6 +113,11 @@ impl Backend for Bridge {
 }
 
 impl Pump {
+    /// 実行待ちの操作があるか
+    pub fn pending(&self) -> bool {
+        self.1.load(std::sync::atomic::Ordering::SeqCst) > 0
+    }
+
     /// 次の操作を待って取り出す。`Bridge` が捨てられたら `None`
     pub fn recv(&self) -> Option<Job> {
         self.0.recv().ok()
@@ -119,6 +127,7 @@ impl Pump {
     pub fn pump(&self, env: &mut Env<'_>) -> bool {
         while let Ok(job) = self.0.try_recv() {
             job(env);
+            self.1.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         }
         env.changed
     }

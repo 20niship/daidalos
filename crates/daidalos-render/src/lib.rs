@@ -1,8 +1,10 @@
 //! wgpu の描画(3D はメッシュ共有のインスタンシング、2D は図面と文字)。窓にもオフスクリーンにも描ける。
 
+mod cull;
 mod scene;
 mod ui;
 
+pub use cull::MIN_PX;
 pub use scene::{Scene, SceneItem, gpu_geometry};
 pub use ui::{DrawingPalette, FONT_ENV, FONTS, Text, UiVertex, Xform2, linear};
 
@@ -43,7 +45,11 @@ impl Gpu {
             force_fallback_adapter: false,
             apply_limit_buckets: false,
         }))?;
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
+        // GPU 側のカリング(間接描画で first_instance を使う)に要る。なければ CPU の経路で描く
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: adapter.features() & wgpu::Features::INDIRECT_FIRST_INSTANCE,
+            ..Default::default()
+        }))?;
         Ok(Gpu {
             instance,
             adapter,
@@ -107,6 +113,12 @@ pub struct Stats {
     pub boxed: usize,
     pub draw_calls: usize,
     pub triangles: usize,
+    /// 段ごとの時間(ms)。prepare = カリング・LOD・インスタンス作り、upload = バッファ書き込み、
+    /// encode = コマンド記録と submit、gpu = `wait` での待ち(GPU が終わるまでの残り)
+    pub prepare_ms: f64,
+    pub upload_ms: f64,
+    pub encode_ms: f64,
+    pub gpu_ms: f64,
 }
 
 #[repr(C)]
@@ -211,9 +223,47 @@ type Draw = (MeshKey, Lod, std::ops::Range<u32>);
 struct Prepared {
     globals: Globals,
     draws: Vec<Draw>,
+    /// GPU 側のカリングをするときのカメラ(`draws` は空。選択要素だけ CPU が作る)
+    cull: Option<cull::Params>,
     /// 選択要素(輪郭を最前面に描く)
     selected: Vec<Draw>,
     insts: Vec<Inst>,
+}
+
+/// 属性フィルタ(カテゴリ・フロア・系統)の表。`Scene` の添字ごとに 1 回だけ `ViewState::visible_attrs` で決め、
+/// 要素ごとの判定は配列の引き(`item_hidden`)だけにする
+struct AttrHidden {
+    cat: Vec<bool>,
+    level: Vec<bool>,
+    system: Vec<bool>,
+}
+
+impl AttrHidden {
+    fn new(scene: &Scene, view: &ViewState) -> Self {
+        AttrHidden {
+            cat: scene
+                .categories
+                .iter()
+                .map(|c| !view.visible_attrs(None, None, Some(c)))
+                .collect(),
+            level: scene
+                .levels
+                .iter()
+                .map(|l| !view.visible_attrs(*l, None, None))
+                .collect(),
+            system: scene
+                .systems
+                .iter()
+                .enumerate()
+                .map(|(i, s)| i > 0 && !view.visible_attrs(None, Some(s), None))
+                .collect(),
+        }
+    }
+
+    #[inline]
+    fn item_hidden(&self, it: &scene::SceneItem) -> bool {
+        self.cat[it.category as usize] | self.level[it.level as usize] | self.system[it.system as usize]
+    }
 }
 
 pub struct Renderer {
@@ -228,6 +278,12 @@ pub struct Renderer {
     atlas: wgpu::Texture,
     meshes: HashMap<(MeshKey, Lod), GpuMesh>,
     insts: Grow,
+    cull_pipes: Option<cull::CullPipes>,
+    cull: Option<cull::Cull>,
+    /// 作れなかった(上限超え)シーンの `rev`。毎フレーム作り直さない
+    cull_failed: u64,
+    /// 要素数がこれ以上のシーンは GPU 側でカリングする(小さいシーンは CPU の経路のまま)。`usize::MAX` で無効
+    pub cull_threshold: usize,
     lines: Grow,
     ui: Grow,
     targets: Option<Targets>,
@@ -515,7 +571,15 @@ impl Renderer {
                 ..base("ID", "vs_mesh", "fs_id", &faces, TriangleList, (Less, true), false)
             }),
         };
+        let cull_pipes = device
+            .features()
+            .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+            .then(|| cull::CullPipes::new(&device));
         Renderer {
+            cull_pipes,
+            cull: None,
+            cull_failed: u64::MAX,
+            cull_threshold: 20_000,
             insts: Grow::new(&device),
             lines: Grow::new(&device),
             ui: Grow::new(&device),
@@ -614,26 +678,121 @@ impl Renderer {
         self.meshes.retain(|(k, _), _| keep.contains(k));
     }
 
+    /// このシーンを GPU 側でカリングするか。常駐データがなければ作る
+    fn use_cull(&mut self, f: &Frame) -> bool {
+        let scene = f.scene;
+        if self.cull_pipes.is_none() || scene.len() < self.cull_threshold {
+            return false;
+        }
+        if self.cull.as_ref().is_none_or(|c| c.rev != scene.rev) {
+            self.cull = None;
+            if self.cull_failed == scene.rev {
+                return false;
+            }
+            let pipes = self.cull_pipes.as_ref().expect("あるはず");
+            self.cull = cull::Cull::build(&self.device, pipes, scene, f.library);
+            if self.cull.is_none() {
+                self.cull_failed = scene.rev;
+            }
+        }
+        self.cull.is_some()
+    }
+
+    /// 画面上の大きさ(px) = 大きさ * k / 視点からの距離。遠近でも平行投影でも同じ式になる
+    fn px_scale(view: &ViewState, vp: Rect) -> f64 {
+        vp.h as f64 / (2.0 * (view.camera.fov_y / 2.0).tan())
+    }
+
+    /// GPU 側でカリングする経路。要素に比例する CPU の仕事はなく、表示フィルタ・選択が変わったときだけ `vis` を作り直す
+    fn prepare_gpu(&mut self, f: &Frame, vp: Rect) -> Prepared {
+        let (scene, view) = (f.scene, f.view);
+        let vpm = view.camera.view_proj(vp.w as f64 / vp.h as f64);
+        let r = [0, 1, 2, 3].map(|i| vpm.row(i));
+        let planes = [r[3] + r[0], r[3] - r[0], r[3] + r[1], r[3] - r[1], r[2], r[3] - r[2]]
+            .map(|p| [p.x as f32, p.y as f32, p.z as f32, p.w as f32]);
+        let v4 = |a: [f64; 3], w: f32| [a[0] as f32, a[1] as f32, a[2] as f32, w];
+        let clip = view.section.map(|s| (s.min, s.max));
+        let k = Self::px_scale(view, vp);
+        let c = self.cull.as_mut().expect("use_cull で作った");
+        c.update_vis(&self.queue, scene, view);
+        let params = cull::Params {
+            planes,
+            eye: v4(view.camera.eye(), 1.0),
+            clip_min: clip.map_or([0.0; 4], |c| v4(c.0, 1.0)),
+            clip_max: clip.map_or([0.0; 4], |c| v4(c.1, 1.0)),
+            sel: linear(daidalos_view::rgb(daidalos_view::SELECTED)),
+            n: c.n,
+            ns: c.ns,
+            k: k as f32,
+            min_px: cull::MIN_PX,
+        };
+        // 選択要素は、輪郭を最前面に描くために CPU でも作る(数は選択の数だけ)
+        let frustum = Frustum::new(&vpm);
+        let eye = DVec3::from(view.camera.eye());
+        let attr = AttrHidden::new(scene, view);
+        let filter_ids = !view.hidden.is_empty() || view.isolated.is_some();
+        let sel_color = linear(daidalos_view::rgb(daidalos_view::SELECTED));
+        let mut insts = Vec::new();
+        let mut sel: Vec<(u32, Lod, Inst)> = Vec::new();
+        for id in &view.selection {
+            let Ok(i) = scene.items.binary_search_by_key(id, |it| it.id) else {
+                continue;
+            };
+            let it = &scene.items[i];
+            if attr.item_hidden(it)
+                || (filter_ids && !view.visible(it.id, None))
+                || view.clipped(&it.bounds)
+                || !frustum.intersects(&it.bounds)
+            {
+                continue;
+            }
+            let size = DVec3::from(it.bounds.max).distance(DVec3::from(it.bounds.min));
+            let boxed = Lod::for_view(size, DVec3::from(it.bounds.center()).distance(eye)) == Lod::Box;
+            let inst = Inst {
+                m: it.transform,
+                color: sel_color,
+                id: i as u32 + 1,
+                flags: 1,
+                _pad: [0; 2],
+            };
+            sel.push((it.slot, if boxed { Lod::Box } else { Lod::Detail }, inst));
+        }
+        sel.sort_by_key(|s| (s.0, s.1 == Lod::Box));
+        let mut selected = Vec::new();
+        for (slot, lod, inst) in sel {
+            let k = insts.len() as u32;
+            insts.push(inst);
+            selected.push((scene.meshes[slot as usize], lod, k..k + 1));
+        }
+        Prepared {
+            globals: Self::globals(scene, view, &vpm),
+            draws: Vec::new(),
+            cull: Some(params),
+            selected,
+            insts,
+        }
+    }
+
     /// カリング・LOD・選択の振り分けをして、メッシュごとにまとめたインスタンスを作る
     fn prepare(&mut self, f: &Frame, vp: Rect) -> Prepared {
+        if self.use_cull(f) {
+            return self.prepare_gpu(f, vp);
+        }
         let (scene, view) = (f.scene, f.view);
         let cam = &view.camera;
         let vpm = cam.view_proj(vp.w as f64 / vp.h as f64);
         let frustum = Frustum::new(&vpm);
         let eye = DVec3::from(cam.eye());
-        let hidden_cat: Vec<bool> = scene
-            .categories
-            .iter()
-            .map(|c| view.hidden_categories.contains(c))
-            .collect();
+        let attr = AttrHidden::new(scene, view);
         let filter_ids = !view.hidden.is_empty() || view.isolated.is_some();
+        let px = Self::px_scale(view, vp);
         let mut stats = Stats::default();
         // バケット = スロット × 2(詳細 / 箱)
         let nb = scene.meshes.len() * 2;
         let mut counts = vec![0u32; nb];
         let mut picked: Vec<(u32, usize, bool)> = Vec::with_capacity(scene.items.len());
         for (i, it) in scene.items.iter().enumerate() {
-            if hidden_cat[it.category as usize]
+            if attr.item_hidden(it)
                 || (filter_ids && !view.visible(it.id, None))
                 || view.clipped(&it.bounds)
                 || !frustum.intersects(&it.bounds)
@@ -643,10 +802,15 @@ impl Renderer {
             }
             let c = DVec3::from(it.bounds.center());
             let size = DVec3::from(it.bounds.max).distance(DVec3::from(it.bounds.min));
+            let sel = !view.selection.is_empty() && view.is_selected(it.id);
+            // 小さすぎる要素は描かない(選択中は除く)
+            if !sel && size * px < cull::MIN_PX as f64 * c.distance(eye) {
+                stats.culled += 1;
+                continue;
+            }
             let boxed = Lod::for_view(size, c.distance(eye)) == Lod::Box;
             let b = it.slot * 2 + boxed as u32;
             stats.boxed += boxed as usize;
-            let sel = !view.selection.is_empty() && view.is_selected(it.id);
             counts[b as usize] += 1;
             picked.push((b, i, sel));
         }
@@ -658,11 +822,6 @@ impl Renderer {
         let mut insts = vec![Inst::zeroed(); n];
         let mut fill = start.clone();
         let sel_color = linear(daidalos_view::rgb(daidalos_view::SELECTED));
-        let colors: Vec<[f32; 4]> = scene
-            .categories
-            .iter()
-            .map(|c| linear(daidalos_view::category_color(c)))
-            .collect();
         let mut sel_insts = Vec::new();
         for &(b, i, sel) in &picked {
             let it = &scene.items[i];
@@ -671,7 +830,7 @@ impl Renderer {
                 color: if sel {
                     sel_color
                 } else {
-                    it.tint.map_or(colors[it.category as usize], linear)
+                    it.tint.map_or_else(|| linear(scene.base_color(it)), linear)
                 },
                 id: i as u32 + 1,
                 flags: sel as u32,
@@ -698,6 +857,18 @@ impl Renderer {
         stats.drawn = n;
         self.stats = stats;
 
+        let globals = Self::globals(scene, view, &vpm);
+        Prepared {
+            globals,
+            draws,
+            cull: None,
+            selected,
+            insts,
+        }
+    }
+
+    fn globals(scene: &Scene, view: &ViewState, vpm: &glam::DMat4) -> Globals {
+        let cam = &view.camera;
         let style = view.style;
         let face = match style {
             Style::HiddenLine => 1.0,
@@ -718,7 +889,7 @@ impl Renderer {
         };
         let clip = view.section.map(|s| (s.min, s.max));
         let v4 = |a: [f64; 3], w: f32| [a[0] as f32, a[1] as f32, a[2] as f32, w];
-        let globals = Globals {
+        Globals {
             view_proj: vpm.as_mat4().to_cols_array_2d(),
             eye: v4(cam.eye(), 1.0),
             clip_min: clip.map_or([0.0; 4], |c| v4(c.0, 1.0)),
@@ -727,12 +898,6 @@ impl Renderer {
             edge: linear(edge),
             selected: linear(daidalos_view::rgb(0xd9480f)),
             ground: [gc[0] as f32, gc[1] as f32, b.min[2].min(0.0) as f32 - 0.02, gr as f32],
-        };
-        Prepared {
-            globals,
-            draws,
-            selected,
-            insts,
         }
     }
 
@@ -863,7 +1028,10 @@ impl Renderer {
     /// 1 フレーム描いて送る
     pub fn render(&mut self, target: &wgpu::TextureView, size: (u32, u32), f: &Frame) {
         self.targets(size);
+        let t0 = std::time::Instant::now();
         let prep = f.view3d.map(|vp| (vp, self.prepare(f, vp)));
+        let prepare_ms = t0.elapsed().as_secs_f64() * 1e3;
+        let t0 = std::time::Instant::now();
         if let Some((_, p)) = &prep {
             for (k, lod, _) in p.draws.iter().chain(&p.selected) {
                 self.upload(f.library, *k, *lod);
@@ -901,7 +1069,14 @@ impl Renderer {
             );
         }
 
+        let upload_ms = t0.elapsed().as_secs_f64() * 1e3;
+        let t0 = std::time::Instant::now();
         let mut enc = self.device.create_command_encoder(&Default::default());
+        let gpu_cull = prep.as_ref().and_then(|(_, p)| p.cull);
+        if let (Some(params), Some(c), Some(pipes)) = (&gpu_cull, self.cull.as_mut(), &self.cull_pipes) {
+            c.encode(&self.queue, &mut enc, pipes, params);
+            self.stats = Stats::default();
+        }
         {
             let t = self.targets.as_ref().expect("作った");
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -942,6 +1117,9 @@ impl Renderer {
                     } else {
                         &self.p.mesh
                     });
+                    if gpu_cull.is_some() {
+                        calls += self.draw_cull(&mut pass, false);
+                    }
                     for (k, lod, r) in &p.draws {
                         let Some(m) = self.meshes.get(&(*k, *lod)) else {
                             continue;
@@ -957,6 +1135,9 @@ impl Renderer {
                 pass.draw(0..6, 0..1);
                 if style != Style::Shaded {
                     pass.set_pipeline(&self.p.edge);
+                    if gpu_cull.is_some() {
+                        calls += self.draw_cull(&mut pass, true);
+                    }
                     for (k, lod, r) in &p.draws {
                         let Some(m) = self.meshes.get(&(*k, *lod)) else {
                             continue;
@@ -991,14 +1172,50 @@ impl Renderer {
                 calls += 1;
             }
             self.stats.draw_calls = calls;
-            self.stats.triangles = tris;
+            if gpu_cull.is_none() {
+                self.stats.triangles = tris;
+            }
         }
         self.queue.submit([enc.finish()]);
+        self.stats.prepare_ms = prepare_ms;
+        self.stats.upload_ms = upload_ms;
+        self.stats.encode_ms = t0.elapsed().as_secs_f64() * 1e3;
     }
 
-    /// GPU の処理が終わるまで待つ(計測用)
-    pub fn wait(&self) {
+    /// 直前の描画で GPU 側のカリングを使ったか(使えない GPU・小さいシーンでは `false`)
+    pub fn culling(&self) -> bool {
+        self.cull.is_some() && self.cull_threshold <= self.cull.as_ref().map_or(0, |c| c.n as usize)
+    }
+
+    /// GPU 側のカリングの間接描画(詳細はスロットごとに 1 回にまとめ、箱は 1 回)。呼んだ回数を返す
+    fn draw_cull(&self, pass: &mut wgpu::RenderPass<'_>, edges: bool) -> usize {
+        let Some(c) = &self.cull else { return 0 };
+        let (verts, base) = if edges {
+            (&c.arena_edges, (c.ns as u64 + 1) * 16)
+        } else {
+            (&c.arena_faces, 0)
+        };
+        pass.set_vertex_buffer(0, verts.slice(..));
+        pass.set_vertex_buffer(1, c.detail.slice(..));
+        pass.multi_draw_indirect(&c.args, base, c.ns);
+        pass.set_vertex_buffer(1, c.boxes.slice(..));
+        pass.draw_indirect(&c.args, base + c.ns as u64 * 16);
+        2
+    }
+
+    /// GPU の処理が終わるまで待つ(計測用)。GPU 側でカリングしたときは描いた数もここで読む
+    pub fn wait(&mut self) {
+        let t = std::time::Instant::now();
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        if let Some(c) = self.cull.as_mut()
+            && let Some(s) = c.read_stats(&self.device)
+        {
+            self.stats.drawn = s.drawn as usize;
+            self.stats.boxed = s.boxed as usize;
+            self.stats.culled = c.n as usize - s.drawn as usize;
+            self.stats.triangles = s.triangles as usize;
+        }
+        self.stats.gpu_ms = t.elapsed().as_secs_f64() * 1e3;
     }
 
     /// ID バッファ(要素の添字 + 1、何もなければ 0)を描いて読み出す
@@ -1016,6 +1233,9 @@ impl Renderer {
         self.insts
             .write(&self.device, &self.queue, bytemuck::cast_slice(&p.insts));
         let mut enc = self.device.create_command_encoder(&Default::default());
+        if let (Some(params), Some(c), Some(pipes)) = (&p.cull, self.cull.as_mut(), &self.cull_pipes) {
+            c.encode(&self.queue, &mut enc, pipes, params);
+        }
         let t = self.targets.as_ref().expect("作った");
         {
             let id_view = t.id.create_view(&Default::default());
@@ -1046,6 +1266,9 @@ impl Renderer {
             pass.set_bind_group(0, &self.globals_bg, &[]);
             pass.set_vertex_buffer(1, self.insts.buf.slice(..));
             pass.set_pipeline(&self.p.id);
+            if p.cull.is_some() {
+                self.draw_cull(&mut pass, false);
+            }
             for (k, lod, r) in &p.draws {
                 let Some(m) = self.meshes.get(&(*k, *lod)) else {
                     continue;
