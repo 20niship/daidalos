@@ -1,0 +1,4 @@
+# 離散事象シミュレーション(結果を設備の色で表示)
+open fac.des
+fill duration 3600
+submit

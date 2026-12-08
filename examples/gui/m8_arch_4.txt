@@ -1,0 +1,3 @@
+# 建具表(表ビュー)を GUI の経路で開く
+open arch.schedule
+submit

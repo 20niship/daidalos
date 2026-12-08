@@ -1,0 +1,7 @@
+# 設備をすべて選んで整列(等間隔)
+open core.select.by
+fill kind Equipment
+submit
+open fac.align
+fill mode center_y
+submit

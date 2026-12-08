@@ -1,0 +1,5 @@
+# 選択を外して、上 3D / 下 2D の分割表示にする(P キー)。DES の稼働率の色が見える
+key Escape
+key P
+wheel 800 300 8
+wait 30

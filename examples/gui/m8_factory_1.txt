@@ -1,0 +1,29 @@
+# 工場: 新規 → 設備カタログから配置(GUI の経路)。2 台は保守エリアが重なる位置に置く
+open core.new
+fill kind factory
+submit
+open fac.place
+fill catalog nc-lathe
+fill x 4
+fill y 5
+submit
+open fac.place
+fill catalog nc-lathe
+fill x 7
+fill y 5.5
+submit
+open fac.place
+fill catalog machining-center
+fill x 12
+fill y 5
+submit
+open fac.place
+fill catalog washer
+fill x 18
+fill y 7
+submit
+open fac.place
+fill catalog inspection
+fill x 24
+fill y 4
+submit
