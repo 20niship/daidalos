@@ -55,6 +55,20 @@ pub enum Layout {
 }
 
 /// カテゴリの表示切替(Shift + 1〜6)
+/// `Ctrl 3` → (フロア, 3)、`Ctrl Shift 2` → (系統, 2)。`Ctrl 0` は解除
+fn filter_key(k: &str) -> Option<(daidalos_view::FilterKind, usize)> {
+    use daidalos_view::FilterKind as K;
+    let rest = k.strip_prefix("Ctrl ")?;
+    let (kind, d) = match rest.strip_prefix("Shift ") {
+        Some(d) => (K::System, d),
+        None => (K::Floor, rest),
+    };
+    (d.len() == 1)
+        .then(|| d.parse::<usize>().ok())
+        .flatten()
+        .map(|n| (kind, n))
+}
+
 pub const CATEGORIES: [&str; 6] = ["構造柱", "構造フレーム", "外壁", "生産設備", "配管", "通り芯"];
 
 pub const SCALE: f64 = 200.0;
@@ -120,6 +134,10 @@ pub struct App {
     mouse: Mouse,
     pending_pick: Option<([f64; 2], bool)>,
     pub status: String,
+    /// `core.view.filter` の結果の一言(状態表示に使う)
+    filter_status: Option<String>,
+    /// 平面図の高さの索引(ドキュメントが変わると作り直す)
+    plan_index: Option<daidalos_view::plan::PlanIndex>,
     /// 直近のコマンドが失敗したときのエラー(成功すると消える。スクリプトの検査用)
     pub last_error: Option<String>,
     /// 平面図で見ているレベルの高さ(m)。`arch.plan` で変わる
@@ -237,6 +255,8 @@ impl App {
             size,
             mouse: Mouse::default(),
             pending_pick: None,
+            filter_status: None,
+            plan_index: None,
             status: "クリックで選択、Shift+クリックで追加、Esc で解除".into(),
             last_error: None,
             plan_level: 0.0,
@@ -357,18 +377,108 @@ impl App {
     /// 新規プロジェクト: `arch`(通り芯だけ)、`factory`(設備を除いた factory2)
     /// 表示・非表示を切り替えられるカテゴリ。固定の 6 つに続けて、ドキュメントにあるカテゴリを並べる
     pub fn categories(&self) -> Vec<String> {
+        // シーンが持つカテゴリ名を使う(毎フレーム呼ばれるので全要素は舐めない)
         let mut v: Vec<String> = CATEGORIES.iter().map(|c| c.to_string()).collect();
         let mut extra: Vec<String> = self
-            .doc
-            .query::<&daidalos_core::components::Category>()
+            .scene
+            .categories
             .iter()
-            .map(|c| c.0.clone())
             .filter(|c| !c.is_empty() && !v.contains(c))
+            .cloned()
             .collect();
         extra.sort();
-        extra.dedup();
         v.extend(extra);
         v
+    }
+
+    /// フロアの一覧(要素・名前・高さ m・要素数)。高さ順。要素を持つフロアだけ(`Scene` の添字から作る)
+    pub fn floor_list(&self) -> Vec<(ElementId, String, f64, u32)> {
+        use daidalos_core::components::{Elevation, Name};
+        let mut v: Vec<_> = self
+            .scene
+            .levels
+            .iter()
+            .zip(&self.scene.level_counts)
+            .filter_map(|(l, n)| {
+                let id = (*l)?;
+                let name = self.doc.get::<Name>(id).map_or_else(|| id.to_string(), |n| n.0.clone());
+                Some((id, name, self.doc.get::<Elevation>(id).map_or(0.0, |e| e.0), *n))
+            })
+            .collect();
+        v.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
+        v
+    }
+
+    /// 系統の一覧(名前・要素数)。名前順
+    pub fn system_list(&self) -> Vec<(String, u32)> {
+        let mut v: Vec<_> = self
+            .scene
+            .systems
+            .iter()
+            .zip(&self.scene.system_counts)
+            .skip(1)
+            .map(|(s, n)| (s.clone(), *n))
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// カテゴリごとの要素数(名前の引きは `Scene::categories`)
+    pub fn category_count(&self, name: &str) -> u32 {
+        self.scene
+            .categories
+            .iter()
+            .position(|c| c == name)
+            .map_or(0, |i| self.scene.category_counts[i])
+    }
+
+    /// 表示フィルタの対象の一覧(フロア・系統・カテゴリの名前)。`kind` は floor / system / category
+    pub fn filter_names(&self, kind: daidalos_view::FilterKind) -> Vec<String> {
+        use daidalos_view::FilterKind as K;
+        match kind {
+            K::Floor => self.floor_list().into_iter().map(|f| f.1).collect(),
+            K::System => self.system_list().into_iter().map(|s| s.0).collect(),
+            K::Category => self.categories(),
+        }
+    }
+
+    /// `core.view.filter`(パネルとキーからも同じ入口)。変えたら 2D の図面も作り直す
+    pub fn view_filter(&mut self, args: &serde_json::Value) -> String {
+        use daidalos_view::FilterKind as K;
+        let get = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("");
+        let flag = |k: &str| args.get(k).and_then(|v| v.as_bool());
+        let Some(kind) = K::parse(get("kind")) else {
+            return "kind は floor / system / category のどれか".into();
+        };
+        let name = get("name");
+        self.plan = None;
+        if flag("all") == Some(true) {
+            self.view.show_all(kind);
+            return "フィルタを解除".into();
+        }
+        let floors = self.floor_list();
+        let level = floors.iter().find(|f| f.1 == name).map(|f| f.0);
+        if kind == K::Floor && level.is_none() {
+            return format!("フロア {name} がありません");
+        }
+        if flag("only") == Some(true) {
+            match kind {
+                K::Floor => self
+                    .view
+                    .only_floor(level.expect("確認済み"), floors.iter().map(|f| f.0)),
+                K::System => self.view.only_system(name, self.filter_names(kind)),
+                K::Category => self.view.only_category(name, self.filter_names(kind)),
+            }
+            return format!("{name} だけを表示");
+        }
+        let now = match kind {
+            K::Floor => level.is_some_and(|l| !self.view.hidden_levels.contains(&l)),
+            K::System => !self.view.hidden_systems.contains(name),
+            K::Category => !self.view.hidden_categories.contains(name),
+        };
+        let visible = flag("visible").unwrap_or(!now);
+        self.view.set_filter(kind, name, level, visible);
+        format!("{name}: {}", if visible { "表示" } else { "非表示" })
     }
 
     pub fn new_project(&mut self, kind: &str) {
@@ -1327,6 +1437,21 @@ impl App {
         if self.dynamic_input(k) {
             return;
         }
+        // Ctrl + 数字 = フロア、Ctrl Shift + 数字 = 系統の表示切替(0 で解除)。番号はパネルの並び順
+        if let Some((kind, n)) = filter_key(k) {
+            let label = if kind == daidalos_view::FilterKind::Floor {
+                "floor"
+            } else {
+                "system"
+            };
+            let args = match (n, self.filter_names(kind).get(n.wrapping_sub(1))) {
+                (0, _) => serde_json::json!({"kind": label, "all": true}),
+                (_, Some(name)) => serde_json::json!({"kind": label, "name": name}),
+                _ => return,
+            };
+            self.command_args("core.view.filter", args);
+            return;
+        }
         if matches!(k, "Enter" | "Return")
             && let Some(Tool {
                 kind: ToolKind::Pick(m),
@@ -1668,6 +1793,7 @@ impl App {
                     }
                     "core.select.by" => {}
                     "core.isolate" => self.view.toggle_isolate(),
+                    "core.view.filter" => self.filter_status = Some(self.view_filter(&args_n)),
                     "core.section" => self.view.toggle_section(&self.scene.bounds),
                     _ => self.model_changed(),
                 }
@@ -1682,6 +1808,7 @@ impl App {
                 let msg = v.as_str().or_else(|| v.get("message").and_then(|m| m.as_str()));
                 self.status = match (id, msg) {
                     (_, Some(s)) => s.to_string(),
+                    ("core.view.filter", _) => self.filter_status.take().unwrap_or_default(),
                     ("core.isolate", _) if self.view.isolated.is_some() => "選択要素だけを表示".into(),
                     ("rc.rebar_view", _) => format!(
                         "配筋: {}",
@@ -1880,7 +2007,13 @@ impl App {
                         } else {
                             cut
                         };
-                    let mut d = daidalos_view::plan::plan(&self.doc, &self.geom, &self.view, cut, SCALE);
+                    // 高さの索引はドキュメントが変わるまで使い回す(1 フロアの図は、そのフロアの要素だけ触る)
+                    let ix = daidalos_view::plan::PlanIndex::refresh(&self.doc, &mut self.plan_index);
+                    let opts = daidalos_view::plan::PlanOpts {
+                        index: Some(ix),
+                        clip: None,
+                    };
+                    let mut d = daidalos_view::plan::plan_with(&self.doc, &self.geom, &self.view, cut, SCALE, &opts);
                     // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
                     let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE, self.plan_level);
                     // 保守エリアや動線は工場の図。意匠の平面図では住宅設備の保守エリアが重なって赤一色になるので出さない
@@ -1894,7 +2027,12 @@ impl App {
                     d.items.extend(daidalos_struct::plan_items(&self.doc, SCALE).1);
                     match self.workspace.as_str() {
                         "pc" => d.items.extend(daidalos_pointcloud::plan_items(&self.doc, SCALE)),
-                        "mep" => d.items.extend(daidalos_mep::plan_items(&self.doc, SCALE)),
+                        "mep" => d.items.extend(daidalos_mep::plan_items_for(
+                            &self.doc,
+                            SCALE,
+                            &self.view,
+                            daidalos_view::plan::level_at(&self.doc, cut),
+                        )),
                         "construct" => d
                             .items
                             .extend(daidalos_construct::plan_items(&self.doc, SCALE, self.play)),

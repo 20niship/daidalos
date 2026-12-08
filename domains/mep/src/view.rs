@@ -3,11 +3,11 @@
 use daidalos_core::components::Kind;
 use daidalos_core::{Document, ElementId};
 use daidalos_testkit::{Line, System};
-use daidalos_view::{Anchor, Drawing, Item};
+use daidalos_view::{Anchor, Drawing, Item, ViewState};
 use serde_json::{Value, json};
 
 use crate::net::*;
-use crate::{HvacLoad, MepClash, Terminal};
+use crate::{Fitting, HvacLoad, MepClash, Terminal};
 
 /// 図の線・文字の色。ダークテーマでは描画側が紙の色に合わせて入れ替える
 fn ink() -> [f32; 4] {
@@ -47,16 +47,36 @@ fn thousands(v: f64) -> String {
     if v < 0.0 { format!("-{o}") } else { o }
 }
 
-/// 平面図に重ねる項目
+/// 平面図に重ねる項目(フィルタなし)
 pub fn plan_items(doc: &Document, scale: f64) -> Vec<Item> {
+    plan_items_for(doc, scale, &ViewState::default(), None)
+}
+
+/// 設備図: 3D と同じ表示フィルタ(フロア・系統・カテゴリ・非表示)で、ダクト・配管・継手・端末を系統色で重ねる。
+/// `level` を渡すと、別のフロアに属する要素(`Level` あり)は描かない。そのフロア自体が非表示なら空
+pub fn plan_items_for(doc: &Document, scale: f64, view: &ViewState, level: Option<ElementId>) -> Vec<Item> {
+    if level.is_some_and(|l| view.hidden_levels.contains(&l)) {
+        return Vec::new();
+    }
+    // 要素が今の図に出るか(3D と同じ判定 + 図のフロア)
+    let show = |id: ElementId| {
+        view.element_visible(doc, id)
+            && level.is_none_or(|l| doc.get::<daidalos_core::components::Level>(id).is_none_or(|x| x.0 == l))
+    };
     let mm = scale / 1000.0;
     let mut d = Drawing::default();
-    let syss = systems(doc);
+    let syss: Vec<String> = systems(doc)
+        .into_iter()
+        .filter(|s| !view.hidden_systems.contains(s))
+        .collect();
     for sys in &syss {
         let (_, col) = system_kind(sys);
         let a = analyze(doc, sys);
         let flows: std::collections::HashMap<usize, f64> = a.net.edges.iter().map(|e| (e.seg, e.flow)).collect();
         for (si, s) in a.net.segs.iter().enumerate() {
+            if !show(s.id) {
+                continue;
+            }
             let (dx, dy) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
             let l = dx.hypot(dy);
             if l < 0.05 {
@@ -112,7 +132,7 @@ pub fn plan_items(doc: &Document, scale: f64) -> Vec<Item> {
     }
     // 配管(太い線 + 名前)
     for (i, k, l, s) in doc.query::<(&ElementId, &Kind, &Line, &System)>().iter() {
-        if *k != Kind::Pipe {
+        if *k != Kind::Pipe || !show(*i) {
             continue;
         }
         let col = system_kind(&s.0).1;
@@ -137,6 +157,9 @@ pub fn plan_items(doc: &Document, scale: f64) -> Vec<Item> {
     }
     // 吹出口・吸込口・機器
     for (i, t, s) in doc.query::<(&ElementId, &Terminal, &System)>().iter() {
+        if !show(*i) {
+            continue;
+        }
         let col = system_kind(&s.0).1;
         let c = [t.at[0], t.at[1]];
         match t.role.as_str() {
@@ -216,6 +239,17 @@ pub fn plan_items(doc: &Document, scale: f64) -> Vec<Item> {
             }
         }
     }
+    // 継手の記号(エルボ・ティー・径違い)
+    let mut fits: Vec<(ElementId, &Fitting, [f32; 4])> = doc
+        .query::<(&ElementId, &Fitting, &System)>()
+        .iter()
+        .filter(|(i, ..)| show(**i))
+        .map(|(i, f, s)| (*i, f, system_kind(&s.0).1))
+        .collect();
+    fits.sort_by_key(|f| f.0);
+    for (i, f, col) in fits {
+        fitting_symbol(&mut d, i, f, alpha(col, 1.0), mm);
+    }
     // 干渉の印
     let mut cl: Vec<(ElementId, MepClash)> = doc
         .query::<(&ElementId, &MepClash)>()
@@ -280,6 +314,60 @@ pub fn plan_items(doc: &Document, scale: f64) -> Vec<Item> {
         }
     }
     d.items
+}
+
+/// 継手の平面記号。エルボは曲がり角の丸と両側の短い線、ティーは当て材の線に直角の短い線と丸、径違いは幅が変わる台形
+fn fitting_symbol(d: &mut Drawing, id: ElementId, f: &Fitting, col: [f32; 4], mm: f64) {
+    let xy = |p: [f64; 3]| [p[0], p[1]];
+    let toward = |from: [f64; 2], to: [f64; 2], len: f64| {
+        let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+        let l = dx.hypot(dy).max(1e-9);
+        [from[0] + dx / l * len, from[1] + dy / l * len]
+    };
+    let (a, b, c) = (xy(f.a), xy(f.b), xy(f.c));
+    match f.kind.as_str() {
+        "elbow" => {
+            let r = 1.3 * mm;
+            ring(d, col, b, r, 0.3 * mm);
+            for e in [a, c] {
+                d.line(Some(id), col, b, toward(b, e, 3.0 * mm), 0.5 * mm);
+            }
+        }
+        "reducer" => {
+            let l = (c[0] - a[0]).hypot(c[1] - a[1]);
+            if l < 1e-6 {
+                // 鉛直の径違いは二重丸
+                ring(d, col, a, f.w / 2.0, 0.3 * mm);
+                ring(d, col, a, f.w2 / 2.0, 0.3 * mm);
+                return;
+            }
+            let n = [-(c[1] - a[1]) / l, (c[0] - a[0]) / l];
+            let (h1, h2) = (f.w.max(1.0 * mm) / 2.0, f.w2.max(1.0 * mm) / 2.0);
+            let poly = vec![
+                [a[0] + n[0] * h1, a[1] + n[1] * h1],
+                [c[0] + n[0] * h2, c[1] + n[1] * h2],
+                [c[0] - n[0] * h2, c[1] - n[1] * h2],
+                [a[0] - n[0] * h1, a[1] - n[1] * h1],
+            ];
+            d.fill(Some(id), alpha(col, 0.35), vec![poly.clone()]);
+            d.outline(Some(id), col, &[poly], 0.3 * mm);
+        }
+        _ => {
+            // ティー: 当て材の中点に直角の枝
+            let m = [(a[0] + c[0]) / 2.0, (a[1] + c[1]) / 2.0];
+            let l = (c[0] - a[0]).hypot(c[1] - a[1]).max(1e-9);
+            let n = [-(c[1] - a[1]) / l, (c[0] - a[0]) / l];
+            d.line(Some(id), col, a, c, 0.5 * mm);
+            d.line(
+                Some(id),
+                col,
+                m,
+                [m[0] + n[0] * 3.0 * mm, m[1] + n[1] * 3.0 * mm],
+                0.5 * mm,
+            );
+            ring(d, col, m, 1.0 * mm, 0.3 * mm);
+        }
+    }
 }
 
 fn short(doc: &Document, id: u64) -> String {

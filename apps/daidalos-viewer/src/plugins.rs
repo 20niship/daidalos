@@ -9,7 +9,7 @@ use daidalos_core::ElementId;
 use serde_json::{Value, json};
 
 /// ビューアが実装しているコマンド。これ以外はレジストリに載るだけで「未実装」
-pub const IMPLEMENTED: [&str; 25] = [
+pub const IMPLEMENTED: [&str; 26] = [
     "mep.compare",
     "view.save",
     "view.apply",
@@ -35,6 +35,7 @@ pub const IMPLEMENTED: [&str; 25] = [
     "core.select.none",
     "core.isolate",
     "core.section",
+    "core.view.filter",
 ];
 
 pub struct Builtin {
@@ -126,7 +127,9 @@ impl Handler for Edit {
                 Ok(json!("工事名・脚注を設定しました"))
             }
             // 表示だけを変えるコマンド。状態はビューアが持つ
-            "core.select.none" | "core.select.same" | "core.isolate" | "core.section" => Ok(Value::Null),
+            "core.select.none" | "core.select.same" | "core.isolate" | "core.section" | "core.view.filter" => {
+                Ok(Value::Null)
+            }
             // 選択した 2 要素(1 つなら原点)の外接箱の中心の距離
             "core.measure" => {
                 let sel = self.0.lock().expect("lock").clone();
