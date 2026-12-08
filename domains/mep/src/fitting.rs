@@ -3,12 +3,13 @@
 //! 曲がりの両側の区間は `Trim` で縮め、継手の円弧チューブとつなぐ。形状は [`spec`]、IFC は IfcDuctFitting / IfcPipeFitting。
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use daidalos_command::{CommandError, Exec};
 use daidalos_core::components::Kind;
 use daidalos_core::{Document, ElementId};
-use daidalos_geom::Spec;
 use daidalos_geom::bend::{Station, bend_arc, tube};
+use daidalos_geom::{Affine, MeshBuilder, MeshKey, Spec};
 use daidalos_testkit::{Diameter, Line, Size, System, Trim};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -37,28 +38,112 @@ pub struct Fitting {
 /// [`spec`] が読む component
 pub const GEOM_INPUTS: [&str; 1] = ["Fitting"];
 
-/// 継手の形状(三角形メッシュ。円弧は 10° 刻み)
+/// 5 mm 刻みの整数(最小 1)
+fn q5(v: f64) -> i64 {
+    ((v * 200.0).round() as i64).max(1)
+}
+
+fn unit3(v: V3) -> V3 {
+    let l = dotp(v, v).sqrt().max(1e-12);
+    v.map(|x| x / l)
+}
+
+fn cross3(a: V3, b: V3) -> V3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// 継手の形状。正規形(局所座標)のメッシュを寸法・角度を量子化した鍵で共有し、位置と向きは変換で置く。
+/// 寸法は 5 mm・曲がり角は 5°・曲率半径比は 0.25 刻みに丸めるので、曲がりの出口は実際の位置から数 mm〜1 cm ずれることがある。
+/// 矩形の向きは直線のダクトと同じ(幅が水平、高さが鉛直)。曲がりの面が鉛直に近いときは幅と高さを入れ替えて作る
 pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
     let f = doc.get::<Fitting>(id)?;
-    let st: Vec<Station> = match f.kind.as_str() {
-        "elbow" => bend_arc(f.a, f.b, f.c, 10.0)
-            .into_iter()
-            .map(|at| Station { at, w: f.w, h: f.h })
-            .collect(),
-        _ => vec![
-            Station {
-                at: f.a,
-                w: f.w,
-                h: f.h,
-            },
-            Station {
-                at: f.c,
-                w: f.w2,
-                h: f.h2,
-            },
-        ],
+    let (round, w, h) = (f.round, q5(f.w), if f.round { q5(f.w) } else { q5(f.h) });
+    let (d0, d1) = (unit3(sub3(f.b, f.a)), unit3(sub3(f.c, f.b)));
+    let th = (dotp(d0, d1)).clamp(-1.0, 1.0).acos();
+    if f.kind == "elbow" && (5f64.to_radians()..=175f64.to_radians()).contains(&th) {
+        let n = unit3(cross3(d0, d1));
+        // 面が水平に近ければ幅は面内、鉛直に近ければ面の法線方向
+        let swap = !round && n[2].abs() < 0.5;
+        let (w, h) = if swap { (h, w) } else { (w, h) };
+        let s = w.max(if round { 0 } else { h }) as f64 * 0.005;
+        let t = dist(f.a, f.b);
+        let ratio = t / (th / 2.0).tan() / s;
+        let (deg, rho) = (
+            (th.to_degrees() / 5.0).round() as i64 * 5,
+            ((ratio * 4.0).round() as i64).max(1),
+        );
+        let key = MeshKey::of(&("elbow", round, w, h, deg, rho));
+        let (xb, yb) = (unit3([0, 1, 2].map(|k| d0[k] + d1[k])), unit3(sub3(d1, d0)));
+        let transform = Affine::from_axes(xb, yb, cross3(xb, yb), f.b);
+        let build = move || {
+            let (half, r) = ((deg as f64).to_radians() / 2.0, rho as f64 / 4.0 * s);
+            let t = r * half.tan();
+            let (e0, e1) = (
+                [-t * half.cos(), t * half.sin(), 0.0],
+                [t * half.cos(), t * half.sin(), 0.0],
+            );
+            let st: Vec<Station> = bend_arc(e0, [0.0; 3], e1, 10.0)
+                .into_iter()
+                .map(|at| Station {
+                    at,
+                    w: w as f64 * 0.005,
+                    h: h as f64 * 0.005,
+                })
+                .collect();
+            tube(&st, round)
+        };
+        return Some(Spec::Instance {
+            key,
+            build: MeshBuilder(Arc::new(build)),
+            transform,
+        });
+    }
+    // 径違い・分岐の当て材: x 方向の単位長のチューブを a→c の長さに伸ばして置く(局所 y が水平、z が上)
+    let (w2, h2) = if round {
+        (q5(f.w2), q5(f.w2))
+    } else {
+        (q5(f.w2), q5(f.h2))
     };
-    Some(Spec::Tri(tube(&st, f.round)))
+    let (len, x) = (dist(f.a, f.c), unit3(sub3(f.c, f.a)));
+    let y = if cross3([0.0, 0.0, 1.0], x).iter().map(|v| v * v).sum::<f64>() > 1e-6 {
+        unit3(cross3([0.0, 0.0, 1.0], x))
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let mut transform = Affine::from_axes(x, y, unit3(cross3(x, y)), f.a);
+    for row in &mut transform.0 {
+        row[0] *= len;
+    }
+    let key = MeshKey::of(&("tube", round, w, h, w2, h2));
+    let build = move || {
+        let q = |v: i64| v as f64 * 0.005;
+        let st = [
+            Station {
+                at: [0.0; 3],
+                w: q(w),
+                h: q(h),
+            },
+            Station {
+                at: [1.0, 0.0, 0.0],
+                w: q(w2),
+                h: q(h2),
+            },
+        ];
+        tube(&st, round)
+    };
+    Some(Spec::Instance {
+        key,
+        build: MeshBuilder(Arc::new(build)),
+        transform,
+    })
+}
+
+fn sub3(a: V3, b: V3) -> V3 {
+    [0, 1, 2].map(|k| a[k] - b[k])
 }
 
 struct Seg {

@@ -16,7 +16,7 @@ use std::sync::{Arc, RwLock};
 use serde::{Deserialize, Serialize};
 
 pub use profile::Profile;
-pub use regen::{Geom, GeomError, Geometry, Recipe, Spec, SpecFn, TierCSink, register};
+pub use regen::{Geom, GeomError, Geometry, MeshBuilder, Recipe, Spec, SpecFn, TierCSink, register};
 
 /// 形状を作った段
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -66,6 +66,11 @@ impl Mesh {
                 dot(a, cross(b, c)) / 6.0
             })
             .sum()
+    }
+
+    /// 変換 `t` で置いたときの体積(段 A は単位長のメッシュに長さを掛けた変換で置く)
+    pub fn volume_in(&self, t: &Affine) -> f64 {
+        self.volume() * t.det().abs()
     }
 
     /// 三角形の頂点(変換後)
@@ -211,6 +216,27 @@ impl Affine {
 
     pub fn vector(&self, v: [f64; 3]) -> [f64; 3] {
         self.0.map(|r| r[0] * v[0] + r[1] * v[1] + r[2] * v[2])
+    }
+
+    /// 3x3 部分の行列式(体積の拡大率)
+    pub fn det(&self) -> f64 {
+        let m = &self.0;
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+    }
+
+    /// 各軸の長さを 1 にした変換(スケールを除いた回転と平行移動)。IFC の配置・断面の逆変換が使う
+    pub fn rigid(&self) -> Affine {
+        let mut r = self.0;
+        for c in 0..3 {
+            let l = (self.0[0][c].powi(2) + self.0[1][c].powi(2) + self.0[2][c].powi(2)).sqrt();
+            if l > 1e-12 {
+                for row in &mut r {
+                    row[c] /= l;
+                }
+            }
+        }
+        Affine(r)
     }
 
     /// 回転と平行移動だけの変換の逆

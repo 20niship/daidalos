@@ -119,7 +119,7 @@ impl W {
 
     fn volume(&self, id: ElementId) -> f64 {
         let g = self.doc.get::<Geometry>(id).unwrap();
-        self.geom.library.get(g.mesh).unwrap().volume()
+        self.geom.library.get(g.mesh).unwrap().volume_in(&g.transform)
     }
 
     fn count(&self, k: Kind) -> usize {
@@ -494,7 +494,7 @@ fn factory2_の外壁と開口はコマンドの列で再現できる() {
     // 壁ごとに、体積(取り合いと開口を含む)と外接箱が factory2 と同じ
     let vol = |d: &Document, geom: &Geom, id: ElementId| {
         let g = d.get::<Geometry>(id).unwrap();
-        (geom.library.get(g.mesh).unwrap().volume(), g.bounds)
+        (geom.library.get(g.mesh).unwrap().volume_in(&g.transform), g.bounds)
     };
     for (n, ..) in &walls {
         let (a, b) = (

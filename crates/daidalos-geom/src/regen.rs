@@ -41,6 +41,29 @@ pub enum Spec {
     Mesh { key: MeshKey, mesh: Arc<Mesh> },
     /// 段 B 扱いのドメインのメッシュ(寄棟屋根など、断面の押し出しでは作れない形)。内容のハッシュで共有する
     Tri(Mesh),
+    /// 局所座標の正規形のメッシュを `transform` で置く(継手など)。`key` が同じなら `build` は 1 度だけ呼ばれ、要素は変換だけが違う。
+    /// `transform` は向きの反転(鏡像)を含めないこと(三角形の向きが裏返る)
+    Instance {
+        key: MeshKey,
+        build: MeshBuilder,
+        transform: Affine,
+    },
+}
+
+/// [`Spec::Instance`] のメッシュの作り方。鍵が未登録のときだけ呼ばれる
+#[derive(Clone)]
+pub struct MeshBuilder(pub Arc<dyn Fn() -> Mesh + Send + Sync>);
+
+impl std::fmt::Debug for MeshBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MeshBuilder")
+    }
+}
+
+impl PartialEq for MeshBuilder {
+    fn eq(&self, o: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &o.0)
+    }
 }
 
 /// 段 C の B-rep の作り方(m)
@@ -274,15 +297,33 @@ impl Geom {
                 })
             }
             Spec::Tri(m) => Some(self.mesh_b(m)),
+            Spec::Instance { key, build, transform } => {
+                let m = self.library.get_or_insert_with(key, || (build.0)());
+                let mut bounds = Aabb::EMPTY;
+                for p in &m.positions {
+                    bounds.add(transform.point(*p));
+                }
+                Some(Geometry {
+                    tier: Tier::B,
+                    mesh: key,
+                    transform,
+                    bounds,
+                    pending: None,
+                })
+            }
             Spec::Wall(_) | Spec::Opening { .. } => unreachable!("上で処理済み"),
         }
     }
 
     fn prism(&self, profile: &Profile, start: [f64; 3], end: [f64; 3], roll: f64) -> Geometry {
+        // メッシュは断面ごとに長さ 1 の 1 個だけ。長さは変換の局所 z の拡大で表す(長さが違っても同じメッシュ・同じ描画バッチ)
         let len = tier_a::length(start, end);
-        let key = MeshKey::of(&(Tier::A, profile, q(len)));
-        let mesh = self.library.get_or_insert_with(key, || tier_a::prism(profile, len));
-        let transform = tier_a::frame(start, end, roll);
+        let key = MeshKey::of(&(Tier::A, profile));
+        let mesh = self.library.get_or_insert_with(key, || tier_a::prism(profile, 1.0));
+        let mut transform = tier_a::frame(start, end, roll);
+        for row in &mut transform.0 {
+            row[2] *= len;
+        }
         Geometry {
             tier: Tier::A,
             mesh: key,
@@ -412,7 +453,7 @@ impl Geom {
                     Spec::Slab { outline, thickness, .. } => (Profile::Polygon(outline), thickness),
                     _ => return None,
                 };
-                Some(Section::Lines(section::prism(&profile, len, &g.transform, cut)))
+                Some(Section::Lines(section::prism(&profile, len, &g.transform.rigid(), cut)))
             }
             Tier::B => {
                 // 壁・穴あきの床は層から多角形に。ドメインのメッシュ(寄棟屋根・鉄筋)は三角形の切り口の線にする
