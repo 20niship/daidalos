@@ -972,6 +972,8 @@ pub fn file_menu_items() -> Vec<(&'static str, Option<(&'static str, serde_json:
         ("機械", "mech"),
         ("プラント", "plant"),
         ("空", "empty"),
+        ("大規模工場(10 万要素)", "large-100k"),
+        ("大規模工場(100 万要素・生成に数十秒)", "large"),
     ] {
         v.push((n, Some(("core.new", json!({"kind": k})))));
     }

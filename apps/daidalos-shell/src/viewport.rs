@@ -351,7 +351,7 @@ impl Shell {
         self.app.palette = t.drawing_palette();
         self.app.palette.min_text_px = 10.0 * ui.ctx().pixels_per_point();
         if let Some(tg) = &self.target {
-            self.app.frame(&mut self.r, &tg.view);
+            crate::app::prof("viewer_frame", || self.app.frame(&mut self.r, &tg.view));
             let img = SizedTexture::new(tg.id, rect.size());
             egui::Image::new(img).paint_at(ui, rect);
         }

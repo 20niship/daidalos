@@ -27,7 +27,7 @@ name = "kind"
 type = "string"
 title = "種類"
 description = "新しいモデルの出発点(意匠は通り芯とレベルつき、それ以外は空に近い状態)"
-enum = ["arch", "factory", "road", "mech", "plant", "empty"]
+enum = ["arch", "factory", "road", "mech", "plant", "empty", "large", "large-100k"]
 default = "arch"
 required = true
 

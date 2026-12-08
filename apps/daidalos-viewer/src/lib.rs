@@ -531,6 +531,9 @@ impl App {
             "mech" => ("新規(機械)", domains::mech_blank()),
             "empty" => ("新規(空)", domains::empty_blank()),
             "plant" => ("新規(プラント)", domains::plant_blank()),
+            // 性能確認用の大規模工場(100 室・4 フロア。生成と形状の導出に数十秒かかる)
+            "large" => ("大規模工場(100 万要素)", large_model(1_000_000, 100)),
+            "large-100k" => ("大規模工場(10 万要素)", large_model(100_000, 25)),
             _ => ("新規(工場)", domains::factory_blank()),
         };
         self.replace(title, m);
@@ -1901,6 +1904,10 @@ impl App {
 
     /// Python コンソールからの操作を処理する(毎フレーム)。モデルが変わったら導出・形状・選択を反映する
     pub fn pump_python(&mut self, py: &daidalos_py::Console) {
+        // 何も来ていないフレームで文書を借りると、動いている平面図の生成を毎フレーム待って捨てることになる
+        if !py.pending() {
+            return;
+        }
         let cx = self.context();
         let mut sel: Vec<u64> = self.view.selection.iter().map(|i| i.0).collect();
         let before = sel.clone();
@@ -2019,6 +2026,9 @@ impl App {
 
     /// 平面図を別スレッドで作り始める(`ppm` は画面の 1 m あたり px。LOD に使う)
     fn spawn_plan(&mut self, win: Option<[[f64; 2]; 2]>, ppm: f64) {
+        if std::env::var_os("DAIDALOS_PROFILE").is_some() {
+            eprintln!("[plan] 生成を始める 窓 {win:?} ppm {ppm:.3} 要素 {}", self.doc.len());
+        }
         let (doc, geom, view, ws) = (
             self.doc.clone(),
             self.geom.clone(),
@@ -2050,6 +2060,14 @@ impl App {
         let Some(j) = self.plan_job.take() else { return };
         let Ok((d, ix)) = j.handle.join() else { return };
         self.plan_index = ix;
+        if std::env::var_os("DAIDALOS_PROFILE").is_some() {
+            eprintln!(
+                "[plan] 生成が終わった rev {} / 今 {} 図形 {}",
+                j.rev,
+                self.plan_gen,
+                d.items.len()
+            );
+        }
         if j.rev != self.plan_gen {
             return;
         }
@@ -2498,8 +2516,14 @@ fn kind_id(kind: &str) -> &str {
         "機械" => "mech",
         "プラント" => "plant",
         "空" => "empty",
+        "大規模" => "large",
         k => k,
     }
+}
+
+/// `large::large_factory` で作って形状を導出する
+fn large_model(n: usize, rooms: usize) -> (Document, Dag, Geom) {
+    domains::wire(large::large_factory(n, rooms, 4, 1))
 }
 
 pub fn repo() -> PathBuf {

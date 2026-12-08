@@ -205,10 +205,25 @@ impl Shell {
             match tab {
                 SideTab::Browser => {
                     // 意匠はレベル → カテゴリ → 要素のツリー、工場は設備カタログ + 通常のツリー
-                    let nodes = if self.ws_id == "arch" {
-                        tree::arch_browser(&self.app.doc)
-                    } else {
-                        tree::browser(&self.app.doc)
+                    // 毎フレーム全要素を舐めないよう、文書が変わったときだけ作り直す(100 万要素で 1 フレーム 100 ms 超だった)
+                    let doc = &self.app.doc;
+                    let stamp = (
+                        doc.world().read_change_tick().get(),
+                        doc.len(),
+                        doc.oplog().len(),
+                        self.ws_id == "arch",
+                    );
+                    let nodes = match &self.browser_cache {
+                        Some((s, n)) if *s == stamp => n.clone(),
+                        _ => {
+                            let n = std::rc::Rc::new(if stamp.3 {
+                                tree::arch_browser(doc)
+                            } else {
+                                tree::browser(doc)
+                            });
+                            self.browser_cache = Some((stamp, n.clone()));
+                            n
+                        }
                     };
                     let cur = self.tabs[self.tab].name.clone();
                     let sel = self.app.view.selection.clone();

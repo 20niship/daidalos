@@ -133,6 +133,11 @@ impl Console {
         }
     }
 
+    /// Python から届いて、まだ実行していない操作があるか(なければ `pump` で文書を借りなくてよい)
+    pub fn pending(&self) -> bool {
+        self.pump.pending()
+    }
+
     /// UI スレッドが毎フレーム呼ぶ。Python から届いた操作を実行し、モデルが変わったら `true`
     pub fn pump(&self, doc: &mut Document, host: &mut Host, cx: &Context, selection: &mut Vec<u64>) -> bool {
         let mut store = None;
