@@ -1,4 +1,4 @@
-//! `daidalos-viewer [--big [N]] [--script FILE --out DIR [--headless]] [--size WxH] [--bench [N]]`
+//! `daidalos-viewer [--big [N]] [--script FILE --out DIR [--headless]] [--size WxH] [--bench [N]] [--bench-large N [--rooms R] [--floors F]]`
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,6 +20,9 @@ struct Args {
     headless: bool,
     size: (u32, u32),
     bench: Option<usize>,
+    bench_large: Option<usize>,
+    rooms: usize,
+    floors: usize,
 }
 
 fn args() -> Args {
@@ -30,6 +33,9 @@ fn args() -> Args {
         headless: false,
         size: (1600, 1000),
         bench: None,
+        bench_large: None,
+        rooms: 100,
+        floors: 4,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let num = |i: usize| v.get(i + 1).and_then(|s| s.parse::<usize>().ok());
@@ -37,6 +43,9 @@ fn args() -> Args {
         match s.as_str() {
             "--big" => a.big = Some(num(i).unwrap_or(100_000)),
             "--bench" => a.bench = Some(num(i).unwrap_or(100_000)),
+            "--bench-large" => a.bench_large = Some(num(i).unwrap_or(100_000)),
+            "--rooms" => a.rooms = num(i).unwrap_or(a.rooms),
+            "--floors" => a.floors = num(i).unwrap_or(a.floors),
             "--script" => a.script = v.get(i + 1).map(PathBuf::from),
             "--out" => a.out = v.get(i + 1).map(PathBuf::from).unwrap_or(a.out),
             "--headless" => a.headless = true,
@@ -60,6 +69,10 @@ fn open(a: &Args) -> App {
 
 fn main() {
     let a = args();
+    if let Some(n) = a.bench_large {
+        bench_large(n, a.rooms, a.floors, a.size);
+        return;
+    }
     if let Some(n) = a.bench {
         bench(n, a.size);
         return;
@@ -139,6 +152,145 @@ fn bench(n: usize, size: (u32, u32)) {
             s.triangles
         );
     }
+}
+
+/// プロセスの常駐メモリ(GB)。(現在, ピーク)
+fn rss_gb() -> (f64, f64) {
+    let t = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let f = |k: &str| {
+        t.lines()
+            .find_map(|l| l.strip_prefix(k))
+            .and_then(|v| v.split_whitespace().next()?.parse::<f64>().ok())
+            .unwrap_or(0.0)
+            / 1048576.0
+    };
+    (f("VmRSS:"), f("VmHWM:"))
+}
+
+/// 大規模の合成工場(`large::large_factory`)の生成・導出・描画・平面図の時間を測って表示する
+fn bench_large(n: usize, rooms: usize, floors: usize, size: (u32, u32)) {
+    let t = Instant::now();
+    let doc = daidalos_viewer::large::large_factory(n, rooms, floors, 1);
+    println!("## N={n} rooms={rooms} floors={floors} {}x{}", size.0, size.1);
+    println!(
+        "要素数 {}、生成 {:.2} s、RSS {:.2} GB",
+        doc.len(),
+        t.elapsed().as_secs_f64(),
+        rss_gb().0
+    );
+    let t = Instant::now();
+    let (doc, dag, geom) = daidalos_viewer::domains::wire(doc);
+    println!(
+        "形状の導出(dag+Geom) {:.2} s、RSS {:.2} GB",
+        t.elapsed().as_secs_f64(),
+        rss_gb().0
+    );
+    let t = Instant::now();
+    let scene = daidalos_render::Scene::build(&doc);
+    println!(
+        "Scene::build {:.2} s、items {}、メッシュ鍵 {}、ライブラリ {} 個(箱 LOD を含む)",
+        t.elapsed().as_secs_f64(),
+        scene.items.len(),
+        scene.meshes.len(),
+        geom.library.len()
+    );
+    let (mut bytes, mut tris) = (0usize, 0usize);
+    for k in &scene.meshes {
+        if let Some(m) = geom.library.get(*k) {
+            bytes += m.positions.len() * 24 + m.triangles.len() * 12;
+            tris += m.triangles.len();
+        }
+    }
+    println!(
+        "ライブラリの概算 {:.0} MB(詳細メッシュ {tris} 三角形)",
+        bytes as f64 / 1e6
+    );
+    drop(scene);
+    let t = Instant::now();
+    let mut app = App::new("large", doc, dag, geom, size);
+    println!(
+        "App::new(Scene::build を含む) {:.2} s、RSS {:.2} GB",
+        t.elapsed().as_secs_f64(),
+        rss_gb().0
+    );
+    app.overlay = false;
+    // 2D 平面図: 階ごと
+    let lv: Vec<f64> = (0..floors).map(|f| f as f64 * 5.0).collect();
+    for z in lv {
+        let t = Instant::now();
+        let d = daidalos_view::plan::plan(&app.doc, &app.geom, &app.view, z, 100.0);
+        println!(
+            "平面図 z={z} m: {:.2} s({} 図形)",
+            t.elapsed().as_secs_f64(),
+            d.items.len()
+        );
+    }
+    let gpu = Gpu::headless().unwrap_or_else(|e| panic!("{e}"));
+    let info = gpu.adapter.get_info();
+    println!("GPU: {} ({:?})", info.name, info.backend);
+    let mut r = Renderer::new(&gpu, wgpu::TextureFormat::Rgba8UnormSrgb);
+    let tex = r.offscreen(size.0, size.1);
+    let view = tex.create_view(&Default::default());
+    let aspect = size.0 as f64 / size.1 as f64;
+    let g = (rooms as f64).sqrt().ceil() as usize;
+    let b = app.scene.bounds;
+    println!("範囲 {:?} - {:?}", b.min, b.max);
+    let mut bad: std::collections::BTreeMap<String, usize> = Default::default();
+    for it in &app.scene.items {
+        if !it.bounds.min.iter().chain(&it.bounds.max).all(|v| v.is_finite()) {
+            let k = app.doc.get::<daidalos_core::components::Kind>(it.id);
+            *bad.entry(format!("{k:?}")).or_default() += 1;
+        }
+    }
+    println!("範囲が有限でない要素: {bad:?}");
+    let room_c = [(g / 2) as f64 * 16.0 + 7.0, (g / 2) as f64 * 16.0 + 7.0, 5.0 + 2.0];
+    let hide = "排水配管".to_string();
+    for (label, close, orbit, hidden) in [
+        ("全体", false, false, false),
+        ("部屋の中", true, false, false),
+        ("オービット(全体)", false, true, false),
+        ("カテゴリ非表示(全体)", false, false, true),
+    ] {
+        app.view.camera.preset(daidalos_view::Preset::Iso);
+        app.view.camera.fit(&b, aspect);
+        if close {
+            let c = &mut app.view.camera;
+            c.target = room_c;
+            c.distance = 9.0;
+            c.pitch = 0.5;
+        }
+        app.view.hidden_categories.clear();
+        if hidden {
+            app.view.hidden_categories.insert(hide.clone());
+        }
+        for _ in 0..3 {
+            app.frame(&mut r, &view);
+        }
+        let mut ms = Vec::new();
+        for _ in 0..90 {
+            if orbit {
+                app.view.camera.orbit(8.0, 0.0);
+            }
+            app.frame(&mut r, &view);
+            ms.push(app.frame_ms);
+        }
+        ms.sort_by(f64::total_cmp);
+        let avg = ms.iter().sum::<f64>() / ms.len() as f64;
+        let s = r.stats;
+        println!(
+            "{label}: 平均 {avg:.2} ms({:.1} fps)、中央値 {:.2} ms、95% {:.2} ms、描画 {} / 箱 {} / カリング {}、ドローコール {}、三角形 {}",
+            1000.0 / avg,
+            ms[ms.len() / 2],
+            ms[ms.len() * 95 / 100],
+            s.drawn,
+            s.boxed,
+            s.culled,
+            s.draw_calls,
+            s.triangles
+        );
+    }
+    let (now, peak) = rss_gb();
+    println!("RSS {now:.2} GB(ピーク {peak:.2} GB)");
 }
 
 struct State {

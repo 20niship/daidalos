@@ -1,6 +1,7 @@
 //! ビューアの状態機械。窓(winit)からもスクリプトからも同じ [`Input`] を [`App::event`] に入れて動かす。
 
 pub mod domains;
+pub mod large;
 mod plugins;
 pub mod script;
 
