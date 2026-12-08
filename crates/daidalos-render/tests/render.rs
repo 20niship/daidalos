@@ -85,3 +85,74 @@ fn pick_and_section_box() {
         None
     );
 }
+
+/// GPU 側のカリング(常駐データ + compute + 間接描画)が、CPU の経路と同じ要素を描く
+#[test]
+fn gpu_culling_draws_same_ids() {
+    let Some(gpu) = gpu() else { return };
+    let mut r = Renderer::new(&gpu, wgpu::TextureFormat::Rgba8UnormSrgb);
+    let (doc, _, geom) = daidalos_testkit::factory2_with_geometry(None);
+    let scene = Scene::build(&doc);
+    let rect = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: W as f32,
+        h: H as f32,
+    };
+    let mut view = ViewState::default();
+    view.camera.fit(&scene.bounds, W as f64 / H as f64);
+    let run = |r: &mut Renderer, view: &ViewState| {
+        let f = Frame {
+            scene: &scene,
+            library: &geom.library,
+            view,
+            view3d: Some(rect),
+            sheet: None,
+            sheet2: None,
+            overlay: None,
+        };
+        r.cull_threshold = usize::MAX;
+        let plain = r.id_buffer(&f, (W, H));
+        r.cull_threshold = 0;
+        let culled = r.id_buffer(&f, (W, H));
+        (plain, culled)
+    };
+    let set = |v: &[u32]| v.iter().copied().collect::<HashSet<u32>>();
+    let check = |r: &mut Renderer, view: &ViewState, what: &str| {
+        let (plain, culled) = run(r, view);
+        if !r.culling() {
+            eprintln!("GPU 側のカリングが使えないので飛ばす");
+            return;
+        }
+        assert!(set(&plain).len() > 10, "{what}: 描かれている");
+        assert_eq!(set(&plain), set(&culled), "{what}");
+        // 画素もほぼ一致(同じ深さの面の勝ち負けだけがぶれうる)
+        let diff = plain.iter().zip(&culled).filter(|(a, b)| a != b).count();
+        assert!(diff * 100 < plain.len(), "{what}: 画素の違い {diff}");
+    };
+    check(&mut r, &view, "全体");
+    // 同じシーン・同じフィルタで続けて描いても常駐データを使い回す(結果は変わらない)
+    check(&mut r, &view, "2 回目");
+    view.camera.orbit(40.0, -10.0);
+    view.camera.zoom(3.0);
+    check(&mut r, &view, "寄った視点");
+    view.camera.fit(&scene.bounds, W as f64 / H as f64);
+    view.hidden_categories.insert(scene.categories[0].clone());
+    check(&mut r, &view, "カテゴリ非表示");
+    view.hidden_categories.clear();
+    view.hidden.insert(scene.items[3].id);
+    view.hidden.insert(scene.items[7].id);
+    check(&mut r, &view, "要素の一時非表示");
+    view.hidden.clear();
+    view.selection = vec![scene.items[5].id, scene.items[20].id];
+    check(&mut r, &view, "選択");
+    view.isolated = Some(view.selection.iter().copied().collect());
+    let (plain, culled) = run(&mut r, &view);
+    if r.culling() {
+        assert_eq!(set(&plain), set(&culled), "アイソレート");
+        assert!(set(&culled).len() <= 3);
+    }
+    view.isolated = None;
+    view.toggle_section(&scene.bounds);
+    check(&mut r, &view, "断面ボックス");
+}

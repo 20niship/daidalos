@@ -40,7 +40,11 @@ pub struct Scene {
     pub grids: Vec<(ElementId, GridLine)>,
     /// 床に重ねる領域(保守エリアなど)。凸多角形
     pub zones: Vec<Vec<[f64; 2]>>,
+    /// 作るたびに増える番号。GPU 側の常駐データ(`Renderer`)がシーンの作り直しを見分ける
+    pub rev: u64,
 }
+
+static REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl Scene {
     pub fn build(doc: &Document) -> Scene {
@@ -56,6 +60,7 @@ impl Scene {
             bounds: Aabb::EMPTY,
             grids: Vec::new(),
             zones: Vec::new(),
+            rev: REV.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         };
         let mut slots: HashMap<MeshKey, u32> = HashMap::new();
         let mut cats: HashMap<&str, u16> = HashMap::new();
