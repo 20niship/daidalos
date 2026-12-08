@@ -2,6 +2,7 @@
 //! すべての変更は `daidalos_command::execute`(= `Host::execute`)を通る。座標は m、風量は m³/h。
 
 mod cmd;
+mod fitting;
 mod load;
 mod net;
 mod phys;
@@ -9,6 +10,7 @@ mod route;
 mod view;
 
 pub use cmd::{COMMANDS, Mep, clashes};
+pub use fitting::{Fitting, GEOM_INPUTS, counts as fitting_counts, spec};
 pub use load::{Load, hvac};
 pub use net::*;
 pub use phys::*;
@@ -74,6 +76,11 @@ pub fn register(doc: &mut Document) {
         doc.register::<DuctCalc>(c("DuctCalc")),
         doc.register::<MepClash>(c("MepClash")),
         doc.register::<HvacLoad>(c("HvacLoad")),
+        doc.register::<Fitting>(c("Fitting").coords(&[
+            ("a", daidalos_core::Coord::Xyz),
+            ("b", daidalos_core::Coord::Xyz),
+            ("c", daidalos_core::Coord::Xyz),
+        ])),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()

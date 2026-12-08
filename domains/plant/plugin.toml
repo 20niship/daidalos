@@ -9,7 +9,7 @@ requires = []
 activation = ["onWorkspace:factory", "onCommand:plant.*"]
 
 [permissions]
-read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Section", "Geometry", "PlantPart", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Mass"]
+read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Section", "Geometry", "PlantPart", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Mass", "IfcProps", "IfcType"]
 write = ["PlantPart", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Line", "Diameter", "System", "Section", "Size", "Transform", "Equipment", "BeamLoad", "MepClash", "Mass", "Tint", "GridLine", "IfcType", "IfcProps"]
 net = false
 fs = []
@@ -670,6 +670,17 @@ required = true
 
 [[contributes.menus]]
 command = "plant.add"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.ifc_link"
+title = "IFC の配管・継手・弁をプラント部品に戻す"
+yomi = "あいえふしーのはいかんをぷらんとぶひんにもどす"
+group = "検証"
+workspaces = ["factory"]
+
+[[contributes.menus]]
+command = "plant.ifc_link"
 at = "ribbon/factory/プラント"
 
 [[contributes.commands]]

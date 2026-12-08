@@ -1159,7 +1159,7 @@ impl B<'_, '_> {
         // エルボ: 曲がりが小さければ弦の円柱 1 本、大きければ円弧を折れ線で近似する。
         // 先頭の 1 本だけ cls=elbow(個数・アイソ・MTO はこれで数える。attrs.end = 弧の終点)、残りは elbow-arc
         for (e0, e1, p) in &elbows {
-            let pts_arc = elbow_arc(*e0, *p, *e1);
+            let pts_arc = daidalos_geom::bend::bend_arc(*e0, *p, *e1, 15.0);
             let th = dot(unit(sub(*p, *e0)), unit(sub(*e1, *p))).clamp(-1.0, 1.0).acos();
             let n_seg = pts_arc.len() - 1;
             for k in 0..n_seg {
@@ -1385,6 +1385,12 @@ impl B<'_, '_> {
             m.insert("NominalDiameter".into(), format!("{:.0}", pi.dn));
             m.insert("Fluid".into(), pi.fluid.clone());
             m.insert("FittingClass".into(), p.cls.clone());
+            m.insert("Tag".into(), p.tag.clone());
+            m.insert("From".into(), pi.from.clone());
+            m.insert("To".into(), pi.to.clone());
+            m.insert("Insulation".into(), pi.insul.clone());
+            m.insert("Temp".into(), pi.temp.to_string());
+            m.insert("Press".into(), pi.press.to_string());
             for (k, v) in &p.attrs {
                 m.insert(format!("Attr_{k}"), v.clone());
             }
@@ -1431,27 +1437,6 @@ impl B<'_, '_> {
         }
         Ok(())
     }
-}
-
-/// エルボの中心線の点列。折れ点 `p`、接点 `e0`/`e1`。曲がりが 5° 未満(または折り返し)は弦 1 本(2 点)、
-/// それ以外は接線長から曲率半径を決めた円弧を 15° 刻みで折れ線近似する
-pub fn elbow_arc(e0: V3, p: V3, e1: V3) -> Vec<V3> {
-    let (u0, u1) = (unit(sub(p, e0)), unit(sub(e1, p)));
-    let th = dot(u0, u1).clamp(-1.0, 1.0).acos();
-    if !(5f64.to_radians()..=175f64.to_radians()).contains(&th) {
-        return vec![e0, e1];
-    }
-    let t = len(sub(p, e0));
-    let r = t / (th / 2.0).tan();
-    let n = unit(sub(u1, mul(u0, dot(u0, u1))));
-    let c = add(e0, mul(n, r));
-    let k = ((th.to_degrees() / 15.0).ceil() as usize).max(2);
-    (0..=k)
-        .map(|i| {
-            let f = th * i as f64 / k as f64;
-            add(c, add(mul(n, -r * f.cos()), mul(u0, r * f.sin())))
-        })
-        .collect()
 }
 
 fn dot(a: V3, b: V3) -> f64 {
@@ -1636,29 +1621,4 @@ pub fn run(cx: &mut Exec, ops: &[Value]) -> R<usize> {
     }
     let _ = Level(ElementId(0));
     Ok(b.n)
-}
-
-#[cfg(test)]
-mod fitting_tests {
-    use super::*;
-
-    #[test]
-    fn エルボは円弧で近似され始点と終点が接点に一致する() {
-        // 90°: 折れ点 (1,0,0)、接線長 0.3 → 曲率半径 0.3
-        let (e0, p, e1) = ([0.7, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
-        let a = elbow_arc(e0, p, e1);
-        assert!(a.len() >= 4, "{}", a.len());
-        assert!(len(sub(a[0], e0)) < 1e-9 && len(sub(*a.last().unwrap(), e1)) < 1e-9);
-        // 弧上の点は中心 (0.7,0.3,0) から半径 0.3
-        for q in &a {
-            assert!((len(sub(*q, [0.7, 0.3, 0.0])) - 0.3).abs() < 1e-9);
-        }
-        // 斜め配管(45°)も弧になる
-        let u1 = unit([1.0, 1.0, 0.0]);
-        let (p, e0) = ([0.0, 0.0, 0.0], [-0.2, 0.0, 0.0]);
-        let a = elbow_arc(e0, p, add(p, mul(u1, 0.2)));
-        assert!(a.len() >= 3);
-        // ほぼ直線なら弦 1 本
-        assert_eq!(elbow_arc([0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.01, 0.0]).len(), 2);
-    }
 }

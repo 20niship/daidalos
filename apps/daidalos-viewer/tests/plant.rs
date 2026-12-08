@@ -378,6 +378,49 @@ fn 保存して開き直しても同じで_ifc_にも書ける() {
 }
 
 #[test]
+fn ifc_から読み込んだ配管と継手がプラント部品に戻り_mto_が一致する() {
+    let mut app = plant();
+    let dir = std::env::temp_dir().join(format!("daidalos-plant-link-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (ifc, dai) = (dir.join("p.ifc"), dir.join("p.dai"));
+    app.run_line(&format!(r#"cmd io.ifc {{"path": "{}"}}"#, ifc.display()))
+        .unwrap();
+    app.run_line(&format!(
+        r#"cmd io.ifc.import {{"path": "{}", "out": "{}"}}"#,
+        ifc.display(),
+        dai.display()
+    ))
+    .unwrap();
+    let mut back = plant();
+    back.run_line(&format!(r#"cmd core.open {{"path": "{}"}}"#, dai.display()))
+        .unwrap();
+    assert_eq!(
+        back.doc.query::<&PipeInfo>().iter().count(),
+        0,
+        "戻す前は PipeInfo がない"
+    );
+    back.run_line("cmd plant.ifc_link").unwrap();
+    assert!(back.status.contains("戻しました"), "{}", back.status);
+    // 配管・継手・弁(サポートなど IFC にプロキシで出たものは対象外)の MTO 行が元と一致する
+    let pick = |d: &Document| {
+        daidalos_plant::mto(d)
+            .into_iter()
+            .filter(|r| {
+                matches!(
+                    r.item.as_str(),
+                    "直管" | "エルボ 90° LR" | "ティー" | "取り出し口(タップ)" | "レジューサ"
+                ) || r.item.starts_with("弁")
+            })
+            .map(|r| (r.key, r.qty.round() as i64))
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let (a, b) = (pick(&app.doc), pick(&back.doc));
+    assert!(!a.is_empty());
+    assert_eq!(a, b);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn 構造_電気_流体_積算_施工の解析が通る() {
     let mut app = plant();
     // 構造(M9): 架構を骨組解析して断面検定

@@ -1,5 +1,6 @@
 //! 形状の段 A・B と BVH・断面・干渉(`docs/design/geometry-tiers.md`)。長さは m、干渉量だけ mm。
 
+pub mod bend;
 pub mod bvh;
 pub mod clash;
 pub mod profile;

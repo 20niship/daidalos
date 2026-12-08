@@ -14,8 +14,9 @@ use crate::phys::*;
 use crate::route::{Opts, route};
 use crate::{DuctCalc, HvacLoad, Load, MepClash, Terminal, hvac};
 
-pub const COMMANDS: [&str; 10] = [
+pub const COMMANDS: [&str; 11] = [
     "mep.fixture",
+    "mep.fittings",
     "mep.duct",
     "mep.pipe",
     "mep.terminal",
@@ -67,6 +68,7 @@ impl Handler for Mep {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
         match command {
             "mep.fixture" => fixture(cx),
+            "mep.fittings" => crate::fitting::fittings(cx),
             "mep.duct" => duct(cx),
             "mep.pipe" => pipe(cx),
             "mep.terminal" => terminal(cx),
@@ -454,7 +456,8 @@ fn obstacles(doc: &Document, system: &str) -> Vec<Aabb> {
     doc.query::<(&ElementId, &Kind, &Geometry)>()
         .iter()
         .filter(|(i, k, _)| match k {
-            Kind::Beam | Kind::Column | Kind::Brace | Kind::Wall | Kind::Equipment | Kind::Pipe => true,
+            Kind::Equipment => doc.get::<crate::Fitting>(**i).is_none(),
+            Kind::Beam | Kind::Column | Kind::Brace | Kind::Wall | Kind::Pipe => true,
             Kind::Duct => doc.get::<System>(**i).is_none_or(|s| s.0 != system),
             _ => false,
         })

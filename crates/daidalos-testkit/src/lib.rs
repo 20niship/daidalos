@@ -41,6 +41,11 @@ pub struct Diameter(pub f64);
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct System(pub String);
 
+/// 配管・ダクトの始端・終端で、継手(曲がり)に取られる長さ(m)。基準線 `Line` はそのまま(系統のつながりと長さの集計は変わらない)で、
+/// 表示・書き出しの形状だけが縮む
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Trim(pub [f64; 2]);
+
 /// 開口が付く壁
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Host(pub ElementId);
@@ -91,6 +96,7 @@ pub fn register(doc: &mut Document) {
         doc.register::<Mass>(c("Mass").unit(Unit::Ton)),
         doc.register::<Diameter>(c("Diameter").unit(Unit::Mm)),
         doc.register::<System>(c("System")),
+        doc.register::<Trim>(c("Trim").unit(Unit::M)),
         doc.register::<Host>(c("Host")),
         doc.register::<Span>(c("Span").unit(Unit::M)),
         doc.register::<Ratio>(c("Ratio")),
@@ -504,11 +510,19 @@ pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
     let line = || doc.get::<Line>(id);
     let size = || doc.get::<Size>(id).map(|s| s.0);
     let roll = doc.get::<Transform>(id).map_or(0.0, |t| t.rotation_z);
-    let prism = |profile, l: &Line| Spec::Prism {
-        profile,
-        start: l.start,
-        end: l.end,
-        roll,
+    let prism = |profile, l: &Line| {
+        // 継手に取られる分だけ両端を縮める(配管・ダクトだけ)
+        let t = doc.get::<Trim>(id).map_or([0.0; 2], |t| t.0);
+        let d: Vec<f64> = (0..3).map(|k| l.end[k] - l.start[k]).collect();
+        let len = d.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-12);
+        let at = |s: f64| -> [f64; 3] { std::array::from_fn(|k| l.start[k] + d[k] / len * s) };
+        let (s0, s1) = (t[0].min(len / 2.0), (len - t[1]).max(len / 2.0));
+        Spec::Prism {
+            profile,
+            start: at(s0),
+            end: at(s1),
+            roll,
+        }
     };
     match doc.get::<Kind>(id)? {
         Kind::Column | Kind::Beam | Kind::Brace => {
@@ -565,7 +579,8 @@ pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
 }
 
 /// [`spec`] が読む component
-pub const GEOM_INPUTS: [&str; 8] = [
+pub const GEOM_INPUTS: [&str; 9] = [
+    "Trim",
     "Kind",
     "Line",
     "Section",

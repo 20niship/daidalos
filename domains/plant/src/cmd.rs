@@ -1,5 +1,6 @@
 //! `plant.*` コマンド。書き込みは `plugin.toml` の `permissions.write` に宣言した component だけ。
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -16,8 +17,9 @@ use crate::draw::{drawing, sheet_keys};
 use crate::lists::*;
 use crate::model::*;
 
-pub const COMMANDS: [&str; 7] = [
+pub const COMMANDS: [&str; 8] = [
     "plant.add",
+    "plant.ifc_link",
     "plant.validate",
     "plant.clash",
     "plant.mto",
@@ -66,6 +68,12 @@ impl Handler for Plant {
                 };
                 let n = crate::build::run(cx, &ops)?;
                 Ok(json!({"message": format!("{} 部品を追加({} 個の要素)", ops.len(), n), "count": n}))
+            }
+            "plant.ifc_link" => {
+                let n = link_ifc(cx)?;
+                Ok(
+                    json!({"message": format!("IFC から読み込んだ配管・継手・弁 {n} 個をプラントの部品に戻しました"), "count": n}),
+                )
             }
             "plant.clash" => self.clash(cx),
             "plant.validate" => {
@@ -371,4 +379,47 @@ pub fn validate(doc: &Document) -> Vec<Vec<String>> {
     }
     rows.sort();
     rows
+}
+
+/// IFC から読み込んだ配管・継手・弁(`IfcProps` に `FittingClass` を持つ要素)を、プラントの部品(`Part` + `PipeInfo`)に戻す。
+/// 戻すと材料表・ライン表・図面の集計に乗る。すでに `Part` がある要素は触らない。戻した個数を返す
+fn link_ifc(cx: &mut Exec<'_>) -> Result<usize, CommandError> {
+    let todo: Vec<(ElementId, BTreeMap<String, String>)> = cx
+        .doc()
+        .query::<(&ElementId, &daidalos_io::IfcProps)>()
+        .iter()
+        .filter(|(i, p)| p.0.contains_key("FittingClass") && cx.doc().get::<Part>(**i).is_none())
+        .map(|(i, p)| (*i, p.0.clone()))
+        .collect();
+    for (id, m) in &todo {
+        let g = |k: &str| m.get(k).cloned().unwrap_or_default();
+        let num = |k: &str| m.get(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+        let attrs = m
+            .iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix("Attr_")?.to_string(), v.clone())))
+            .collect();
+        cx.set(
+            *id,
+            Part {
+                cls: g("FittingClass"),
+                tag: g("Tag"),
+                attrs,
+            },
+        )?;
+        cx.set(
+            *id,
+            PipeInfo {
+                line: g("LineNo"),
+                spec: g("Spec"),
+                dn: num("NominalDiameter"),
+                fluid: g("Fluid"),
+                from: g("From"),
+                to: g("To"),
+                insul: g("Insulation"),
+                temp: num("Temp"),
+                press: num("Press"),
+            },
+        )?;
+    }
+    Ok(todo.len())
 }

@@ -51,9 +51,11 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
     daidalos_elec::rules(&mut dag, &doc).expect("導出は循環しない");
     let geom = Geom::new(
         Arc::new(|d, i| {
-            daidalos_arch::spec(d, i)
+            daidalos_io::spec(d, i)
+                .or_else(|| daidalos_arch::spec(d, i))
                 .or_else(|| daidalos_rebar::spec(d, i))
                 .or_else(|| daidalos_plant::spec(d, i))
+                .or_else(|| daidalos_mep::spec(d, i))
                 .or_else(|| daidalos_factory::spec(d, i))
                 .or_else(|| daidalos_mech::spec(d, i))
                 .or_else(|| daidalos_rc::spec(d, i))
@@ -69,6 +71,8 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
         .chain(&daidalos_plant::GEOM_INPUTS)
         .chain(&daidalos_rc::GEOM_INPUTS)
         .chain(&daidalos_rebar::GEOM_INPUTS)
+        .chain(&daidalos_io::GEOM_INPUTS)
+        .chain(&daidalos_mep::GEOM_INPUTS)
     {
         if !inputs.contains(i) {
             inputs.push(i);
