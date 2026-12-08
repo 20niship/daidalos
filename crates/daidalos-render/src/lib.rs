@@ -822,11 +822,6 @@ impl Renderer {
         let mut insts = vec![Inst::zeroed(); n];
         let mut fill = start.clone();
         let sel_color = linear(daidalos_view::rgb(daidalos_view::SELECTED));
-        let colors: Vec<[f32; 4]> = scene
-            .categories
-            .iter()
-            .map(|c| linear(daidalos_view::category_color(c)))
-            .collect();
         let mut sel_insts = Vec::new();
         for &(b, i, sel) in &picked {
             let it = &scene.items[i];
@@ -835,7 +830,7 @@ impl Renderer {
                 color: if sel {
                     sel_color
                 } else {
-                    it.tint.map_or(colors[it.category as usize], linear)
+                    it.tint.map_or_else(|| linear(scene.base_color(it)), linear)
                 },
                 id: i as u32 + 1,
                 flags: sel as u32,

@@ -36,6 +36,9 @@ pub struct Scene {
     pub category_counts: Vec<u32>,
     pub level_counts: Vec<u32>,
     pub system_counts: Vec<u32>,
+    /// 添字ごとの表示色(sRGB。系統の添字 0 は色なし)。`base_color` の表引き用
+    pub category_colors: Vec<[f32; 4]>,
+    pub system_colors: Vec<[f32; 4]>,
     pub bounds: Aabb,
     pub grids: Vec<(ElementId, GridLine)>,
     /// 床に重ねる領域(保守エリアなど)。凸多角形
@@ -57,6 +60,8 @@ impl Scene {
             category_counts: Vec::new(),
             level_counts: vec![0],
             system_counts: vec![0],
+            category_colors: Vec::new(),
+            system_colors: vec![[0.0; 4]],
             bounds: Aabb::EMPTY,
             grids: Vec::new(),
             zones: Vec::new(),
@@ -85,6 +90,7 @@ impl Scene {
             let n = cats.len() as u16;
             let category = *cats.entry(c).or_insert_with(|| {
                 s.categories.push(c.to_string());
+                s.category_colors.push(daidalos_view::category_color(c));
                 s.category_counts.push(0);
                 n
             });
@@ -107,6 +113,7 @@ impl Scene {
                     let n = syss.len() as u16 + 1;
                     *syss.entry(y.0.as_str()).or_insert_with(|| {
                         s.systems.push(y.0.clone());
+                        s.system_colors.push(daidalos_view::system_color(&y.0));
                         s.system_counts.push(0);
                         n
                     })
@@ -140,6 +147,15 @@ impl Scene {
         z.sort_by_key(|z| z.0);
         s.zones = z.into_iter().map(|z| z.1).collect();
         s
+    }
+
+    /// 要素の基本色(sRGB)。系統があれば系統色、なければカテゴリ色。選択・`tint` はこの上に重ねる
+    pub fn base_color(&self, it: &SceneItem) -> [f32; 4] {
+        if it.system > 0 {
+            self.system_colors[it.system as usize]
+        } else {
+            self.category_colors[it.category as usize]
+        }
     }
 
     pub fn len(&self) -> usize {

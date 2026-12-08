@@ -193,17 +193,14 @@ impl Cull {
                 offs += c;
             }
         }
-        let colors: Vec<[f32; 4]> = scene
-            .categories
-            .iter()
-            .map(|c| crate::linear(daidalos_view::category_color(c)))
-            .collect();
         let items: Vec<GItem> = scene
             .items
             .iter()
             .map(|it| GItem {
                 m: it.transform,
-                color: it.tint.map_or(colors[it.category as usize], crate::linear),
+                color: it
+                    .tint
+                    .map_or_else(|| crate::linear(scene.base_color(it)), crate::linear),
                 bmin: it.bounds.min.map(|v| v as f32),
                 slot: it.slot,
                 bmax: it.bounds.max.map(|v| v as f32),

@@ -322,8 +322,65 @@ pub fn rgb(hex: u32) -> [f32; 4] {
     [c(16), c(8), c(0), 1.0]
 }
 
-/// カテゴリの表示色(`docs/mock/factory-3d.html` と同じ)
+/// 流体系統の表示色(3D・左パネル・2D 設備図で共通)。名前から決まる(既知の系統は固定色、未知は名前の hash で色相を決める)
+pub fn system_color(name: &str) -> [f32; 4] {
+    let known = |k: &str| name.contains(k);
+    let hex = if known("冷却水") {
+        0x2e9e5b // 緑
+    } else if known("圧縮空気") {
+        0x17a2b8 // 青緑
+    } else if known("給湯") {
+        0xe0523f
+    } else if known("給水") {
+        0x2f6fd0 // 青
+    } else if known("排水") {
+        0x8a5a2b // 茶
+    } else if known("蒸気") {
+        0xd03a2f // 赤
+    } else if known("N2") || known("窒素") {
+        0x8e4fc4 // 紫
+    } else if known("排気") || name.starts_with("EA") {
+        0xe58a1f // 橙
+    } else if known("給気") || name.starts_with("SA") {
+        0xd9b200 // 黄
+    } else if name.starts_with("RA") {
+        0x4d994d
+    } else if name.starts_with("OA") {
+        0x7399bf
+    } else {
+        // FNV-1a の hash を色相に(彩度・明度は固定)
+        let h = name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |a, b| {
+            (a ^ b as u64).wrapping_mul(0x100_0000_01b3)
+        });
+        return hsl((h % 360) as f32, 0.55, 0.45);
+    };
+    rgb(hex)
+}
+
+fn hsl(h: f32, s: f32, l: f32) -> [f32; 4] {
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c / 2.0;
+    let (r, g, b) = match (h / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    [r + m, g + m, b + m, 1.0]
+}
+
+/// カテゴリの表示色(`docs/mock/factory-3d.html` と同じ)。「○○配管」「○○ダクト」で未登録のものは系統 ○○ の色
 pub fn category_color(c: &str) -> [f32; 4] {
+    if let Some(s) = c
+        .strip_suffix("配管")
+        .or_else(|| c.strip_suffix("ダクト"))
+        .filter(|s| !s.is_empty() && !CATEGORY_NAMES.contains(&c))
+    {
+        return system_color(s);
+    }
     rgb(match c {
         "構造柱" => 0x9aa7b4,
         "構造フレーム" => 0xb3bdc7,
@@ -392,8 +449,31 @@ pub fn category_color(c: &str) -> [f32; 4] {
     })
 }
 
+/// `category_color` に固定色のあるカテゴリのうち、「配管」「ダクト」で終わるもの
+const CATEGORY_NAMES: [&str; 2] = ["プロセス配管", "配管"];
+
 /// 選択の色
 pub const SELECTED: u32 = 0xf0a040;
+
+#[cfg(test)]
+mod system_color_tests {
+    use super::*;
+
+    #[test]
+    fn 系統の色は決まっていて区別できる() {
+        let names = ["給水", "排水", "蒸気", "圧縮空気", "冷却水", "N2", "排気", "給気"];
+        for (i, a) in names.iter().enumerate() {
+            assert_eq!(system_color(a), system_color(a));
+            for b in &names[i + 1..] {
+                assert_ne!(system_color(a), system_color(b), "{a} {b}");
+            }
+        }
+        // 未知の名前は hash で決まる。カテゴリ「○○配管」は系統 ○○ の色
+        assert_eq!(system_color("謎"), system_color("謎"));
+        assert_eq!(category_color("蒸気配管"), system_color("蒸気"));
+        assert_eq!(category_color("プロセス配管"), rgb(0xd08b3a));
+    }
+}
 
 #[cfg(test)]
 mod tests {

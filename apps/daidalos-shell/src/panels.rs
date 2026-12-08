@@ -263,7 +263,7 @@ impl Shell {
             .system_list()
             .into_iter()
             .map(|(s, n)| {
-                let c = col8(daidalos_mep::system_kind(&s).1);
+                let c = col8(daidalos_view::system_color(&s));
                 ("system", s.clone(), !view.hidden_systems.contains(&s), n, Some(c))
             })
             .collect();

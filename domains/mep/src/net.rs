@@ -98,21 +98,22 @@ pub fn systems(doc: &Document) -> Vec<String> {
 
 /// 系統の種類の表示名と色
 pub fn system_kind(name: &str) -> (&'static str, [f32; 4]) {
-    if name.starts_with("SA") {
-        ("給気", [0.16, 0.5, 0.72, 1.0])
+    let label = if name.starts_with("SA") {
+        "給気"
     } else if name.starts_with("EA") {
-        ("排気", [0.69, 0.42, 0.07, 1.0])
+        "排気"
     } else if name.starts_with("RA") {
-        ("還気", [0.3, 0.6, 0.3, 1.0])
+        "還気"
     } else if name.starts_with("OA") {
-        ("外気", [0.45, 0.6, 0.75, 1.0])
+        "外気"
     } else if name.contains("冷却水") {
-        ("冷却水", [0.12, 0.54, 0.54, 1.0])
+        "冷却水"
     } else if name.contains("圧縮空気") {
-        ("圧縮空気", [0.48, 0.36, 0.72, 1.0])
+        "圧縮空気"
     } else {
-        ("その他", [0.4, 0.4, 0.45, 1.0])
-    }
+        "その他"
+    };
+    (label, daidalos_view::system_color(name))
 }
 
 pub fn is_source(role: &str) -> bool {
