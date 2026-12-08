@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:mep", "onCommand:mep.*"]
 
 [permissions]
-read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Terminal", "Geometry", "Circuit", "Transform", "DuctCalc", "MepClash", "HvacLoad"]
-write = ["Line", "Size", "Diameter", "System", "Terminal", "DuctCalc", "MepClash", "HvacLoad", "Equipment", "Transform"]
+read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Terminal", "Geometry", "Circuit", "Transform", "DuctCalc", "MepClash", "HvacLoad", "Fitting", "Trim"]
+write = ["Line", "Size", "Diameter", "System", "Terminal", "DuctCalc", "MepClash", "HvacLoad", "Equipment", "Transform", "Fitting", "Trim", "IfcType", "IfcProps"]
 net = false
 fs = []
 
@@ -369,6 +369,23 @@ type = "number"
 title = "給気温度差 K"
 description = ""
 default = 10.0
+
+[[contributes.commands]]
+id = "mep.fittings"
+title = "継手を作る(エルボ・径違い・分岐)"
+yomi = "つぎてをつくる"
+group = "作成"
+workspaces = ["mep"]
+
+[[contributes.commands.args]]
+name = "system"
+type = "string"
+title = "系統"
+description = "空欄で全系統。系統の継手を作り直す"
+
+[[contributes.menus]]
+command = "mep.fittings"
+at = "ribbon/mep/作成"
 
 [[contributes.commands]]
 id = "mep.clash"

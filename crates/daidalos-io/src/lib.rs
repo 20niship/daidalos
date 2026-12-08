@@ -55,3 +55,17 @@ pub fn register_components(doc: &mut Document) {
             .expect("重複は上で除いた");
     }
 }
+
+/// [`spec`] が読む component
+pub const GEOM_INPUTS: [&str; 1] = ["ImportedMesh"];
+
+/// 読み込んだ IFC の形状(対応する Kind に変えられなかったもの・継手・弁など)を、そのまま三角形メッシュで表示する
+pub fn spec(doc: &Document, id: daidalos_core::ElementId) -> Option<daidalos_geom::Spec> {
+    let m = doc.get::<ImportedMesh>(id)?;
+    (!m.triangles.is_empty()).then(|| {
+        daidalos_geom::Spec::Tri(daidalos_geom::Mesh {
+            positions: m.positions.clone(),
+            triangles: m.triangles.clone(),
+        })
+    })
+}

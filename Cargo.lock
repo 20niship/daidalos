@@ -1456,6 +1456,7 @@ dependencies = [
  "daidalos-elec",
  "daidalos-factory",
  "daidalos-geom",
+ "daidalos-io",
  "daidalos-testkit",
  "daidalos-view",
  "serde",
