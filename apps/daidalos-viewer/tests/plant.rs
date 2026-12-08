@@ -336,11 +336,44 @@ fn 保存して開き直しても同じで_ifc_にも書ける() {
         "IFCPIPESEGMENT",
         "IFCBUILDINGELEMENTPROXY",
         "IFCWALL",
+        // 継手は IfcPipeFitting(BEND / JUNCTION / TRANSITION)、弁は IfcValve
+        "IFCPIPEFITTING",
+        ".BEND.",
+        ".JUNCTION.",
+        ".TRANSITION.",
+        "IFCVALVE",
+        ".ISOLATING.",
+        ".REGULATING.",
+        "Prop_LineNo",
     ] {
         assert!(text.contains(c), "{c}");
     }
     let imp = daidalos_io::import::import_ifc(&text).unwrap();
     assert!(imp.doc.len() > before / 2, "{} / {before}", imp.doc.len());
+    // 読み戻しても継手・弁のクラスと属性(ライン番号など)が残り、再書き出しで同じクラスになる
+    let n_fit = |d: &Document, c: &str| {
+        d.query::<&daidalos_io::IfcType>()
+            .iter()
+            .filter(|t| t.class == c)
+            .count()
+    };
+    assert_eq!(n_fit(&imp.doc, "IFCPIPEFITTING"), n_fit(&doc, "IFCPIPEFITTING"));
+    assert_eq!(n_fit(&imp.doc, "IFCVALVE"), n_fit(&doc, "IFCVALVE"));
+    assert!(n_fit(&imp.doc, "IFCPIPEFITTING") > 60);
+    assert!(
+        imp.doc.query::<&daidalos_io::IfcProps>().iter().any(|p| p
+            .0
+            .get("LineNo")
+            .is_some_and(|l| l.starts_with("P-"))
+            && p.0.contains_key("NominalDiameter"))
+    );
+    let (back, bgeom) = daidalos_io::import::derive_geometry(imp.doc);
+    let (text2, _) = daidalos_io::export::export_ifc(&back, &bgeom.library, &daidalos_testkit::spec, "plant");
+    assert_eq!(
+        text.matches("IFCPIPEFITTING(").count(),
+        text2.matches("IFCPIPEFITTING(").count()
+    );
+    assert_eq!(text.matches("IFCVALVE(").count(), text2.matches("IFCVALVE(").count());
     let _ = std::fs::remove_dir_all(dir);
 }
 

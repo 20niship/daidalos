@@ -755,6 +755,27 @@ pub fn import_ifc(text: &str) -> Result<Imported, ImportError> {
         if let Some(s) = prop_s("System") {
             tx.set(id, System(s)).expect("登録済み");
         }
+        // 継手・弁などは IFC クラスと PredefinedType を残す(再書き出しでクラスが落ちない)
+        if matches!(e.ty.as_str(), "IFCPIPEFITTING" | "IFCDUCTFITTING" | "IFCVALVE") {
+            let predefined = e.args.get(8).and_then(P::as_str).unwrap_or("NOTDEFINED").to_string();
+            tx.set(
+                id,
+                crate::IfcType {
+                    class: e.ty.clone(),
+                    predefined,
+                },
+            )
+            .expect("登録済み");
+        }
+        if let Some(pr) = pr {
+            let m: std::collections::BTreeMap<String, String> = pr
+                .iter()
+                .filter_map(|(k, v)| Some((k.strip_prefix("Prop_")?.to_string(), v.as_str()?.to_string())))
+                .collect();
+            if !m.is_empty() {
+                tx.set(id, crate::IfcProps(m)).expect("登録済み");
+            }
+        }
         if let Some(m) = prop_f("Mass") {
             tx.set(id, Mass(m)).expect("登録済み");
         }

@@ -10,7 +10,7 @@ activation = ["onWorkspace:factory", "onCommand:plant.*"]
 
 [permissions]
 read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Section", "Geometry", "PlantPart", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Mass"]
-write = ["PlantPart", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Line", "Diameter", "System", "Section", "Size", "Transform", "Equipment", "BeamLoad", "MepClash", "Mass", "Tint", "GridLine"]
+write = ["PlantPart", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Line", "Diameter", "System", "Section", "Size", "Transform", "Equipment", "BeamLoad", "MepClash", "Mass", "Tint", "GridLine", "IfcType", "IfcProps"]
 net = false
 fs = []
 

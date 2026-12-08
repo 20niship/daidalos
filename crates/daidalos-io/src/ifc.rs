@@ -59,6 +59,9 @@ pub fn attr_count(ty: &str) -> Option<usize> {
         | "IFCMEMBER"
         | "IFCDUCTSEGMENT"
         | "IFCPIPESEGMENT"
+        | "IFCPIPEFITTING"
+        | "IFCDUCTFITTING"
+        | "IFCVALVE"
         | "IFCFLOWTERMINAL"
         | "IFCBUILDINGELEMENTPROXY"
         | "IFCOPENINGELEMENT" => 9,
@@ -120,7 +123,9 @@ pub fn kind_of_class(class: &str) -> Option<Kind> {
         "IFCDOOR" | "IFCWINDOW" | "IFCOPENINGELEMENT" => Kind::Opening,
         "IFCDUCTSEGMENT" => Kind::Duct,
         "IFCPIPESEGMENT" => Kind::Pipe,
-        "IFCFLOWTERMINAL" | "IFCBUILDINGELEMENTPROXY" => Kind::Equipment,
+        "IFCFLOWTERMINAL" | "IFCBUILDINGELEMENTPROXY" | "IFCPIPEFITTING" | "IFCDUCTFITTING" | "IFCVALVE" => {
+            Kind::Equipment
+        }
         _ => return None,
     })
 }

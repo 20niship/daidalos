@@ -1340,6 +1340,56 @@ impl B<'_, '_> {
                 s += *sup;
             }
         }
+        self.tag_ifc(no)
+    }
+
+    /// ライン `no` の直管・継手・弁に IFC 書き出し用のクラス(`IfcType`)と属性(`IfcProps`)を付ける。
+    /// 継手は IfcPipeFitting(BEND / JUNCTION / TRANSITION)、弁は IfcValve
+    fn tag_ifc(&mut self, no: &str) -> R {
+        let items: Vec<(ElementId, Part, PipeInfo)> = self
+            .cx
+            .doc()
+            .query::<(&ElementId, &Part, &PipeInfo)>()
+            .iter()
+            .filter(|(_, _, pi)| pi.line == no)
+            .map(|(i, p, pi)| (*i, p.clone(), pi.clone()))
+            .collect();
+        for (id, p, pi) in items {
+            let t = match p.cls.as_str() {
+                "elbow" | "elbow-arc" => Some(("IFCPIPEFITTING", "BEND")),
+                "tee" | "tap" => Some(("IFCPIPEFITTING", "JUNCTION")),
+                "reducer" => Some(("IFCPIPEFITTING", "TRANSITION")),
+                "valve" => Some((
+                    "IFCVALVE",
+                    match p.attrs.get("type").map_or("", String::as_str) {
+                        "check" => "CHECK",
+                        "ctrl" => "REGULATING",
+                        "psv" => "PRESSURERELIEF",
+                        _ => "ISOLATING",
+                    },
+                )),
+                _ => None,
+            };
+            if let Some((c, d)) = t {
+                self.cx.set(
+                    id,
+                    daidalos_io::IfcType {
+                        class: c.into(),
+                        predefined: d.into(),
+                    },
+                )?;
+            }
+            let mut m = BTreeMap::new();
+            m.insert("LineNo".to_string(), pi.line.clone());
+            m.insert("Spec".into(), pi.spec.clone());
+            m.insert("NominalDiameter".into(), format!("{:.0}", pi.dn));
+            m.insert("Fluid".into(), pi.fluid.clone());
+            m.insert("FittingClass".into(), p.cls.clone());
+            for (k, v) in &p.attrs {
+                m.insert(format!("Attr_{k}"), v.clone());
+            }
+            self.cx.set(id, daidalos_io::IfcProps(m))?;
+        }
         Ok(())
     }
 

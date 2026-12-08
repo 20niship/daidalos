@@ -354,6 +354,26 @@ impl B {
     }
 }
 
+/// `IfcType` で指定できるクラス(継手・弁)
+const IFC_CLASSES: [&str; 3] = ["IFCPIPEFITTING", "IFCDUCTFITTING", "IFCVALVE"];
+/// 上のクラスの PredefinedType(継手: BEND/JUNCTION/TRANSITION ほか、弁: ISOLATING/CHECK/REGULATING/PRESSURERELIEF ほか)
+const IFC_PREDEFINED: [&str; 14] = [
+    "BEND",
+    "JUNCTION",
+    "TRANSITION",
+    "CONNECTOR",
+    "ENTRY",
+    "EXIT",
+    "OBSTRUCTION",
+    "ISOLATING",
+    "CHECK",
+    "REGULATING",
+    "PRESSURERELIEF",
+    "SAFETYCUTOFF",
+    "MIXING",
+    "NOTDEFINED",
+];
+
 fn class_and_type(kind: Kind, door_like_window: bool, has_system: bool) -> Option<(&'static str, &'static str)> {
     Some(match kind {
         Kind::Column => ("IFCCOLUMN", "COLUMN"),
@@ -404,6 +424,12 @@ fn camel(c: &str) -> String {
         "IfcDuctSegment",
         "IFCPIPESEGMENT",
         "IfcPipeSegment",
+        "IFCPIPEFITTING",
+        "IfcPipeFitting",
+        "IFCDUCTFITTING",
+        "IfcDuctFitting",
+        "IFCVALVE",
+        "IfcValve",
         "IFCFLOWTERMINAL",
         "IfcFlowTerminal",
         "IFCBUILDINGELEMENTPROXY",
@@ -449,9 +475,20 @@ pub fn export_ifc(
         let name = doc.get::<Name>(id).map_or(String::new(), |n| n.0.clone());
         let imported = doc.get::<ImportedMesh>(id);
         let is_window = name.contains("窓") || doc.get::<Category>(id).is_some_and(|c| c.0.contains("窓"));
-        let Some((class, predef)) = class_and_type(kind, is_window, doc.get::<System>(id).is_some()) else {
+        let Some((mut class, mut predef)) = class_and_type(kind, is_window, doc.get::<System>(id).is_some()) else {
             continue;
         };
+        // ドメインが指定した(または読み込みで残した)IFC クラスを優先する
+        let ifc_type = doc.get::<crate::IfcType>(id);
+        if let Some(t) = ifc_type
+            && let Some(c) = IFC_CLASSES.iter().find(|c| **c == t.class)
+        {
+            class = c;
+            predef = IFC_PREDEFINED
+                .iter()
+                .find(|p| **p == t.predefined)
+                .unwrap_or(&"NOTDEFINED");
+        }
         let g = doc.get::<Geometry>(id);
         let sp = spec(doc, id);
         let mut axis_rep = None;
@@ -636,6 +673,13 @@ pub fn export_ifc(
         }
         if let Some(l) = doc.get::<Load>(id) {
             props.push(("Load", A::T("IFCREAL", Box::new(A::F(l.0)))));
+        }
+        let ifc_props: Vec<(String, String)> = doc
+            .get::<crate::IfcProps>(id)
+            .map(|p| p.0.iter().map(|(k, v)| (format!("Prop_{k}"), v.clone())).collect())
+            .unwrap_or_default();
+        for (k, v) in &ifc_props {
+            props.push((k.as_str(), A::T("IFCLABEL", Box::new(A::S(v.clone())))));
         }
         if let Some(im) = imported {
             props.push(("IfcClass", A::T("IFCLABEL", Box::new(A::S(im.class.clone())))));
