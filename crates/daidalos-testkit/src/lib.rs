@@ -516,7 +516,8 @@ pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
         let d: Vec<f64> = (0..3).map(|k| l.end[k] - l.start[k]).collect();
         let len = d.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-12);
         let at = |s: f64| -> [f64; 3] { std::array::from_fn(|k| l.start[k] + d[k] / len * s) };
-        let (s0, s1) = (t[0].min(len / 2.0), (len - t[1]).max(len / 2.0));
+        // 退化(長さ 0)を避け、両端の縮め代の合計は区間の 80% まで
+        let (s0, s1) = (t[0].min(len * 0.4), (len - t[1]).max(len * 0.6));
         Spec::Prism {
             profile,
             start: at(s0),

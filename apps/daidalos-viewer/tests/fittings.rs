@@ -122,3 +122,31 @@ fn 継手は_undo_で戻り_ifc_に継手クラスで出て読み戻せる() {
     assert_eq!(daidalos_mep::fitting_counts(&re).get("elbow"), Some(&4));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn 短い区間の両端がエルボでも長さ0の形状にならず_boundsは有限() {
+    let mut app = App::factory2((1000, 700));
+    for l in [
+        // 0.2 m の区間の両端が 90° の曲がり(φ300)
+        r#"cmd mep.duct {"start":"0,0,3","end":"2,0,3","system":"EA-S","diameter":300}"#,
+        r#"cmd mep.duct {"start":"2,0,3","end":"2,0.2,3","system":"EA-S","diameter":300}"#,
+        r#"cmd mep.duct {"start":"2,0.2,3","end":"4,0.2,3","system":"EA-S","diameter":300}"#,
+    ] {
+        app.run_line(l).unwrap();
+    }
+    app.run_line("cmd mep.fittings").unwrap();
+    assert_eq!(daidalos_mep::fitting_counts(&app.doc).get("elbow"), Some(&2));
+    for g in app.doc.query::<&Geometry>().iter() {
+        assert!(g.bounds.min.iter().chain(&g.bounds.max).all(|v| v.is_finite()), "{g:?}");
+    }
+    let short = app
+        .doc
+        .query::<(&daidalos_testkit::Line, &daidalos_testkit::Trim, &Geometry)>()
+        .iter()
+        .find(|(l, _, _)| (l.end[1] - l.start[1] - 0.2).abs() < 1e-9)
+        .map(|(_, t, g)| (t.0, g.bounds))
+        .expect("短い区間");
+    assert!(short.0[0] + short.0[1] <= 0.2 * 0.8 + 1e-9, "{short:?}");
+    assert!(short.1.max[1] - short.1.min[1] > 0.01, "長さが残る: {short:?}");
+    assert!(daidalos_render::Scene::build(&app.doc).bounds.max[0].is_finite());
+}

@@ -264,10 +264,10 @@ fn plan(segs: &[Seg]) -> Plan {
                 let (d0, d1) = (dir(node, far(e0)), dir(node, far(e1)));
                 let th = (-dotp(d0, d1)).clamp(-1.0, 1.0).acos();
                 if (5f64.to_radians()..=175f64.to_radians()).contains(&th) {
-                    // 曲率半径 1.5 倍径。接線長 = R·tan(θ/2)。区間の半分より長くしない
+                    // 曲率半径 1.5 倍径。接線長 = R·tan(θ/2)。区間の 40% より長くしない(両端で合計 80% まで)
                     let t = (1.5 * s0.size() * (th / 2.0).tan())
-                        .min(s0.len() / 2.0)
-                        .min(s1.len() / 2.0);
+                        .min(s0.len() * 0.4)
+                        .min(s1.len() * 0.4);
                     let (p0, p1) = (along(node, d0, t), along(node, d1, t));
                     out.fittings
                         .push((mk("elbow", p0, node, p1, s0, s1), kind, sys.clone(), th.to_degrees()));
@@ -278,7 +278,7 @@ fn plan(segs: &[Seg]) -> Plan {
                     // 直線上で寸法が変わる所は径違い(区間の端から端へ、短い段で結ぶ)
                     let sz = |s: &Seg| (s.w, s.h);
                     if (sz(s0).0 - sz(s1).0).abs() > 1e-4 || (sz(s0).1 - sz(s1).1).abs() > 1e-4 {
-                        let l = (1.0 * s0.size().max(s1.size())).min(s0.len() / 2.0).min(s1.len() / 2.0);
+                        let l = (1.0 * s0.size().max(s1.size())).min(s0.len() * 0.4).min(s1.len() * 0.4);
                         // ここでは区間の向き(s0→s1)に並べる
                         let (a, c) = (along(node, d0, l), along(node, d1, l));
                         out.fittings
@@ -301,7 +301,7 @@ fn plan(segs: &[Seg]) -> Plan {
                     }
                 }
                 let (s0, s1) = (&segs[best.1.0], &segs[best.2.0]);
-                let l = (0.6 * s0.size()).max(0.12).min(s0.len() / 2.0).min(s1.len() / 2.0);
+                let l = (0.6 * s0.size()).max(0.12).min(s0.len() * 0.4).min(s1.len() * 0.4);
                 let (a, c) = (
                     along(node, dir(node, far(best.1)), l / 2.0),
                     along(node, dir(node, far(best.2)), l / 2.0),

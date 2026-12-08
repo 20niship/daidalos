@@ -140,11 +140,11 @@ fn elbow_or_reducer(segs: &mut [Seg], i: usize, node: V3) -> Option<(Fitting, f6
     };
     let (f, t, ang) = if (5f64.to_radians()..=175f64.to_radians()).contains(&th) {
         let t = (1.5 * s0.size() * (th / 2.0).tan())
-            .min(s0.len() / 2.0)
-            .min(s1.len() / 2.0);
+            .min(s0.len() * 0.4)
+            .min(s1.len() * 0.4);
         (mk("elbow", along(node, d0, t), along(node, d1, t)), t, th.to_degrees())
     } else if th < 5f64.to_radians() && ((s0.w - s1.w).abs() > 1e-4 || (s0.h - s1.h).abs() > 1e-4) {
-        let l = s0.size().max(s1.size()).min(s0.len() / 2.0).min(s1.len() / 2.0);
+        let l = s0.size().max(s1.size()).min(s0.len() * 0.4).min(s1.len() * 0.4);
         (mk("reducer", along(node, d0, l), along(node, d1, l)), l, 0.0)
     } else {
         return None;
@@ -156,7 +156,7 @@ fn elbow_or_reducer(segs: &mut [Seg], i: usize, node: V3) -> Option<(Fitting, f6
 
 fn tee(segs: &[Seg], i: usize, node: V3) -> Fitting {
     let (s0, s1) = (&segs[i], &segs[i + 1]);
-    let l = (0.6 * s0.size()).max(0.12).min(s0.len() / 2.0).min(s1.len() / 2.0);
+    let l = (0.6 * s0.size()).max(0.12).min(s0.len() * 0.4).min(s1.len() * 0.4);
     Fitting {
         kind: "tee".into(),
         a: along(node, dir(node, s0.a), l / 2.0),
@@ -299,11 +299,6 @@ fn route(r: &mut Rng, dirs: &[V3], lo: V3, hi: V3, fittings: &mut Vec<(Fitting, 
         fittings.push((tee(&segs, i, node), sys, duct));
     }
     segs.extend(stubs.into_iter().map(|(_, s)| s));
-    // 継手が区間を食い尽くす経路(長さ 0 の形状になる)は捨てる
-    if segs.iter().any(|s| s.trim[0] + s.trim[1] > s.len() - 0.02) {
-        fittings.clear();
-        segs.clear();
-    }
     segs
 }
 

@@ -65,6 +65,8 @@ impl Scene {
             .query::<(&ElementId, &Geometry)>()
             .iter()
             .map(|(i, g)| (*i, g))
+            // 外接箱が有限でない形状は描かず、全体の bounds を壊さない
+            .filter(|(_, g)| g.bounds.min.iter().chain(&g.bounds.max).all(|v| v.is_finite()))
             .collect();
         // 同じ入力なら同じ並び(描画結果を比べられるように)
         rows.sort_by_key(|r| r.0);
