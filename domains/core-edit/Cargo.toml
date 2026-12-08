@@ -1,0 +1,15 @@
+[package]
+name = "daidalos-core-edit"
+description = "要素の複写・移動・配列・鏡像・削除・条件選択(座標の欄を宣言した component を汎用に変換する)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+serde_json = { workspace = true }

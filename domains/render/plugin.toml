@@ -241,6 +241,7 @@ name = "dir"
 type = "string"
 title = "フォルダ"
 description = "連番画像の出力先"
+format = "dir"
 
 [[contributes.commands.args]]
 name = "frames"

@@ -10,9 +10,225 @@ activation = ["onCommand:core.*"]
 
 [permissions]
 read = []
-write = []
+write = ["*"]
 net = false
 fs = []
+
+[[contributes.commands]]
+id = "core.new"
+title = "新規プロジェクト"
+yomi = "しんきぷろじぇくと"
+group = "ファイル"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+description = "新しいモデルの出発点(意匠は通り芯とレベルつき、それ以外は空に近い状態)"
+enum = ["arch", "factory", "road", "mech", "plant", "empty"]
+default = "arch"
+required = true
+
+[[contributes.commands]]
+id = "core.move"
+title = "移動"
+yomi = "いどう"
+group = "修正"
+workspaces = ["*"]
+when = "selection.any()"
+ctx = true
+
+[[contributes.commands.args]]
+name = "dx"
+type = "number"
+title = "X 方向(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dy"
+type = "number"
+title = "Y 方向(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dz"
+type = "number"
+title = "Z 方向(m)"
+default = 0.0
+
+[[contributes.commands]]
+id = "core.copy"
+title = "複写"
+yomi = "ふくしゃ"
+group = "修正"
+workspaces = ["*"]
+when = "selection.any()"
+ctx = true
+
+[[contributes.commands.args]]
+name = "dx"
+type = "number"
+title = "X 方向(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dy"
+type = "number"
+title = "Y 方向(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dz"
+type = "number"
+title = "Z 方向(m)"
+default = 0.0
+
+[[contributes.commands]]
+id = "core.array"
+title = "配列複写"
+yomi = "はいれつふくしゃ"
+group = "修正"
+workspaces = ["*"]
+when = "selection.any()"
+ctx = true
+
+[[contributes.commands.args]]
+name = "nx"
+type = "integer"
+title = "X 方向の個数(元を含む)"
+default = 1
+minimum = 1
+
+[[contributes.commands.args]]
+name = "ny"
+type = "integer"
+title = "Y 方向の個数(元を含む)"
+default = 1
+minimum = 1
+
+[[contributes.commands.args]]
+name = "nz"
+type = "integer"
+title = "Z 方向の個数(元を含む)"
+default = 1
+minimum = 1
+
+[[contributes.commands.args]]
+name = "dx"
+type = "number"
+title = "X 方向の間隔(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dy"
+type = "number"
+title = "Y 方向の間隔(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dz"
+type = "number"
+title = "Z 方向の間隔(m)"
+default = 0.0
+
+[[contributes.commands]]
+id = "core.mirror"
+title = "鏡像"
+yomi = "きょうぞう"
+group = "修正"
+workspaces = ["*"]
+when = "selection.any()"
+ctx = true
+
+[[contributes.commands.args]]
+name = "axis"
+type = "string"
+title = "鏡の線"
+description = "x は x = at の縦線、y は y = at の横線に対して反転する"
+enum = ["x", "y"]
+default = "x"
+
+[[contributes.commands.args]]
+name = "at"
+type = "number"
+title = "線の位置(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "copy"
+type = "boolean"
+title = "元を残す"
+default = true
+
+[[contributes.commands]]
+id = "core.set"
+title = "プロパティを書き換え"
+yomi = "ぷろぱてぃをかきかえ"
+group = "修正"
+workspaces = ["*"]
+when = "selection.any()"
+
+[[contributes.commands.args]]
+name = "component"
+type = "string"
+title = "component"
+required = true
+
+[[contributes.commands.args]]
+name = "field"
+type = "string"
+title = "欄(a.b)"
+required = true
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値"
+required = true
+
+[[contributes.commands]]
+id = "core.delete"
+title = "削除"
+yomi = "さくじょ"
+group = "修正"
+workspaces = ["*"]
+when = "selection.any()"
+ctx = true
+dialog = false
+
+[[contributes.commands]]
+id = "core.select.by"
+title = "条件で選択"
+yomi = "じょうけんでせんたく"
+group = "選択"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+description = "Wall・Slab・Beam など。空なら問わない"
+enum = ["Level", "Grid", "Wall", "Slab", "Roof", "Opening", "Room", "Column", "Beam", "Brace", "Equipment", "Pipe", "Duct", "Stair", "Pile", "Footing", "Rebar"]
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "レベル"
+ref = "level"
+
+[[contributes.commands.args]]
+name = "category"
+type = "string"
+title = "カテゴリ"
+description = "完全一致"
+
+[[contributes.commands.args]]
+name = "pattern"
+type = "string"
+title = "名前に含む文字"
 
 [[contributes.commands]]
 id = "core.undo"
@@ -64,6 +280,25 @@ ctx = true
 undo = false
 
 [[contributes.commands]]
+id = "core.project"
+title = "工事名・脚注を設定"
+yomi = "こうじめい・きゃくちゅうをせってい"
+group = "図面"
+workspaces = ["*"]
+
+[[contributes.commands.args]]
+name = "title"
+type = "string"
+title = "工事名"
+description = "図面の表題欄に出す"
+
+[[contributes.commands.args]]
+name = "note"
+type = "string"
+title = "脚注"
+description = "図面の左下に出す(座標系・標高の基準など)"
+
+[[contributes.commands]]
 id = "core.measure"
 title = "距離を測る"
 yomi = "きょりをはかる"
@@ -86,6 +321,7 @@ yomi = "ほぞん"
 group = "ファイル"
 workspaces = ["*"]
 undo = false
+dialog = false
 
 [[contributes.commands.args]]
 name = "path"
@@ -128,6 +364,38 @@ description = "開く .dai ファイル。今のモデルは置き換わる"
 required = true
 
 [[contributes.menus]]
+command = "core.new"
+at = "ribbon/*/ファイル"
+
+[[contributes.menus]]
+command = "core.move"
+at = "ribbon/*/修正"
+
+[[contributes.menus]]
+command = "core.copy"
+at = "ribbon/*/修正"
+
+[[contributes.menus]]
+command = "core.array"
+at = "ribbon/*/修正"
+
+[[contributes.menus]]
+command = "core.mirror"
+at = "ribbon/*/修正"
+
+[[contributes.menus]]
+command = "core.set"
+at = "ribbon/*/修正"
+
+[[contributes.menus]]
+command = "core.delete"
+at = "ribbon/*/修正"
+
+[[contributes.menus]]
+command = "core.select.by"
+at = "ribbon/*/選択"
+
+[[contributes.menus]]
 command = "core.undo"
 at = "ribbon/*/編集"
 
@@ -145,6 +413,10 @@ at = "ribbon/*/選択"
 
 [[contributes.menus]]
 command = "core.isolate"
+at = "ribbon/*/表示"
+
+[[contributes.menus]]
+command = "core.project"
 at = "ribbon/*/表示"
 
 [[contributes.menus]]
@@ -166,6 +438,14 @@ at = "ribbon/*/ファイル"
 [[contributes.menus]]
 command = "core.saveas"
 at = "ribbon/*/ファイル"
+
+[[contributes.keybindings]]
+key = "Delete"
+command = "core.delete"
+
+[[contributes.keybindings]]
+key = "Ctrl N"
+command = "core.new"
 
 [[contributes.keybindings]]
 key = "Ctrl S"
@@ -194,3 +474,111 @@ command = "core.select.none"
 [[contributes.keybindings]]
 key = "M"
 command = "core.measure"
+
+[[contributes.commands]]
+id = "view.save"
+title = "ビューを保存"
+yomi = "びゅーをほぞん"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "空なら「ビュー N」。今の視点・表示スタイル・カテゴリの表示・断面を保存する"
+
+[[contributes.commands]]
+id = "view.apply"
+title = "ビューを開く・テンプレートを適用"
+yomi = "びゅーをひらく"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "ビュー"
+ref = "view"
+required = true
+
+[[contributes.commands.args]]
+name = "template"
+type = "boolean"
+title = "テンプレートとして適用"
+description = "オンなら視点は変えず、表示スタイル・カテゴリの表示・断面だけを写す"
+default = false
+
+[[contributes.commands]]
+id = "view.rename"
+title = "ビューの名前を変更"
+yomi = "びゅーのなまえをへんこう"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "ビュー"
+ref = "view"
+required = true
+
+[[contributes.commands.args]]
+name = "to"
+type = "string"
+title = "新しい名前"
+required = true
+
+[[contributes.commands]]
+id = "view.duplicate"
+title = "ビューを複製"
+yomi = "びゅーをふくせい"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "ビュー"
+ref = "view"
+required = true
+
+[[contributes.commands]]
+id = "view.delete"
+title = "ビューを削除"
+yomi = "びゅーをさくじょ"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "ビュー"
+ref = "view"
+required = true
+
+[[contributes.menus]]
+command = "view.save"
+at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "view.apply"
+at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "view.rename"
+at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "view.duplicate"
+at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "view.delete"
+at = "ribbon/*/ビュー"

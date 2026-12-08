@@ -1,0 +1,14 @@
+# ブラケット + CAM(FANUC post・シミュレーション・工程シート)
+new mech
+cmd mech.new {"template": "bracket"}
+cmd cam.setup {}
+cmd cam.tool {"no": 5, "name": "EM-6", "kind": "end_mill", "dia": 6, "flutes": 3, "rpm": 8000, "feed": 800}
+cmd cam.face {"tool": 1}
+cmd cam.pocket {"tool": 2}
+cmd cam.drill {"tool": 3}
+cmd cam.drill {"tool": 4}
+cmd cam.contour {"tool": 2}
+cmd cam.delete {"op": "Op20"}
+cmd cam.sim
+cmd cam.post {"path": "$DATA/vf-bracket.nc"}
+cmd cam.sheet {"path": "$DATA/vf-bracket-sheet.csv"}

@@ -1,0 +1,28 @@
+{
+ "id": "process-pipes",
+ "title": "プロセス配管の拾い(標準)",
+ "building": false,
+ "when": [],
+ "rules": [
+  {
+   "key": "pipe.{sys}",
+   "work": "設備",
+   "name": "{name}",
+   "unit": "m",
+   "origin": "model",
+   "note": "モデル 配管",
+   "agg": {
+    "on": "element",
+    "measure": "length",
+    "kinds": [
+     "pipe"
+    ],
+    "cat": "配管"
+   },
+   "group_by": [
+    "name",
+    "sys"
+   ]
+  }
+ ]
+}

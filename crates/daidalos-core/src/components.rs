@@ -26,6 +26,58 @@ pub enum Kind {
     Equipment,
     Pipe,
     Duct,
+    /// 階段(意匠)
+    Stair,
+    /// RC の杭
+    Pile,
+    /// 基礎(パイルキャップ・独立基礎)
+    Footing,
+    /// 鉄筋・アンカーボルトのまとまり(部材ごと・役割ごとの組)
+    Rebar,
+}
+
+impl Kind {
+    /// 全種類(`ref = "Wall"` のような引数宣言の名前引きに使う)
+    pub const ALL: [Kind; 18] = [
+        Kind::Level,
+        Kind::Grid,
+        Kind::Type,
+        Kind::Wall,
+        Kind::Slab,
+        Kind::Roof,
+        Kind::Opening,
+        Kind::Room,
+        Kind::Column,
+        Kind::Beam,
+        Kind::Brace,
+        Kind::Equipment,
+        Kind::Pipe,
+        Kind::Duct,
+        Kind::Stair,
+        Kind::Pile,
+        Kind::Footing,
+        Kind::Rebar,
+    ];
+}
+
+/// 名前が `別棟` で始まる要素は、主棟とは別の建物(物置・離れなど)として、外形・外壁の集計から外す
+pub const ANNEX_PREFIX: &str = "別棟";
+
+pub fn is_annex(name: &str) -> bool {
+    name.starts_with(ANNEX_PREFIX)
+}
+
+/// 図面の表題欄に出す工事名・脚注を持つ要素のカテゴリ(`core.project` が作る。要素の `Name` が文字列)
+pub const PROJECT_TITLE: &str = "工事情報";
+pub const PROJECT_NOTE: &str = "図面注記";
+
+/// 工事名(`PROJECT_TITLE`)か脚注(`PROJECT_NOTE`)。無ければ空
+pub fn project_text(doc: &crate::Document, category: &str) -> String {
+    doc.query::<(&Category, &Name)>()
+        .iter()
+        .find(|(c, _)| c.0 == category)
+        .map(|(_, n)| n.0.clone())
+        .unwrap_or_default()
 }
 
 /// 要素が属するレベル要素
@@ -81,18 +133,23 @@ pub struct Tint(pub [f32; 4]);
 pub struct Zone(pub Vec<[f64; 2]>);
 
 pub(crate) fn register(doc: &mut crate::Document) {
-    use crate::ComponentInfo as C;
+    use crate::{ComponentInfo as C, Coord};
     use daidalos_units::Unit;
     let r = [
         doc.register::<Name>(C::new("Name", "core")),
         doc.register::<Kind>(C::new("Kind", "core")),
         doc.register::<Level>(C::new("Level", "core")),
         doc.register::<Elevation>(C::new("Elevation", "core").unit(Unit::M).default_value(&Elevation(0.0))),
-        doc.register::<GridLine>(C::new("GridLine", "core").unit(Unit::M)),
+        doc.register::<GridLine>(
+            C::new("GridLine", "core")
+                .unit(Unit::M)
+                .coords(&[("start", Coord::Xy), ("end", Coord::Xy)]),
+        ),
         doc.register::<GridRef>(C::new("GridRef", "core").py_name("grid")),
         doc.register::<Transform>(
             C::new("Transform", "core")
                 .unit(Unit::M)
+                .coords(&[("translation", Coord::Xyz), ("rotation_z", Coord::RotZ)])
                 .default_value(&Transform::default()),
         ),
         doc.register::<TypeRef>(C::new("TypeRef", "core").py_name("type")),
@@ -100,9 +157,21 @@ pub(crate) fn register(doc: &mut crate::Document) {
         doc.register::<Category>(C::new("Category", "core")),
         doc.register::<Visibility>(C::new("Visibility", "core").default_value(&Visibility(true))),
         doc.register::<Tag>(C::new("Tag", "core")),
-        doc.register::<Tint>(C::new("Tint", "core")),
+        doc.register::<Tint>(C::new("Tint", "core").derived()),
     ];
     r.into_iter()
         .collect::<crate::Result<()>>()
         .expect("core の component は重複しない");
+}
+
+/// 種類が `kind` の要素の名前(ID 順)。引数ダイアログの「要素を選ぶ」候補に使う
+pub fn names_of(doc: &crate::Document, kind: Kind) -> Vec<String> {
+    let mut v: Vec<_> = doc
+        .query::<(&crate::ElementId, &Kind, &Name)>()
+        .iter()
+        .filter(|(_, k, _)| **k == kind)
+        .map(|(i, _, n)| (*i, n.0.clone()))
+        .collect();
+    v.sort_by_key(|x| x.0);
+    v.into_iter().map(|x| x.1).collect()
 }

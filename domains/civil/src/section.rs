@@ -38,6 +38,18 @@ fn interp(line: &[P], o: f64) -> f64 {
 
 /// 1 つの測点の横断。地盤は TIN から、中心高は縦断から
 pub fn section(a: &Built, pr: &Profile, co: &Corridor, g: &Surface, s: f64) -> Option<Section> {
+    section_with(a, pr, co, g, s, &[])
+}
+
+/// `walls` = 擁壁の区間 `(起点から, 終点まで, 側 +1 右・-1 左)`。その側は法面の代わりに路肩の端から垂直に地盤まで下りる(上る)
+pub fn section_with(
+    a: &Built,
+    pr: &Profile,
+    co: &Corridor,
+    g: &Surface,
+    s: f64,
+    walls: &[(f64, f64, f64)],
+) -> Option<Section> {
     let zc = elevation(pr, a.sta0 + s)?;
     let (c, th) = a.at(s);
     let mut last = g.z(c[0], c[1]).unwrap_or(zc);
@@ -56,6 +68,10 @@ pub fn section(a: &Built, pr: &Profile, co: &Corridor, g: &Surface, s: f64) -> O
         let e2 = (co.lane + co.shoulder, e1.1 - co.shoulder * 0.04);
         let mut pts = vec![[0.0, zc], [e1.0, e1.1], [e2.0, e2.1]];
         let g2 = gz(side * e2.0);
+        if walls.iter().any(|w| w.2 == side && s >= w.0 - 1e-9 && s <= w.1 + 1e-9) {
+            pts.push([e2.0, g2]);
+            return pts.iter().map(|p| [side * p[0], p[1]]).collect();
+        }
         let cut_side = g2 > e2.1 + 1e-6;
         let (from, slope) = if cut_side {
             if co.ditch > 0.0 {
@@ -125,9 +141,13 @@ pub fn section(a: &Built, pr: &Profile, co: &Corridor, g: &Surface, s: f64) -> O
 
 /// 測点ごとの横断(縦断の範囲だけ)
 pub fn sections(a: &Built, pr: &Profile, co: &Corridor, g: &Surface) -> Vec<Section> {
+    sections_with(a, pr, co, g, &[])
+}
+
+pub fn sections_with(a: &Built, pr: &Profile, co: &Corridor, g: &Surface, walls: &[(f64, f64, f64)]) -> Vec<Section> {
     a.stations()
         .into_iter()
-        .filter_map(|s| section(a, pr, co, g, s))
+        .filter_map(|s| section_with(a, pr, co, g, s, walls))
         .collect()
 }
 

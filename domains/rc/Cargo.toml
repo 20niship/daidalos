@@ -1,0 +1,21 @@
+[package]
+name = "daidalos-rc"
+description = "RC 躯体 dd.rc: RC 柱・梁・杭・基礎・地下外壁・耐圧盤・山留め、実形状の配筋(主筋・帯筋・あばら筋・スラブ筋・壁筋)と数量"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-rebar = { workspace = true }
+daidalos-arch = { workspace = true }
+daidalos-struct = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

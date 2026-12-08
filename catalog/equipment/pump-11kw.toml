@@ -1,0 +1,21 @@
+# 設備カタログ: プロセスポンプ 11kW(プラントの回転機)
+id = "pump-11kw"
+name = "プロセスポンプ 11kW"
+role = "transport"
+size = [1.9, 0.75, 0.9]
+mass = 450
+power = 11.0
+
+[clearance]
+front = 1.2
+back = 0.6
+side = 0.8
+
+[cycle]
+mean = 0
+sd = 0
+
+[[connections]]
+kind = "electric"
+pos = [0.75, 0.0]
+dia = 0

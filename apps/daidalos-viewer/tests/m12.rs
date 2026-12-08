@@ -51,7 +51,8 @@ fn ブラケットがフィーチャツリーから作られ_パラメータ変�
     assert!((b.size()[0] - 80.0).abs() < 1e-3);
     // 作れない編集は拒否して元のまま
     let n = app.undo_count();
-    app.run_line(r#"cmd mech.param {"name": "R", "value": 40}"#).unwrap();
+    app.run_line(r#"cmd mech.param {"name": "R", "value": 40}"#)
+        .unwrap_err();
     assert_eq!(app.undo_count(), n, "{}", app.status);
 }
 
@@ -84,8 +85,8 @@ fn 三面図_step_dpt_が出る() {
         "{}",
         app.status
     );
-    app.run_line("cmd mech.fea").unwrap();
-    assert!(app.status.contains("未実装"), "{}", app.status);
+    let e = app.run_line("cmd mech.fea").unwrap_err();
+    assert!(e.contains("未実装"), "{e}");
 }
 
 #[test]
@@ -113,7 +114,7 @@ fn 拘束_抑制_パーツの終わり() {
     let n = app.undo_count();
     app.run_line(r#"cmd mech.rollback {}"#).unwrap();
     app.run_line(r#"cmd mech.constraint {"sketch": "S", "type": "distance", "a": 0, "b": 3, "value": "50"}"#)
-        .unwrap();
+        .unwrap_err();
     assert!(app.undo_count() <= n + 1);
 }
 

@@ -1,0 +1,10 @@
+code,name,start,end,rule
+T01,基礎・防油堤,2027-04-05,2027-05-21,Equipment:基礎*|Equipment:リング基礎*|Equipment:防油堤 床*|Wall:防油堤*
+T02,電気室(躯体・盤),2027-05-10,2027-06-25,Wall:電気室*|Equipment:電気室*|Equipment:盤*|Equipment:変圧器*
+T03,パイプラック 建方,2027-05-24,2027-06-25,Column:柱 RC1|Beam:梁 RB1|Beam:梁 RB2|Brace:ブレース BR2
+T04,主架構 建方,2027-06-01,2027-07-16,Column|Beam|Brace
+T05,塔・槽・熱交換器 据付,2027-07-12,2027-08-27,Equipment:column *|Equipment:reactor *|Equipment:tank *|Equipment:hx *|Equipment:hdrum *|Equipment:鏡板*|Equipment:スカート*|Equipment:サドル*|Equipment:チャンネル*|Equipment:フランジ *|Equipment:ノズル*|Equipment:屋根*|Equipment:脚*|Equipment:攪拌*
+T06,ポンプ・圧縮機 据付,2027-08-02,2027-09-10,Equipment:プロセスポンプ*|Equipment:往復圧縮機*|Equipment:ケーシング*|Equipment:電動機*|Equipment:シリンダ*|Equipment:クランク*
+T07,階段・梯子・手摺・床,2027-07-26,2027-09-17,Equipment:グレーチング*|Equipment:手摺*|Equipment:階段*|Equipment:踏板*|Equipment:梯子*|Equipment:幅木*|Equipment:PL-*|Equipment:ブリッジ*
+T08,配管 製作・取付,2027-08-30,2027-11-12,Pipe|Equipment:エルボ*|Equipment:ティー*|Equipment:弁*|Equipment:サポート*|Equipment:ガイド*
+T09,電気・計装,2027-10-04,2027-12-03,Equipment:ケーブルラック*|Equipment:ラック支持*|Equipment:計器*

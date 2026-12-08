@@ -1,0 +1,146 @@
+{
+ "id": "factory-building",
+ "title": "工場建屋の拾い(既定)",
+ "building": true,
+ "fallback": true,
+ "when": [],
+ "rules": [
+  {
+   "key": "ext.wall",
+   "work": "外装",
+   "name": "ALC 外壁 t100",
+   "unit": "m²",
+   "origin": "model",
+   "note": "モデル 壁 {w.n} 面",
+   "vars": {
+    "w": {
+     "on": "element",
+     "measure": "wall_area",
+     "kinds": [
+      "wall"
+     ]
+    },
+    "o": {
+     "on": "element",
+     "measure": "size_area",
+     "kinds": [
+      "opening"
+     ]
+    }
+   },
+   "expr": "w-o"
+  },
+  {
+   "key": "ext.shutter",
+   "work": "外装",
+   "name": "シャッター {sw}×{sh}",
+   "unit": "基",
+   "origin": "model",
+   "note": "モデル 開口",
+   "agg": {
+    "on": "element",
+    "measure": "count",
+    "kinds": [
+     "opening"
+    ]
+   },
+   "group_by": [
+    "sw",
+    "sh"
+   ]
+  },
+  {
+   "key": "roof.main",
+   "work": "屋根",
+   "name": "折板屋根+断熱",
+   "unit": "m²",
+   "origin": "derived",
+   "note": "柱の外形から導出",
+   "vars": {
+    "x0": {
+     "on": "element",
+     "measure": "min_x",
+     "kinds": [
+      "column"
+     ]
+    },
+    "x1": {
+     "on": "element",
+     "measure": "max_x",
+     "kinds": [
+      "column"
+     ]
+    },
+    "y0": {
+     "on": "element",
+     "measure": "min_y",
+     "kinds": [
+      "column"
+     ]
+    },
+    "y1": {
+     "on": "element",
+     "measure": "max_y",
+     "kinds": [
+      "column"
+     ]
+    }
+   },
+   "expr": "(x1-x0)*(y1-y0)"
+  },
+  {
+   "key": "base.footing",
+   "work": "躯体",
+   "name": "独立基礎",
+   "unit": "箇所",
+   "origin": "derived",
+   "note": "柱から導出",
+   "agg": {
+    "on": "element",
+    "measure": "count",
+    "kinds": [
+     "column"
+    ]
+   }
+  },
+  {
+   "key": "base.slab",
+   "work": "躯体",
+   "name": "土間コンクリート t200",
+   "unit": "m³",
+   "origin": "derived",
+   "note": "床面積 × 厚さ",
+   "vars": {
+    "x0": {
+     "on": "element",
+     "measure": "min_x",
+     "kinds": [
+      "column"
+     ]
+    },
+    "x1": {
+     "on": "element",
+     "measure": "max_x",
+     "kinds": [
+      "column"
+     ]
+    },
+    "y0": {
+     "on": "element",
+     "measure": "min_y",
+     "kinds": [
+      "column"
+     ]
+    },
+    "y1": {
+     "on": "element",
+     "measure": "max_y",
+     "kinds": [
+      "column"
+     ]
+    }
+   },
+   "expr": "(x1-x0)*(y1-y0)*0.2"
+  }
+ ]
+}

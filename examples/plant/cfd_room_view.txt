@@ -1,0 +1,2 @@
+# 電気室の室温の断面(解析の後に流す)
+cmd cfd.contour {"quantity": "temp", "z": 1.5}

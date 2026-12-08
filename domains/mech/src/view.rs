@@ -48,7 +48,13 @@ pub fn side_panel(doc: &Document) -> Value {
         } else {
             f.f.label()
         };
-        tree.push(json!({"type": "tree", "label": format!("{mark} {}  ({what})", f.name)}));
+        // 右クリック: 抑制・ロールバック・順序・削除(フィーチャ名を引数にして実行する)
+        let a = |id: &str| format!("{id} {}", json!({"feature": f.name}));
+        tree.push(json!({"type": "tree", "label": format!("{mark} {}  ({what})", f.name), "menu": [
+            {"label": if f.suppressed { "抑制を解除" } else { "抑制" }, "command": format!("mech.suppress {}", json!({"feature": f.name, "off": f.suppressed}))},
+            {"label": "ここまでロールバック", "command": format!("mech.rollback {}", json!({"after": f.name}))},
+            {"label": "削除", "command": a("mech.delete")},
+        ]}));
     }
     if part.rollback.is_none() {
         tree.push(json!({"type": "tree", "label": "━━ パーツの終わり ━━"}));
@@ -56,11 +62,14 @@ pub fn side_panel(doc: &Document) -> Value {
     let rows: Vec<Vec<String>> = part
         .params
         .iter()
-        .map(|p| vec![format!("{} {}", p.name, p.note), format!("{} mm", p.value)])
+        .map(|p| vec![format!("{} {}", p.name, p.note), format!("{}", p.value)])
         .collect();
+    // 値の欄はその場で書き換えられる(`mech.param`)
+    let row_args: Vec<Value> = part.params.iter().map(|p| json!({"name": p.name})).collect();
     json!({"type": "section", "title": part.name.clone(), "children": [
         {"type": "tree", "label": format!("{}({} フィーチャ)", part.name, part.features.len()), "children": tree},
-        {"type": "section", "title": "パラメータ", "children": [{"type": "kv", "rows": rows}]},
+        {"type": "section", "title": "パラメータ(mm)", "children": [{"type": "table", "columns": ["名前", "値"], "rows": rows,
+            "edit": {"command": "mech.param", "args": [null, "value"], "row_args": row_args}}]},
         {"type": "button", "label": "三面図", "command": "mech.drawing"},
         {"type": "button", "label": "部品の情報", "command": "mech.info"},
     ]})

@@ -1,0 +1,2 @@
+# 施工図 plan:RF を画面に出す
+cmd plant.sheet {"key": "plan:RF"}

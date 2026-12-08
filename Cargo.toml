@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "tools/*", "domains/arch", "domains/factory", "domains/civil", "domains/pointcloud", "domains/construct", "domains/struct", "domains/qto", "domains/elec", "domains/mep", "domains/env", "domains/cfd", "domains/render", "domains/mech", "domains/cam"]
+members = ["crates/*", "apps/*", "tools/*", "domains/arch", "domains/factory", "domains/civil", "domains/pointcloud", "domains/construct", "domains/struct", "domains/qto", "domains/elec", "domains/mep", "domains/env", "domains/cfd", "domains/render", "domains/mech", "domains/cam", "domains/plant", "domains/rc", "domains/drawing", "domains/core-edit"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,14 +15,15 @@ daidalos-dag = { path = "crates/daidalos-dag" }
 daidalos-geom = { path = "crates/daidalos-geom" }
 daidalos-store = { path = "crates/daidalos-store" }
 daidalos-testkit = { path = "crates/daidalos-testkit" }
+daidalos-rebar = { path = "crates/daidalos-rebar" }
 daidalos-command = { path = "crates/daidalos-command" }
 daidalos-job = { path = "crates/daidalos-job" }
 daidalos-contrib = { path = "crates/daidalos-contrib" }
 daidalos-view = { path = "crates/daidalos-view" }
 daidalos-render = { path = "crates/daidalos-render" }
-daidalos-shell = { path = "crates/daidalos-shell" }
+daidalos-shell = { path = "apps/daidalos-shell" }
 daidalos-declui = { path = "crates/daidalos-declui" }
-daidalos-py = { path = "crates/daidalos-py" }
+daidalos-py = { path = "apps/daidalos-py" }
 daidalos-io = { path = "crates/daidalos-io" }
 daidalos-arch = { path = "domains/arch" }
 daidalos-factory = { path = "domains/factory" }
@@ -37,7 +38,11 @@ daidalos-civil = { path = "domains/civil" }
 daidalos-pointcloud = { path = "domains/pointcloud" }
 daidalos-construct = { path = "domains/construct" }
 daidalos-mech = { path = "domains/mech" }
+daidalos-rc = { path = "domains/rc" }
+daidalos-drawing = { path = "domains/drawing" }
+daidalos-core-edit = { path = "domains/core-edit" }
 daidalos-cam = { path = "domains/cam" }
+daidalos-plant = { path = "domains/plant" }
 
 # CAD カーネル(SolidCore)。タグ固定。理由は docs/design/architecture.md
 solidcraft-kernel = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.55.0" }

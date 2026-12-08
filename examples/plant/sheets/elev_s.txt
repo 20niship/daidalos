@@ -1,0 +1,2 @@
+# 施工図 elev:s を画面に出す
+cmd plant.sheet {"key": "elev:s"}

@@ -8,7 +8,8 @@
 mod manifest;
 
 pub use manifest::{
-    CommandDef, Contributes, InspectorDef, KeyDef, Manifest, ManifestError, MenuDef, PanelDef, WorkspaceDef,
+    CommandDef, Contributes, InspectorDef, KeyDef, Manifest, ManifestError, MenuDef, PanelDef, WorkflowDef,
+    WorkflowStep, WorkspaceDef,
 };
 
 use std::collections::{BTreeMap, HashMap};
@@ -343,6 +344,7 @@ impl Host {
                     tier: m.tier,
                     plugin: m.id.clone(),
                     job: c.job,
+                    dialog: c.dialog,
                 };
                 self.registry.add(cmd).expect("ID の重複は上で除いた");
             }
@@ -422,6 +424,12 @@ impl Host {
     pub fn inspectors(&self) -> Vec<(&str, &InspectorDef)> {
         self.enabled()
             .flat_map(|p| p.manifest.contributes.inspectors.iter().map(move |m| (p.id(), m)))
+            .collect()
+    }
+
+    pub fn workflows(&self) -> Vec<&WorkflowDef> {
+        self.enabled()
+            .flat_map(|p| p.manifest.contributes.workflows.iter())
             .collect()
     }
 

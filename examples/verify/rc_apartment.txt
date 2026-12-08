@@ -1,0 +1,64 @@
+# RC 集合住宅: 地下階・基礎(山留め・地下外壁・耐圧盤・基礎梁・杭)、RC 柱梁、壁・スラブ・屋根・建具・室、空調ダクト・配管・電気と干渉、配筋と数量
+new arch
+cmd arch.wall {"x0": 0, "y0": 0, "x1": 10, "y1": 0, "type": "RC200"}
+cmd arch.wall {"x0": 10, "y0": 0, "x1": 10, "y1": 8, "type": "RC200"}
+cmd arch.wall {"x0": 10, "y0": 8, "x1": 0, "y1": 8, "type": "RC200"}
+cmd arch.wall {"x0": 0, "y0": 8, "x1": 0, "y1": 0, "type": "RC200"}
+cmd arch.wall {"x0": 5, "y0": 0, "x1": 5, "y1": 8, "type": "CB150", "category": "戸境壁"}
+cmd arch.wall {"x0": 0, "y0": 4, "x1": 5, "y1": 4, "type": "ALC100", "category": "間仕切り"}
+cmd arch.wall {"x0": 5, "y0": 4, "x1": 10, "y1": 4, "type": "ALC100", "category": "間仕切り"}
+cmd arch.slab {"points": "0,0 10,0 10,8 0,8", "thickness": 0.2, "level": "1FL", "name": "床"}
+cmd arch.roof {"kind": "Gable", "points": "-0.5,-0.5 10.5,-0.5 10.5,8.5 -0.5,8.5", "slope": 0.2, "level": "RFL", "name": "屋根"}
+select 壁 1
+# --- 地下階・基礎(根切り 3.0 m、山留め、地下外壁、耐圧盤、基礎梁、場所打ち杭 + パイルキャップ、地下柱)
+cmd rc.basement {"depth": 3.0, "foundation": "pile", "pile_dia": 0.8, "pile_len": 18}
+# --- 地上階の RC 柱梁(柱 0.6x0.6、大梁 0.4x0.7 天端 3.0 m、中央に小梁)
+cmd rc.column {"at": "X1/YA", "base": 0, "top": 3.0}
+cmd rc.column {"at": "X2/YA", "base": 0, "top": 3.0}
+cmd rc.column {"at": "X1/YB", "base": 0, "top": 3.0}
+cmd rc.column {"at": "X2/YB", "base": 0, "top": 3.0}
+cmd rc.column {"at": "5,0", "base": 0, "top": 3.0, "b": 0.5, "d": 0.5}
+cmd rc.column {"at": "5,8", "base": 0, "top": 3.0, "b": 0.5, "d": 0.5}
+cmd rc.beam {"start": "X1/YA", "end": "5,0", "b": 0.4, "d": 0.7}
+cmd rc.beam {"start": "5,0", "end": "X2/YA", "b": 0.4, "d": 0.7}
+cmd rc.beam {"start": "X1/YB", "end": "5,8", "b": 0.4, "d": 0.7}
+cmd rc.beam {"start": "5,8", "end": "X2/YB", "b": 0.4, "d": 0.7}
+cmd rc.beam {"start": "X1/YA", "end": "X1/YB", "b": 0.4, "d": 0.7}
+cmd rc.beam {"start": "X2/YA", "end": "X2/YB", "b": 0.4, "d": 0.7}
+cmd rc.beam {"start": "5,0", "end": "5,8", "b": 0.3, "d": 0.6}
+cmd arch.opening {"offset": 1.0, "width": 1.8, "height": 1.2, "sill": 0.9, "kind": "Window"}
+select 壁 1
+cmd arch.opening {"offset": 6.5, "width": 1.8, "height": 1.2, "sill": 0.9, "kind": "Window"}
+select 壁 3
+cmd arch.door {"offset": 2.0}
+select 壁 3
+cmd arch.door {"offset": 7.0}
+cmd arch.room {"name": "住戸A"}
+select 壁 1
+cmd arch.finish {"inner": "PB+クロス", "outer": "吹付タイル"}
+cmd arch.schedule
+# --- 空調・設備・電気(躯体の梁下 2.2 m に幹線、梁を貫通する枝 1 本は干渉として出る)
+cmd mep.terminal {"role": "ahu", "x": 1.2, "y": 4, "z": 2.0, "flow": 0, "system": "SA-1", "esp": 300}
+cmd mep.duct {"start": "1.2,4,2.0", "end": "2.5,4,2.0", "system": "SA-1", "width": 400, "height": 250}
+cmd mep.duct {"start": "2.5,4,2.0", "end": "4.2,4,2.0", "system": "SA-1", "width": 400, "height": 250}
+cmd mep.duct {"start": "4.2,4,2.0", "end": "7.5,4,2.0", "system": "SA-1", "width": 300, "height": 250}
+cmd mep.duct {"start": "7.5,4,2.0", "end": "8.8,4,2.0", "system": "SA-1", "width": 300, "height": 250}
+cmd mep.duct {"start": "2.5,4,2.0", "end": "2.5,1,2.0", "system": "SA-1", "width": 250, "height": 200}
+cmd mep.terminal {"role": "supply", "x": 2.5, "y": 1, "z": 2.0, "flow": 400, "system": "SA-1"}
+cmd mep.duct {"start": "7.5,4,2.0", "end": "7.5,7,2.0", "system": "SA-1", "width": 250, "height": 200}
+cmd mep.terminal {"role": "supply", "x": 7.5, "y": 7, "z": 2.0, "flow": 400, "system": "SA-1"}
+cmd mep.terminal {"role": "supply", "x": 8.8, "y": 4, "z": 2.0, "flow": 400, "system": "SA-1"}
+cmd mep.pipe {"start": "0.8,1,1.9", "end": "0.8,7,1.9", "system": "CW", "diameter": 50, "name": "冷温水管"}
+cmd mep.pipe {"start": "9.2,1,1.9", "end": "9.2,7,1.9", "system": "CW", "diameter": 40, "name": "給水管"}
+cmd mep.pipe {"start": "0.8,5.5,1.9", "end": "9.2,5.5,2.9", "system": "CW", "diameter": 40, "name": "排水管(梁貫通)"}
+cmd el.place {"type": "transformer", "name": "TR1", "kva": 100, "x": 4.5, "y": 1, "z": 0.0}
+cmd mep.size {"system": "SA-1"}
+cmd mep.clash
+# --- 配筋(柱主筋・帯筋、梁主筋・あばら筋、スラブ筋、壁筋、地下外壁・基礎梁)と数量
+cmd rc.rebar
+cmd qto.take
+cmd qto.price
+cmd arch.sectionview {"x0": 5, "y0": -2, "x1": 5, "y1": 10}
+cmd io.ifc {"path": "$DATA/vf-apt.ifc"}
+cmd io.gltf {"path": "$DATA/vf-apt.glb"}
+cmd io.dxf {"path": "$DATA/vf-apt.dxf", "scale": 100}

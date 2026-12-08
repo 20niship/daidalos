@@ -68,6 +68,7 @@ name = "boundary"
 type = "string"
 title = "敷地境界"
 description = "x0,y0,x1,y1(矩形)か x,y;x,y;…(凸多角形)"
+pick = "rect"
 
 [[contributes.commands.args]]
 name = "hour"

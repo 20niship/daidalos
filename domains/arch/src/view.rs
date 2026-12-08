@@ -70,14 +70,51 @@ pub fn schedule_table(doc: &Document) -> (Vec<String>, Vec<Vec<String>>) {
     (["符号", "種類", "寸法 mm", "数量"].map(String::from).to_vec(), rows)
 }
 
-const INK: [f32; 4] = [0.11, 0.13, 0.15, 1.0];
+/// 建具表の行ごとの建具の要素 ID(`schedule_table` と同じ並び)
+pub fn schedule_ids(doc: &Document) -> Vec<Vec<u64>> {
+    let mut v: Vec<(usize, i64, i64, String, u64)> = doc
+        .query::<(&ElementId, &OpeningDef)>()
+        .iter()
+        .map(|(i, o)| {
+            (
+                o.kind as usize,
+                (o.width * 1e3).round() as i64,
+                (o.height * 1e3).round() as i64,
+                o.mark.clone(),
+                i.0,
+            )
+        })
+        .collect();
+    v.sort();
+    let mut rows: Vec<Vec<u64>> = Vec::new();
+    let mut last: Option<(usize, i64, i64)> = None;
+    for x in v {
+        if last == Some((x.0, x.1, x.2)) {
+            rows.last_mut().expect("直前の行").push(x.4);
+        } else {
+            rows.push(vec![x.4]);
+            last = Some((x.0, x.1, x.2));
+        }
+    }
+    rows
+}
+
+/// 画面の配色が差し替えるので、`daidalos_view::plan::INK`(0x1d2126)と完全に同じ値にする
+const INK: [f32; 4] = [29.0 / 255.0, 33.0 / 255.0, 38.0 / 255.0, 1.0];
 const ROOM: [f32; 4] = [0.62, 0.78, 0.95, 0.35];
 
 /// 平面図に重ねる項目。室(塗り・名前・面積)を壁の下に、建具の記号(ドアの開き・符号)を壁の上に置く。`scale` は縮尺の分母
-pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
+/// 要素が `elevation` のレベルに載っているか(レベルのない要素はどの階にも出す)
+fn on_level(doc: &Document, id: ElementId, elevation: f64) -> bool {
+    doc.get::<daidalos_core::components::Level>(id)
+        .and_then(|l| doc.get::<daidalos_core::components::Elevation>(l.0))
+        .is_none_or(|e| (e.0 - elevation).abs() < 1e-6)
+}
+
+pub fn plan_items(doc: &Document, scale: f64, elevation: f64) -> (Vec<Item>, Vec<Item>) {
     let mm = scale / 1000.0;
     let (mut under, mut over) = (Drawing::default(), Drawing::default());
-    for (id, name, area, _, _) in rooms(doc) {
+    for (id, name, area, _, _) in rooms(doc).into_iter().filter(|r| on_level(doc, r.0, elevation)) {
         let Some(r) = doc.get::<RoomDef>(id) else { continue };
         under.fill(Some(id), ROOM, vec![r.boundary.clone()]);
         let n = r.boundary.len() as f64;
@@ -96,6 +133,9 @@ pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
     }
     for (id, o) in doc.query::<(&ElementId, &OpeningDef)>().iter() {
         let Some(w) = doc.get::<WallDef>(o.host) else { continue };
+        if !on_level(doc, o.host, elevation) {
+            continue;
+        }
         let l = w.length().max(1e-9);
         let d = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
         let n = [-d[1], d[0]];
@@ -209,8 +249,11 @@ pub fn panel(doc: &Document) -> Value {
             "columns": ["室名", "面積 m²", "周長 m", "天井高 m"],
             "rows": rs.iter().map(|r| vec![r.1.clone(), format!("{:.2}", r.2), format!("{:.1}", r.3), format!("{:.1}", r.4)]).collect::<Vec<_>>()}]}));
     }
+    // 寸法の列は書き換えられる(同じ寸法の建具をまとめて変える)。行の建具を選んで `arch.edit` を実行する
+    let select = schedule_ids(doc);
     ch.push(
-        json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows}]}),
+        json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows,
+        "edit": {"command": "arch.edit", "args": [null, null, "dim", null], "select": select}}]}),
     );
     json!({"type": "section", "title": "意匠", "children": ch})
 }

@@ -1,0 +1,32 @@
+# 鉄骨造オフィス(10m x 8m、2 スパン相当)。外周はカーテンウォール(LGS100 を薄壁で代用)、柱梁・ブレース・屋根・建具・室・仕上
+new arch
+cmd arch.wall {"x0": 0, "y0": 0, "x1": 10, "y1": 0, "type": "LGS100", "height": 3, "category": "カーテンウォール"}
+cmd arch.wall {"x0": 10, "y0": 0, "x1": 10, "y1": 8, "type": "LGS100", "height": 3, "category": "カーテンウォール"}
+cmd arch.wall {"x0": 10, "y0": 8, "x1": 0, "y1": 8, "type": "LGS100", "height": 3, "category": "カーテンウォール"}
+cmd arch.wall {"x0": 0, "y0": 8, "x1": 0, "y1": 0, "type": "LGS100", "height": 3, "category": "カーテンウォール"}
+cmd arch.wall {"x0": 5, "y0": 0, "x1": 5, "y1": 8, "type": "ALC100", "height": 3, "category": "内壁"}
+cmd arch.slab {"points": "0,0 10,0 10,8 0,8", "thickness": 0.2, "level": "1FL", "name": "床1FL"}
+cmd arch.roof {"kind": "Flat", "points": "-0.3,-0.3 10.3,-0.3 10.3,8.3 -0.3,8.3", "level": "RFL", "name": "屋根"}
+cmd struct.column {"at": "X1/YA", "section": "□-300×300×12"}
+cmd struct.column {"at": "X2/YA", "section": "□-300×300×12"}
+cmd struct.column {"at": "X1/YB", "section": "□-300×300×12"}
+cmd struct.column {"at": "X2/YB", "section": "□-300×300×12"}
+cmd struct.beam {"start": "X1/YA@RFL", "end": "X2/YA@RFL", "section": "H-400×200"}
+cmd struct.beam {"start": "X1/YB@RFL", "end": "X2/YB@RFL", "section": "H-400×200"}
+cmd struct.beam {"start": "X1/YA@RFL", "end": "X1/YB@RFL", "section": "H-400×200"}
+cmd struct.beam {"start": "X2/YA@RFL", "end": "X2/YB@RFL", "section": "H-400×200"}
+cmd struct.brace {"start": "X1/YA@1FL", "end": "X2/YA@RFL"}
+select 壁 1
+cmd arch.opening {"offset": 5.0, "width": 8.0, "height": 2.4, "sill": 0.6, "kind": "Window", "name": "W1"}
+select 壁 5
+cmd arch.door {"offset": 3.0}
+cmd arch.room {"name": "執務室"}
+cmd struct.loads {"dead": 0.6, "live": 0.4}
+cmd struct.frame
+cmd struct.check
+cmd qto.take
+cmd qto.price
+cmd arch.schedule
+cmd io.ifc {"path": "$DATA/vf-office.ifc"}
+cmd io.gltf {"path": "$DATA/vf-office.glb"}
+cmd io.dxf {"path": "$DATA/vf-office.dxf", "scale": 100}

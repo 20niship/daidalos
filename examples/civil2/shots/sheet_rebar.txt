@@ -1,0 +1,2 @@
+# 画面確認用: rebar の図面を出す
+cmd civil.sheet {"kind": "rebar"}

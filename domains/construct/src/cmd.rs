@@ -414,7 +414,12 @@ fn clash(cx: &mut Exec) -> R {
     }
     let tol = num(cx, "tol_mm").unwrap_or(5.0);
     let ex = text(cx, "exclude").unwrap_or_else(|| DEFAULT_EXCLUDE.into());
-    let hits = clashes(cx.doc(), tol, &ex);
+    let mut hits = clashes(cx.doc(), tol, &ex);
+    // `only`(名前のワイルドカード)があれば、その名前の要素が絡む干渉だけ(重機 × 構造物など)
+    if let Some(pat) = text(cx, "only") {
+        let doc = cx.doc();
+        hits.retain(|h| glob(&pat, &name_of(doc, h.a)) || glob(&pat, &name_of(doc, h.b)));
+    }
     let old: Vec<(ElementId, Clash)> = cx
         .doc()
         .query::<(&ElementId, &Clash)>()

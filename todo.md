@@ -572,7 +572,7 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
   - Arrow: arrow-rs 60 の `RecordBatch` を pyarrow に渡せる(`pyo3-arrow` などの crate の版が arrow 60 に合うか。合わなければ Arrow C Data Interface を自前で書く)
   - 自由スレッド版(3.14t)は対象外にして記録だけ残す
 
-#### M6.1 API(A と C で共有)(`python/daidalos/`、`crates/daidalos-py`)
+#### M6.1 API(A と C で共有)(`python/daidalos/`、`apps/daidalos-py`)
 
 - [x] パッケージ構成: `daidalos/__init__.py`(公開 API)、`_native`(PyO3、Rust)、`_rpc`(B・ノートブック用)、`py.typed`(一部: `_rpc` は B(別プロセス)で。`daidalos/_native`・`_core`・`_model`・`_host`・`_console`・`macro`・`stubs`・`py.typed` ができた)
 - [x] `dd.active()`(アプリ内)、`dd.open(path)`(C)、`doc.save()`。`daidalos-store` を使う。開けない版・壊れたファイルは Rust のエラーから例外へ(一部: `dd.new()` / `dd.open(path, plugin_dirs=)` もある。開けない版・壊れたファイルは `DaidalosError`)
@@ -602,7 +602,7 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 - [x] ドキュメントへの変更はコマンドキュー経由。UI スレッドがフレームごとにキューを処理して `execute` を呼ぶ。Python スレッドは結果が戻るまで待つ(タイムアウトあり)
 - [x] 中断: 実行中のコードを止める(`PyErr_SetInterrupt` 相当。KeyboardInterrupt を投げる)。止まらないコードは別の保険として 30 秒でプロセスを諦めるのではなく、ペインに「応答なし。強制終了で Python を再起動」を出す(一部: KeyboardInterrupt を投げるところまで。止まらないコードの「強制終了で再起動」は未)
 - [x] 下部ペインのコンソールとつなぐ(M5.6): サンプル選択、コード入力欄、実行(Ctrl Enter)、出力、起動状態、中断ボタン(`py.console` でペインを開く)
-- [x] モックの Python サンプル 4 本を `examples/scripts/` に置き、`dd` で書き直す。すべて動かす
+- [x] モックの Python サンプル 4 本を `apps/daidalos-shell/samples/` に置き、`dd` で書き直す。すべて動かす
   - 1 クエリと集計 / 2 トランザクションで変更(1 つの Undo) / 3 コマンドを登録(パレットとリボンに出る) / 4 選択への処理
 - [x] マクロ記録(`py.record`): 記録中は `Document::oplog()` に積まれる `OpRecord`(コマンド ID・引数・発行元)を Python コードに変換して出力する(一部: 保存先は cwd の `scripts/macro.py`(`$project/scripts` は未)。`py.record` のボタンで開始・終了)
   - 変換規則: コマンド 1 つ → `dd.run("id", **args)` の 1 行。`py.tx` の Tx は `with doc.transaction(...)` のブロックに戻す
@@ -645,7 +645,7 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 
 - [x] `docs/python.md`: 3 形態の使い分け、API の一覧(上の M6.1 の 1 行ずつ)、サンプル 4 本、プラグイン作者向けの最小例(`plugin.toml` + `beam_opt.py`)。画像は置かない(一部: API・プラグインの最小例・サンプル・性能・未実装)
 - [x] `docs/design/architecture.md` の Python の節に、Backend 切り替え・コマンドキュー・Arrow 共有メモリの決定事項を足す
-- [x] §7 の性能予算に追記して計測する(`crates/daidalos-py/benches` と `python/bench/`)(一部: `python/` の pytest の中の計測と手元の実測を `docs/python.md` に。`crates/daidalos-py/benches` と `python/bench/` は未)
+- [x] §7 の性能予算に追記して計測する(`apps/daidalos-py/benches` と `python/bench/`)(一部: `python/` の pytest の中の計測と手元の実測を `docs/python.md` に。`apps/daidalos-py/benches` と `python/bench/` は未)
   - 10 万要素の `Beam` 列を `doc.query` → numpy: 目標 50 ms 以内(コピーなしなら数 ms)
   - RPC の往復(空コマンド): 目標 2 ms 以内
   - Snapshot の Arrow 書き出し(10 万要素・3 component): 目標 100 ms 以内。増分は変わった component だけ
@@ -664,7 +664,7 @@ M9〜M13 は M8 の後なら並行して進められる。M12(機械・CAM)は�
 リスク: (1) arrow-rs 60 と PyO3 用の Arrow 連携 crate の版の食い違い(スパイクで確認、最悪は C Data Interface を自前で書く)、(2) 組み込みの libpython のリンクと uv の Python の見つけ方(OS 差)、(3) Windows の名前付きパイプと `mmap`、(4) `unsafe_code = "forbid"` との両立(クレート単位で外す)、(5) 中断できない Python コード(プロセスの再起動で割り切る)
 
 - 完了条件
-  - [x] モックのサンプル 1〜4 がアプリ内コンソール(A)で動き、2 は 1 つの Undo になる(`crates/daidalos-py/tests/embedded.rs` と実機の画面で確認)
+  - [x] モックのサンプル 1〜4 がアプリ内コンソール(A)で動き、2 は 1 つの Undo になる(`apps/daidalos-py/tests/embedded.rs` と実機の画面で確認)
   - [x] サンプル 3 で登録したコマンドが、パレットと工場ワークスペースのリボンに並ぶ(ボタンから実行して 1 つの Undo になるのを画面で確認)
   - [ ] (一部: wheel は未。`just py-build` した拡張で `dd.open` → numpy 配列は取れる。`.dai` は `dd._native.write_factory2` で生成)`pip install` した wheel(C)で `dd.open("examples/factory2/factory2.dai")`(`tools/gen-factory2` で生成)からクエリでき、numpy 配列が取れる
   - [ ] (一部: 同じプロセスの `PyLoader` で、ジョブ → 確認 → 適用 → 1 つの Undo は通る。別プロセス・kill は未)`acme-beam-opt`(B)が別プロセスで動き、最適化の ChangeSet が確認してから適用でき、1 つの Undo で戻る。プロセスを kill してもホストは落ちず、次の呼び出しで再起動する
@@ -742,7 +742,7 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 
 | 担当 | 内容 | 作業場所 | ブランチ | 主に触る場所 |
 |---|---|---|---|---|
-| A | M6 Python | `daidalos1` | `feat/m6-python` | `crates/daidalos-py`、`python/` |
+| A | M6 Python | `daidalos1` | `feat/m6-python` | `apps/daidalos-py`、`python/` |
 | C | M8.1 意匠 + M8.2 工場 | `daidalos2` | `feat/m8-arch-factory` | `domains/arch`、`domains/factory`、`catalog/` |
 | D | M8.3 入出力 + M8.4 サンプル | `daidalos3` | `feat/m8-io` | `crates/daidalos-io`、`tools/` |
 
@@ -1214,7 +1214,7 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 ### 現状の課題
 
 - **意匠・工場(M8.1/M8.2)は割り切りがある。** 壁を動かしても開口の形状は追従しない。`fac.clear` の柱・壁との干渉は AABB 判定で、M2 の干渉モジュールは使っていない。保守エリアの 3D 表示は斜線。断面図は壁・開口の切断面だけ。DES は直列ラインのみ。
-- **UI シェル(M5)はデスクトップ版(`apps/daidalos-desktop`)にある。** リボン・パレット・サイドパネル・インスペクタ・ドキュメントタブ・ナビゲーションキューブ・ステータスバーを egui 0.37 + wgpu 30 で作った。`DAIDALOS_SHOTS=<dir> DAIDALOS_SHOTS_STEPS=ws:arch,select:beam,…` で窓を自動撮影して確かめられる。見た目はモック(`docs/mock/ui.html`)の CSS の寸法・角丸(2〜3px)・文字サイズ(12 / 11.5 / 11px)に合わせ、角丸・余白・文字・ボタン・チップ・ドロップダウンの描画は `crates/daidalos-shell/src/style.rs` の共通ヘルパ、色は `Theme` のトークンに集約した(light は枠も明るい配色、dark は暗い枠)。アイコンはモックの SVG パス全 96 個と汎用 UI 用の 30 個を `icons.rs` の 1 つの表に写し、パスのパーサ(円弧・曲線含む)で描く。`icons` 手順でアイコン一覧を撮れる。残り: プラグインの `panels` / `inspectors` 宣言の配線、各ドメイン専用ビュー、詳細度・日照の描画への反映。2D 図面の配色は `daidalos-render` の `DrawingPalette`(紙・線・ポシェ・通り芯・設備の塗り/ハッチ/輪郭・選択色・文字の最小サイズ)で受け、シェルが `Theme::drawing_palette()` で渡すので dark でも暗い紙になる(解消済み)。文字は画面上 10px(論理)を下限にクランプ(SVG 出力は縮尺どおり)。残り: 1:200 で設備名同士・総寸法の数字と通り芯記号が重なる箇所がある。リボンの小ボタンの列の組み方(3 個ずつ)と大ボタンのラベルの折り返しはモックと同じ規則だが、画面ごとの 1px 単位の突き合わせは目視まで。ポップアップ(ドロップダウン)・設定ウィンドウは egui 標準の見た目に近い。コマンドの `icon` は `plugin.toml` にまだ無く、ID からの対応表(`icons::for_command`)で引いている。
+- **UI シェル(M5)はデスクトップ版(`apps/daidalos-desktop`)にある。** リボン・パレット・サイドパネル・インスペクタ・ドキュメントタブ・ナビゲーションキューブ・ステータスバーを egui 0.37 + wgpu 30 で作った。`DAIDALOS_SHOTS=<dir> DAIDALOS_SHOTS_STEPS=ws:arch,select:beam,…` で窓を自動撮影して確かめられる。見た目はモック(`docs/mock/ui.html`)の CSS の寸法・角丸(2〜3px)・文字サイズ(12 / 11.5 / 11px)に合わせ、角丸・余白・文字・ボタン・チップ・ドロップダウンの描画は `apps/daidalos-shell/src/style.rs` の共通ヘルパ、色は `Theme` のトークンに集約した(light は枠も明るい配色、dark は暗い枠)。アイコンはモックの SVG パス全 96 個と汎用 UI 用の 30 個を `icons.rs` の 1 つの表に写し、パスのパーサ(円弧・曲線含む)で描く。`icons` 手順でアイコン一覧を撮れる。残り: プラグインの `panels` / `inspectors` 宣言の配線、各ドメイン専用ビュー、詳細度・日照の描画への反映。2D 図面の配色は `daidalos-render` の `DrawingPalette`(紙・線・ポシェ・通り芯・設備の塗り/ハッチ/輪郭・選択色・文字の最小サイズ)で受け、シェルが `Theme::drawing_palette()` で渡すので dark でも暗い紙になる(解消済み)。文字は画面上 10px(論理)を下限にクランプ(SVG 出力は縮尺どおり)。残り: 1:200 で設備名同士・総寸法の数字と通り芯記号が重なる箇所がある。リボンの小ボタンの列の組み方(3 個ずつ)と大ボタンのラベルの折り返しはモックと同じ規則だが、画面ごとの 1px 単位の突き合わせは目視まで。ポップアップ(ドロップダウン)・設定ウィンドウは egui 標準の見た目に近い。コマンドの `icon` は `plugin.toml` にまだ無く、ID からの対応表(`icons::for_command`)で引いている。
 - **wgpu を 31 から 30 に下げた**(egui-wgpu 0.37 と solidcraft v0.55.0 に合わせるため)。**M3 の 10 万要素描画ベンチの wgpu 30 での再計測は未実施**(ビルド設定を dev に固定したため `--release` で測れない)。上の表の値は wgpu 31 のときのもの。
 - **コマンドの中身がほとんどない。** M5 でボタンを並べても、押すと「未実装」になるものが大半。今動くのは表示の切替、選択、梁の断面変更(`struct.section`)、Undo / Redo だけ。中身はドメインの M8 以降で入る。
 - **10 万要素の描画は RTX 3060 でしか測っていない。** 統合 GPU(予算 30 fps)では未計測。毎フレーム CPU で視錐台カリングして、インスタンスのバッファを詰め直している。要素がさらに増えたら BVH と GPU 側のカリングにする。
@@ -1231,3 +1231,14 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 - **ディスク使用量が大きい。** solidcraft を含むビルドで target が数十 GB になる。手元では `CARGO_INCREMENTAL=0` と debuginfo なしでビルドしている。
 - **未決事項:** Undo の履歴をファイルを開き直した後も残すかどうか。テストモデル名 `factory2`(第2工場)をより分かりやすい名前に変えるかどうか。
 
+## アーキテクチャ整理(M14 統合 PR)
+
+- [x] 現場固有(住宅の数量ルール・単価、工事名)を `examples/` のデータに移し、domain は汎用エンジンにする(`qto.rules`・`core.project`・`plant.add` の `meta`)。`docs/design/layering.md`
+- [x] 層の規則を `apps/daidalos-viewer/tests/architecture.rs` で自動検査(examples への依存・参照、core ← 基盤 ← domain ← apps、domain の src に現場固有の名前)
+- [x] 層またぎの解消: io→arch/mep(図面一式を `domains/drawing` へ)、py・shell を `apps/` へ。`KNOWN` は空
+- [x] 工場の数量ルール(鉄骨・ALC 外壁・折板屋根・土間・プロセス配管)を `catalog/rules/*.json` の規則表にした
+- [ ] testkit の `factory2`(テスト・既定の見本モデル)を examples のデータにする
+- [ ] 土木の配筋図の寸法注記(D19 @125 など)と RC・電気の標準表(VVF・需要率)を、データ(規則表)から読めるようにする
+- [x] 全コマンドの undo/redo・保存 → 開く → 再保存の一致・登録漏れ・材質 → レンダの検査(`apps/daidalos-viewer/tests/consistency.rs`)。課題の一覧は `docs/design/issues.md`
+- [x] 配筋の component を `daidalos-rebar` に一本化
+- [ ] `docs/design/issues.md` の未対応(中・低)を順に直す

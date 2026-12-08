@@ -8,24 +8,37 @@ use daidalos_core::{Document, Op, Source};
 use daidalos_dag::Dag;
 use daidalos_geom::Geom;
 
+/// 全ドメインの component を登録する。`attach`(新規・開く)と `open`(.dai を読む)の登録はここ 1 か所にそろえる。
+/// 登録の前に読むと型のない生のデータになるので、`.dai` を読む前にも必ず呼ぶ。登録済みの基盤は飛ばす
+pub fn register_all(doc: &mut Document) {
+    if doc.component_info("Line").is_none() {
+        daidalos_testkit::register(doc);
+    }
+    if doc.component_info("Geometry").is_none() {
+        daidalos_geom::register(doc);
+    }
+    daidalos_rebar::register(doc);
+    daidalos_arch::register(doc);
+    daidalos_factory::register(doc);
+    daidalos_struct::register(doc);
+    daidalos_civil::register(doc);
+    daidalos_pointcloud::register(doc);
+    daidalos_construct::register(doc);
+    daidalos_elec::register(doc);
+    daidalos_mep::register(doc);
+    daidalos_mech::register(doc);
+    daidalos_cam::register(doc);
+    daidalos_rc::register(doc);
+    daidalos_cfd::register(doc);
+    daidalos_env::register(doc);
+    daidalos_rd::register(doc);
+    daidalos_plant::register(doc);
+    daidalos_io::register_components(doc);
+}
+
 /// ドメインの component を登録し、導出と形状を張って一度計算する
 pub fn attach(mut doc: Document) -> (Document, Dag, Geom) {
-    if doc.component_info("Geometry").is_none() {
-        daidalos_geom::register(&mut doc);
-    }
-    daidalos_arch::register(&mut doc);
-    daidalos_factory::register(&mut doc);
-    daidalos_struct::register(&mut doc);
-    daidalos_civil::register(&mut doc);
-    daidalos_pointcloud::register(&mut doc);
-    daidalos_construct::register(&mut doc);
-    daidalos_elec::register(&mut doc);
-    daidalos_mep::register(&mut doc);
-    daidalos_mech::register(&mut doc);
-    daidalos_cam::register(&mut doc);
-    daidalos_cfd::register(&mut doc);
-    daidalos_env::register(&mut doc);
-    daidalos_rd::register(&mut doc);
+    register_all(&mut doc);
     wire(doc)
 }
 
@@ -39,8 +52,11 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
     let geom = Geom::new(
         Arc::new(|d, i| {
             daidalos_arch::spec(d, i)
+                .or_else(|| daidalos_rebar::spec(d, i))
+                .or_else(|| daidalos_plant::spec(d, i))
                 .or_else(|| daidalos_factory::spec(d, i))
                 .or_else(|| daidalos_mech::spec(d, i))
+                .or_else(|| daidalos_rc::spec(d, i))
                 .or_else(|| daidalos_testkit::spec(d, i))
         }),
         None,
@@ -50,6 +66,9 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
         .iter()
         .chain(&daidalos_factory::GEOM_INPUTS)
         .chain(&daidalos_mech::GEOM_INPUTS)
+        .chain(&daidalos_plant::GEOM_INPUTS)
+        .chain(&daidalos_rc::GEOM_INPUTS)
+        .chain(&daidalos_rebar::GEOM_INPUTS)
     {
         if !inputs.contains(i) {
             inputs.push(i);
@@ -64,22 +83,7 @@ fn wire(mut doc: Document) -> (Document, Dag, Geom) {
 /// `.dai` を開く。component を先に全部登録してから読み込む(登録の前に読むと、型のない生のデータになる)
 pub fn open(path: &std::path::Path) -> Result<(Document, Dag, Geom), String> {
     let mut doc = Document::new();
-    daidalos_testkit::register(&mut doc);
-    daidalos_geom::register(&mut doc);
-    daidalos_arch::register(&mut doc);
-    daidalos_factory::register(&mut doc);
-    daidalos_civil::register(&mut doc);
-    daidalos_pointcloud::register(&mut doc);
-    daidalos_construct::register(&mut doc);
-    daidalos_struct::register(&mut doc);
-    daidalos_elec::register(&mut doc);
-    daidalos_mep::register(&mut doc);
-    daidalos_mech::register(&mut doc);
-    daidalos_cam::register(&mut doc);
-    daidalos_cfd::register(&mut doc);
-    daidalos_env::register(&mut doc);
-    daidalos_rd::register(&mut doc);
-    daidalos_io::register_components(&mut doc);
+    register_all(&mut doc);
     let mut store = daidalos_store::Store::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     store.load(&mut doc).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(wire(doc))
@@ -135,16 +139,35 @@ pub fn factory_blank() -> (Document, Dag, Geom) {
     attach(doc)
 }
 
-/// 土木の新規プロジェクト: 形状のない空のモデル(地形・線形は `civil.*` コマンドで作る)
-pub fn road_blank() -> (Document, Dag, Geom) {
+/// 要素が 1 つもない空のモデル
+pub fn empty_blank() -> (Document, Dag, Geom) {
     let mut doc = Document::new();
     daidalos_testkit::register(&mut doc);
     attach(doc)
 }
 
+/// 土木の新規プロジェクト: 形状のない空のモデル(地形・線形は `civil.*` コマンドで作る)
+pub fn road_blank() -> (Document, Dag, Geom) {
+    empty_blank()
+}
+
 /// 機械設計・CAM の新規プロジェクト: 形状のない空のモデル(部品は `mech.new` で作る)
 pub fn mech_blank() -> (Document, Dag, Geom) {
+    empty_blank()
+}
+
+/// プラントの新規プロジェクト: 建屋のない空の敷地(レベル・通り芯・形状のない model)。部品は `plant.add` で作る
+pub fn plant_blank() -> (Document, Dag, Geom) {
     let mut doc = Document::new();
     daidalos_testkit::register(&mut doc);
+    let mut tx = doc.begin("新規プロジェクト");
+    for (n, z) in [("GL", 0.0), ("2FL", 4.5), ("3FL", 9.0), ("4FL", 13.5), ("RF", 18.0)] {
+        let id = tx.spawn();
+        tx.set(id, Kind::Level).unwrap();
+        tx.set(id, Name(n.into())).unwrap();
+        tx.set(id, Category("レベル".into())).unwrap();
+        tx.set(id, Elevation(z)).unwrap();
+    }
+    tx.commit(Op::new("新規プロジェクト", Source::Api));
     attach(doc)
 }

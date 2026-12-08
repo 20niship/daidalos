@@ -3,6 +3,7 @@
 
 mod cmd;
 mod model;
+mod rebar;
 mod room;
 mod snap;
 mod view;
@@ -10,5 +11,5 @@ mod view;
 pub use cmd::{Arch, COMMANDS, by_name, grid_lines, levels, offset, parse_points, walls};
 pub use model::*;
 pub use room::detect as detect_rooms;
-pub use snap::{Snap, SnapKind, intersect, snap};
-pub use view::{panel, plan_items, rooms, schedule_table, section_drawing};
+pub use snap::{Opts as SnapOpts, Snap, SnapKind, intersect, snap, snap_with};
+pub use view::{panel, plan_items, rooms, schedule_ids, schedule_table, section_drawing};

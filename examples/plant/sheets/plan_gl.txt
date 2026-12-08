@@ -1,0 +1,2 @@
+# 施工図 plan:GL を画面に出す
+cmd plant.sheet {"key": "plan:GL"}

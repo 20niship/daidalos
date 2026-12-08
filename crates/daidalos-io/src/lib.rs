@@ -8,10 +8,11 @@ pub mod gltf;
 pub mod ifc;
 pub mod import;
 pub mod landxml;
+pub mod pdf;
 pub mod rvt;
 pub mod step;
 
-pub use commands::{COMMANDS, register, register_shared};
+pub use commands::{COMMANDS, SheetSet, register, register_shared, register_with_sheets};
 
 use daidalos_core::bevy_ecs::component::Component;
 use daidalos_core::{ComponentInfo, Document, bevy_ecs};
@@ -28,10 +29,29 @@ pub struct ImportedMesh {
     pub triangles: Vec<[u32; 3]>,
 }
 
+/// IFC での書き出し先クラス(`IFCPIPEFITTING` など)と PredefinedType。ドメインが要素に付けると、書き出しでこのクラスになる。
+/// 読み込みでも継手・弁などのクラスと PredefinedType をここに残すので、再書き出しで失われない
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IfcType {
+    /// 大文字のクラス名
+    pub class: String,
+    pub predefined: String,
+}
+
+/// IFC の `Pset_Daidalos` に `Prop_` 付きで書く文字列属性(ライン番号・呼び径・継手の曲がり角など)
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct IfcProps(pub std::collections::BTreeMap<String, String>);
+
 /// このクレートの component を登録する(登録済みなら何もしない)
 pub fn register_components(doc: &mut Document) {
     if doc.component_info("ImportedMesh").is_none() {
         doc.register::<ImportedMesh>(ComponentInfo::new("ImportedMesh", PLUGIN))
+            .expect("重複は上で除いた");
+    }
+    if doc.component_info("IfcType").is_none() {
+        doc.register::<IfcType>(ComponentInfo::new("IfcType", PLUGIN))
+            .expect("重複は上で除いた");
+        doc.register::<IfcProps>(ComponentInfo::new("IfcProps", PLUGIN))
             .expect("重複は上で除いた");
     }
 }

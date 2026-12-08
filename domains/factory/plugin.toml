@@ -33,7 +33,7 @@ type = "string"
 title = "カタログ"
 description = "catalog/equipment の ID"
 required = true
-enum = ["nc-lathe", "machining-center", "press-200t", "injection-molder", "washer", "inspection", "conveyor", "pallet-rack"]
+enum = ["nc-lathe", "machining-center", "press-200t", "injection-molder", "washer", "inspection", "conveyor", "pallet-rack", "pump-11kw", "pump-37kw", "pump-75kw", "compressor-132kw"]
 
 [[contributes.commands.args]]
 name = "x"
@@ -53,6 +53,7 @@ type = "number"
 title = "向き"
 description = "度(z 軸まわり、反時計回り)"
 default = 0.0
+option = true
 
 [[contributes.commands.args]]
 name = "name"
@@ -100,6 +101,8 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
+option = true
 
 [[contributes.commands]]
 id = "fac.align"
@@ -130,6 +133,18 @@ type = "string"
 title = "動線の点列"
 description = "\"x,y x,y ...\"(2 点以上)"
 required = true
+format = "table"
+pick = "polyline"
+
+[[contributes.commands.args.columns]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args.columns]]
+name = "y"
+type = "number"
+title = "Y"
 
 [[contributes.commands.args]]
 name = "kind"

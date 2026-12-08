@@ -1,0 +1,21 @@
+# 機械設計: ブランク部品からフランジを作る(スケッチ → 押し出し → 穴 → 面取り → フィレット → パターン → ミラー → シェル → 抑制 → 並べ替え → ロールバック)。STEP / DPT / 図面 / FEA
+new mech
+cmd mech.new {"template": "blank", "name": "FLG-01"}
+cmd mech.param {"name": "D", "value": 60}
+cmd mech.sketch {"name": "S1", "plane": "XY", "shape": "circle", "data": "0,0,D"}
+cmd mech.extrude {"name": "E1", "sketch": "S1", "depth": "12"}
+cmd mech.sketch {"name": "S2", "plane": "XY", "shape": "rect", "data": "-10,-10,20,20"}
+cmd mech.extrude {"name": "E2", "sketch": "S2", "depth": "25"}
+cmd mech.hole {"name": "H1", "x": "0", "y": "0", "dia": "10", "depth": "0"}
+cmd mech.hole {"name": "H2", "x": "22", "y": "0", "dia": "5", "depth": "0"}
+cmd mech.pattern {"name": "P1", "source": "H2", "nx": 2, "ny": 2, "dx": "-44", "dy": "20"}
+cmd mech.fillet {"name": "F1", "edges": "top", "radius": "1"}
+cmd mech.chamfer {"name": "C1", "edges": "z", "distance": "0.5"}
+cmd mech.info
+cmd mech.suppress {"feature": "C1", "off": false}
+cmd mech.suppress {"feature": "C1", "off": true}
+cmd mech.rollback {"after": "H1"}
+cmd mech.rollback {"after": "C1"}
+cmd mech.drawing
+cmd mech.step {"path": "$DATA/vf-flange.step"}
+cmd mech.dpt {"op": "save", "path": "$DATA/vf-flange.dpt"}

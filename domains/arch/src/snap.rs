@@ -10,6 +10,14 @@ pub enum SnapKind {
     Perpendicular,
     /// 通り芯・壁の線上の最寄り点
     Line,
+    /// 線分の中点
+    Midpoint,
+    /// 直前の点からの極角度(増分)の延長線上
+    Polar,
+    /// 直前の点から水平・垂直
+    Ortho,
+    /// 格子の点
+    Grid,
     /// スナップしなかった(カーソルそのまま)
     None,
 }
@@ -21,6 +29,10 @@ impl SnapKind {
             SnapKind::Intersection => "交点",
             SnapKind::Perpendicular => "直角",
             SnapKind::Line => "線上",
+            SnapKind::Midpoint => "中点",
+            SnapKind::Polar => "極角度",
+            SnapKind::Ortho => "直交",
+            SnapKind::Grid => "格子",
             SnapKind::None => "なし",
         }
     }
@@ -59,6 +71,94 @@ pub fn intersect(a: (P, P), b: (P, P)) -> Option<P> {
     let (t, u) = ((q[0] * s[1] - q[1] * s[0]) / d, (q[0] * r[1] - q[1] * r[0]) / d);
     let e = 1e-9;
     ((-e..=1.0 + e).contains(&t) && (-e..=1.0 + e).contains(&u)).then(|| [a.0[0] + r[0] * t, a.0[1] + r[1] * t])
+}
+
+/// 追加のスナップ設定
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Opts {
+    pub midpoint: bool,
+    /// 極角度の増分(度)。`None` で無効
+    pub polar_deg: Option<f64>,
+    /// 直前の点から水平・垂直に限る
+    pub ortho: bool,
+    /// 格子の間隔(m)。`None` で無効
+    pub grid: Option<f64>,
+}
+
+impl Default for Opts {
+    fn default() -> Self {
+        Opts {
+            midpoint: true,
+            polar_deg: Some(45.0),
+            ortho: false,
+            grid: None,
+        }
+    }
+}
+
+/// 汎用のスナップ。線分は壁・梁・配管・通り芯など、平面に投影した線ならなんでもよい。
+/// 優先順は 端点 > 中点 > 交点 > 直角 > 直交/極角度 > 線上 > 格子
+pub fn snap_with(prev: Option<P>, points: &[P], lines: &[(P, P)], cursor: P, tol: f64, o: &Opts) -> Snap {
+    let base = snap(prev, points, &[], lines, cursor, tol);
+    let mid_first = |kind: SnapKind| matches!(kind, SnapKind::Endpoint);
+    if mid_first(base.kind) {
+        return base;
+    }
+    if o.midpoint {
+        let mids: Vec<P> = lines
+            .iter()
+            .map(|l| [(l.0[0] + l.1[0]) / 2.0, (l.0[1] + l.1[1]) / 2.0])
+            .collect();
+        if let Some(p) = mids
+            .into_iter()
+            .filter(|p| dist(*p, cursor) <= tol)
+            .min_by(|a, b| dist(*a, cursor).total_cmp(&dist(*b, cursor)))
+        {
+            return Snap {
+                point: p,
+                kind: SnapKind::Midpoint,
+            };
+        }
+    }
+    if matches!(base.kind, SnapKind::Intersection | SnapKind::Perpendicular) {
+        return base;
+    }
+    if let Some(q) = prev {
+        let (dx, dy) = (cursor[0] - q[0], cursor[1] - q[1]);
+        let r = dx.hypot(dy);
+        if r > 1e-9 {
+            let ang = dy.atan2(dx).to_degrees();
+            if o.ortho {
+                let a = (ang / 90.0).round() * 90.0;
+                let a = a.to_radians();
+                return Snap {
+                    point: [q[0] + r * a.cos(), q[1] + r * a.sin()],
+                    kind: SnapKind::Ortho,
+                };
+            }
+            if let Some(step) = o.polar_deg.filter(|s| *s > 0.0) {
+                let a = (ang / step).round() * step;
+                // 3 度以内なら極角度の線に乗せる
+                if (ang - a).abs() <= 3.0 {
+                    let a = a.to_radians();
+                    return Snap {
+                        point: [q[0] + r * a.cos(), q[1] + r * a.sin()],
+                        kind: SnapKind::Polar,
+                    };
+                }
+            }
+        }
+    }
+    if base.kind != SnapKind::None {
+        return base;
+    }
+    if let Some(g) = o.grid.filter(|g| *g > 0.0) {
+        return Snap {
+            point: [(cursor[0] / g).round() * g, (cursor[1] / g).round() * g],
+            kind: SnapKind::Grid,
+        };
+    }
+    base
 }
 
 /// `cursor` に最も合うスナップ点。`points` は既存の点、`grids`・`walls` は線分(始点・終点)、
@@ -121,5 +221,33 @@ pub fn snap(prev: Option<P>, points: &[P], grids: &[(P, P)], walls: &[(P, P)], c
     Snap {
         point: cursor,
         kind: SnapKind::None,
+    }
+}
+
+#[cfg(test)]
+mod ext_tests {
+    use super::*;
+
+    #[test]
+    fn midpoint_polar_ortho_and_grid() {
+        let o = Opts::default();
+        let line = [([0.0, 0.0], [4.0, 0.0])];
+        assert_eq!(
+            snap_with(None, &[], &line, [2.05, 0.1], 0.3, &o).kind,
+            SnapKind::Midpoint
+        );
+        // 45 度の延長線(カーソルは 44 度の方向)
+        let s = snap_with(Some([0.0, 5.0]), &[], &[], [3.0, 8.0 - 0.05], 0.3, &o);
+        assert_eq!(s.kind, SnapKind::Polar);
+        assert!((s.point[0] - s.point[1] + 5.0).abs() < 1e-9);
+        let or = Opts { ortho: true, ..o };
+        let s = snap_with(Some([0.0, 0.0]), &[], &[], [5.0, 1.0], 0.3, &or);
+        assert_eq!((s.kind, s.point[1].abs() < 1e-9), (SnapKind::Ortho, true));
+        let g = Opts {
+            grid: Some(0.5),
+            polar_deg: None,
+            ..o
+        };
+        assert_eq!(snap_with(None, &[], &[], [1.1, 0.8], 0.3, &g).point, [1.0, 1.0]);
     }
 }

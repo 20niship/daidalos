@@ -1,0 +1,47 @@
+# M14 土木: 道路 + 鋼橋 + 擁壁・盛土 + 排水・埋設管・照明 の造成プロジェクト。`$DATA` は DAIDALOS_DATA(なければ target/example-data)
+# 図面一式は $DATA/civil-drawings に、IFC・LandXML・出来形の点群は $DATA に書き出す。
+new road
+cmd core.project {"title": "国道 M14 号 道路改良・橋梁架設工事(サンプル)", "note": "daidalos 土木 (M14) 2026-12 作成 / 座標は m、標高は T.P.+ m"}
+cmd civil.tin {"demo": "valley", "name": "現況地盤"}
+cmd civil.align {"ips": "10,110 150,170,150,50 320,150,200,60 470,230", "name": "本線"}
+cmd civil.profile {"pvis": "0,30.5,0 140,31,60 300,32.5,100 490,28.8,0"}
+cmd civil.corridor {"ditch": 0.6}
+# 構造物: 鋼 2 主桁 3 径間連続橋、擁壁(L 型・重力式)、ボックスカルバート
+cmd civil.bridge {"from": 190, "to": 310, "spans": 4, "name": "谷越橋", "girder": "H-2200×600×20×50"}
+cmd civil.wall {"kind": "L型", "from": 312, "to": 342, "side": 1, "h": 4.0, "name": "擁壁 L型"}
+cmd civil.wall {"kind": "重力式", "from": 312, "to": 332, "side": -1, "h": 2.5, "name": "擁壁 重力式"}
+cmd civil.culvert {"at": 360, "w": 2.0, "h": 2.0}
+# 排水・埋設管(ガス・上水・下水は橋にかかる区間を除く)
+cmd civil.pipe {"system": "雨水", "from": 372, "to": 450, "offset": 7.5, "diameter": 600, "depth": 1.0, "slope": 10, "name": "雨水管 φ600"}
+cmd civil.pipe {"system": "ガス", "offset": 6.5, "diameter": 100, "depth": 0.9, "name": "ガス管 PE100"}
+cmd civil.pipe {"system": "上水", "offset": -6.0, "diameter": 150, "depth": 1.2, "name": "上水管 DIP150"}
+cmd civil.pipe {"system": "下水", "from": 320, "to": 480, "offset": 0.0, "diameter": 300, "depth": 4.3, "name": "下水管 φ300"}
+cmd civil.clash {"clearance": 0.3}
+cmd mep.clash {"tol_mm": 5}
+# 電気(道路照明)
+cmd civil.lamp {"spacing": 30, "height": 10}
+cmd el.place {"type": "transformer", "kva": 50, "x": 20, "y": 100, "name": "TR 照明用"}
+# 施工: 土工 → 擁壁 → 橋 → 舗装 の 4D 工程、重機
+cmd civil.earth {"step": 40}
+cmd civil.pave {"step": 40}
+cmd civil.machine {"at": 100, "offset": 12, "name": "重機 バックホウ 0.7m³", "mass_t": 20}
+cmd civil.machine {"at": 180, "offset": 14, "name": "重機 クレーン 200t", "mass_t": 120, "w": 4.0, "l": 9.0, "h": 4.0}
+cmd con.4d {"csv": "examples/civil2/schedule.csv"}
+cmd con.play {"date": "2027-12-20"}
+cmd con.clash {"tol_mm": 50, "only": "重機*"}
+cmd con.crane {"x": 180, "y": 152}
+# 構造検討(主桁・橋脚): 骨組解析(ジョブ)。終わってから `cmd struct.check {}` で断面検定する
+cmd struct.frame {}
+# 出来形: 橋脚・橋台の合成点群 → 当てはめ → 設計との差(ヒートマップ)
+cmd civil.asbuilt {"path": "$DATA/civil-asbuilt.ply"}
+cmd pc.import {"path": "$DATA/civil-asbuilt.ply"}
+cmd pc.fit {}
+cmd pc.compare {"tol_mm": 20}
+# 数量・工事費の概算
+cmd qto.take {}
+cmd qto.price {}
+# 書き出し: LandXML・IFC・図面一式(DXF・PDF)
+cmd civil.landxml {"path": "$DATA/civil2.xml"}
+cmd civil.ifc {"path": "$DATA/civil2-road.ifc"}
+cmd io.ifc {"path": "$DATA/civil2.ifc"}
+cmd civil.drawings {"dir": "$DATA/civil-drawings"}

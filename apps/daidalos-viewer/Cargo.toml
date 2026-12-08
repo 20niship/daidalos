@@ -29,9 +29,14 @@ daidalos-elec = { workspace = true }
 daidalos-mep = { workspace = true }
 daidalos-mech = { workspace = true }
 daidalos-cam = { workspace = true }
+daidalos-rc = { workspace = true }
+daidalos-drawing = { workspace = true }
+daidalos-core-edit = { workspace = true }
+daidalos-rebar = { workspace = true }
 daidalos-cfd = { workspace = true }
 daidalos-env = { workspace = true }
 daidalos-rd = { workspace = true }
+daidalos-plant = { workspace = true }
 daidalos-job = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }
@@ -40,3 +45,6 @@ serde_json = { workspace = true }
 wgpu = { workspace = true }
 winit = { workspace = true }
 pollster = { workspace = true }
+
+[dev-dependencies]
+daidalos-declui = { workspace = true }

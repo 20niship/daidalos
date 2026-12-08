@@ -39,6 +39,8 @@ pub enum Spec {
     Solid(Recipe),
     /// ドメインが自分で作った B-rep のメッシュ(機械設計のフィーチャツリーなど)。`key` が同じなら同じ形状
     Mesh { key: MeshKey, mesh: Arc<Mesh> },
+    /// 段 B 扱いのドメインのメッシュ(寄棟屋根など、断面の押し出しでは作れない形)。内容のハッシュで共有する
+    Tri(Mesh),
 }
 
 /// 段 C の B-rep の作り方(m)
@@ -139,8 +141,8 @@ pub struct GeomError(pub String);
 
 pub fn register(doc: &mut Document) {
     [
-        doc.register::<Geometry>(ComponentInfo::new("Geometry", PLUGIN)),
-        doc.register::<GeomError>(ComponentInfo::new("GeomError", PLUGIN)),
+        doc.register::<Geometry>(ComponentInfo::new("Geometry", PLUGIN).derived()),
+        doc.register::<GeomError>(ComponentInfo::new("GeomError", PLUGIN).derived()),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()
@@ -271,6 +273,7 @@ impl Geom {
                     pending: None,
                 })
             }
+            Spec::Tri(m) => Some(self.mesh_b(m)),
             Spec::Wall(_) | Spec::Opening { .. } => unreachable!("上で処理済み"),
         }
     }
@@ -290,7 +293,10 @@ impl Geom {
     }
 
     fn tier_b(&self, layers: &[Layer]) -> Geometry {
-        let mesh = tier_b::extrude_layers(layers);
+        self.mesh_b(tier_b::extrude_layers(layers))
+    }
+
+    fn mesh_b(&self, mesh: Mesh) -> Geometry {
         let key = MeshKey::of(&(
             Tier::B,
             mesh.positions.iter().flatten().map(|v| q(*v)).collect::<Vec<_>>(),
@@ -409,8 +415,15 @@ impl Geom {
                 Some(Section::Lines(section::prism(&profile, len, &g.transform, cut)))
             }
             Tier::B => {
-                let layers = self.walls.lock().expect("lock").layers.get(&id)?.clone();
-                Some(Section::Polygons(section::layers(&layers, cut)))
+                // 壁・穴あきの床は層から多角形に。ドメインのメッシュ(寄棟屋根・鉄筋)は三角形の切り口の線にする
+                let layers = self.walls.lock().expect("lock").layers.get(&id).cloned();
+                match layers {
+                    Some(l) => Some(Section::Polygons(section::layers(&l, cut))),
+                    None => {
+                        let m = self.library.get(g.mesh)?;
+                        Some(Section::Lines(section::mesh(&m, &g.transform, cut)))
+                    }
+                }
             }
             Tier::C => Some(Section::Kernel(g.pending.unwrap_or(g.mesh))),
         }

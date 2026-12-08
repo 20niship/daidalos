@@ -1,0 +1,5 @@
+open mep.pipe
+fill system 給水
+fill diameter 20
+pick start
+click3

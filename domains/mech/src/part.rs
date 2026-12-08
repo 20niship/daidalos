@@ -405,6 +405,19 @@ pub fn template(kind: &str) -> Option<Part> {
     }
 }
 
+/// 部品のフィーチャ名(`sketch` なら Sketch だけ)
+pub fn feature_names(doc: &Document, sketches_only: bool) -> Vec<String> {
+    crate::cmd::part_of(doc)
+        .map(|(_, p)| {
+            p.features
+                .iter()
+                .filter(|f| !sketches_only || matches!(f.f, Feature::Sketch(_)))
+                .map(|f| f.name.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

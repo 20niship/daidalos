@@ -1155,6 +1155,7 @@ dependencies = [
  "daidalos-core",
  "daidalos-dag",
  "daidalos-geom",
+ "daidalos-rebar",
  "daidalos-testkit",
  "daidalos-units",
  "daidalos-view",
@@ -1202,6 +1203,9 @@ dependencies = [
  "daidalos-core",
  "daidalos-geom",
  "daidalos-io",
+ "daidalos-pointcloud",
+ "daidalos-qto",
+ "daidalos-struct",
  "daidalos-testkit",
  "daidalos-units",
  "daidalos-view",
@@ -1266,6 +1270,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-core-edit"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-core",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-dag"
 version = "0.1.0"
 dependencies = [
@@ -1293,6 +1306,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-drawing"
+version = "0.1.0"
+dependencies = [
+ "daidalos-arch",
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-io",
+ "daidalos-mep",
+ "daidalos-rebar",
+ "daidalos-testkit",
+ "daidalos-view",
+]
+
+[[package]]
 name = "daidalos-elec"
 version = "0.1.0"
 dependencies = [
@@ -1312,6 +1339,7 @@ dependencies = [
 name = "daidalos-env"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
@@ -1421,11 +1449,33 @@ dependencies = [
 name = "daidalos-mep"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-elec",
+ "daidalos-factory",
  "daidalos-geom",
+ "daidalos-testkit",
+ "daidalos-view",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "daidalos-plant"
+version = "0.1.0"
+dependencies = [
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-env",
+ "daidalos-factory",
+ "daidalos-geom",
+ "daidalos-io",
+ "daidalos-mep",
+ "daidalos-qto",
+ "daidalos-struct",
  "daidalos-testkit",
  "daidalos-view",
  "serde",
@@ -1468,12 +1518,33 @@ dependencies = [
 name = "daidalos-qto"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
+ "daidalos-elec",
+ "daidalos-factory",
+ "daidalos-rc",
+ "daidalos-rebar",
  "daidalos-struct",
  "daidalos-testkit",
  "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "daidalos-rc"
+version = "0.1.0"
+dependencies = [
+ "daidalos-arch",
+ "daidalos-command",
+ "daidalos-contrib",
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-rebar",
+ "daidalos-struct",
+ "serde",
  "serde_json",
 ]
 
@@ -1492,6 +1563,15 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "daidalos-rebar"
+version = "0.1.0"
+dependencies = [
+ "daidalos-core",
+ "daidalos-geom",
+ "serde",
 ]
 
 [[package]]
@@ -1531,9 +1611,11 @@ dependencies = [
  "daidalos-job",
  "daidalos-mech",
  "daidalos-mep",
+ "daidalos-plant",
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",
+ "daidalos-rc",
  "daidalos-rd",
  "daidalos-render",
  "daidalos-struct",
@@ -1568,6 +1650,7 @@ dependencies = [
 name = "daidalos-struct"
 version = "0.1.0"
 dependencies = [
+ "daidalos-arch",
  "daidalos-command",
  "daidalos-contrib",
  "daidalos-core",
@@ -1624,7 +1707,10 @@ dependencies = [
  "daidalos-construct",
  "daidalos-contrib",
  "daidalos-core",
+ "daidalos-core-edit",
  "daidalos-dag",
+ "daidalos-declui",
+ "daidalos-drawing",
  "daidalos-elec",
  "daidalos-env",
  "daidalos-factory",
@@ -1633,10 +1719,13 @@ dependencies = [
  "daidalos-job",
  "daidalos-mech",
  "daidalos-mep",
+ "daidalos-plant",
  "daidalos-pointcloud",
  "daidalos-py",
  "daidalos-qto",
+ "daidalos-rc",
  "daidalos-rd",
+ "daidalos-rebar",
  "daidalos-render",
  "daidalos-store",
  "daidalos-struct",

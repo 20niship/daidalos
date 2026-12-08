@@ -44,6 +44,32 @@ impl Cut {
     }
 }
 
+/// 三角形メッシュ(ドメインが作ったメッシュ・鉄筋など)の切り口の線分
+pub fn mesh(m: &crate::Mesh, t: &Affine, cut: &Cut) -> Vec<[[f64; 2]; 2]> {
+    let (n, d) = cut.plane();
+    let side: Vec<f64> = m.positions.iter().map(|p| dot(n, t.point(*p)) - d).collect();
+    let mut out = Vec::new();
+    for tri in &m.triangles {
+        let mut pts = Vec::new();
+        for k in 0..3 {
+            let (i, j) = (tri[k] as usize, tri[(k + 1) % 3] as usize);
+            if (side[i] > 0.0) != (side[j] > 0.0) {
+                let u = side[i] / (side[i] - side[j]);
+                let (a, b) = (t.point(m.positions[i]), t.point(m.positions[j]));
+                pts.push(cut.to_2d([
+                    a[0] + (b[0] - a[0]) * u,
+                    a[1] + (b[1] - a[1]) * u,
+                    a[2] + (b[2] - a[2]) * u,
+                ]));
+            }
+        }
+        if let [p, q] = pts[..] {
+            out.push([p, q]);
+        }
+    }
+    out
+}
+
 /// 段 A: 断面を局所 z に `length` 押し出し `t` で置いた柱状体の切り口。側面と端面の平面との交線を解析的に出す
 pub fn prism(profile: &Profile, length: f64, t: &Affine, cut: &Cut) -> Vec<[[f64; 2]; 2]> {
     let (n, d) = cut.plane();

@@ -1,0 +1,20 @@
+[package]
+name = "daidalos-drawing"
+description = "図面一式(意匠・設備の平面・立面・断面・建具表・基礎伏図など)の自動生成。io.drawings の実体"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-arch = { workspace = true }
+daidalos-mep = { workspace = true }
+daidalos-geom = { workspace = true }
+daidalos-rebar = { workspace = true }
+daidalos-io = { workspace = true }
+daidalos-testkit = { workspace = true }
+daidalos-view = { workspace = true }

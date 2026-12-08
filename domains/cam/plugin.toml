@@ -122,6 +122,7 @@ type = "integer"
 title = "工具番号"
 description = ""
 default = 1
+ref = "cam.tool"
 
 [[contributes.commands.args]]
 name = "strategy"
@@ -164,6 +165,7 @@ type = "integer"
 title = "工具番号"
 description = ""
 default = 2
+ref = "cam.tool"
 
 [[contributes.commands.args]]
 name = "source"
@@ -212,6 +214,7 @@ type = "integer"
 title = "工具番号"
 description = ""
 default = 2
+ref = "cam.tool"
 
 [[contributes.commands.args]]
 name = "source"
@@ -266,6 +269,7 @@ type = "integer"
 title = "工具番号"
 description = ""
 default = 4
+ref = "cam.tool"
 
 [[contributes.commands.args]]
 name = "cycle"
@@ -300,6 +304,7 @@ name = "op"
 type = "string"
 title = "工程"
 description = ""
+ref = "cam.op"
 
 [[contributes.commands]]
 id = "cam.sim"

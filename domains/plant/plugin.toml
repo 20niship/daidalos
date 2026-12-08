@@ -1,0 +1,801 @@
+# プラント(蒸留系ユニットなどの作り込み)。実装は domains/plant(daidalos-plant)
+id = "dd.plant"
+name = "プラント"
+version = "0.1.0"
+api = "^0.1"
+tier = "native"
+entry = "daidalos-plant"
+requires = []
+activation = ["onWorkspace:factory", "onCommand:plant.*"]
+
+[permissions]
+read = ["Kind", "Name", "Line", "Size", "Diameter", "System", "Section", "Geometry", "PlantPart", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Mass"]
+write = ["PlantPart", "Shape", "PipeInfo", "Nozzle", "Instr", "Pid", "Line", "Diameter", "System", "Section", "Size", "Transform", "Equipment", "BeamLoad", "MepClash", "Mass", "Tint", "GridLine", "IfcType", "IfcProps"]
+net = false
+fs = []
+
+[[contributes.commands]]
+id = "plant.add"
+title = "プラント部品を追加"
+yomi = "ぷらんとぶひんをついか"
+group = "作図"
+workspaces = ["factory"]
+
+[[contributes.commands.args]]
+name = "ops"
+type = "json"
+title = "部品の配列(JSON)"
+description = "steel・slab・bx・cyl・wall・stair・ladder・rail・vessel・equip・line・tray・instr の配列"
+required = true
+format = "parts"
+
+[[contributes.commands.args.item]]
+op = "meta"
+title = "図面情報(表題欄など)"
+
+[[contributes.commands.args.item.fields]]
+name = "attrs"
+type = "json"
+title = "属性(JSON。pid_title など)"
+
+[[contributes.commands.args.item]]
+op = "grid"
+title = "通り芯"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "a"
+type = "json"
+title = "始点 x,y"
+format = "xy"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "b"
+type = "json"
+title = "終点 x,y"
+format = "xy"
+required = true
+
+[[contributes.commands.args.item]]
+op = "steel"
+title = "鉄骨部材"
+
+[[contributes.commands.args.item.fields]]
+name = "k"
+type = "string"
+title = "種類(col・beam など)"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "sec"
+type = "string"
+title = "断面"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "a"
+type = "json"
+title = "始点 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "b"
+type = "json"
+title = "終点 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "mark"
+type = "string"
+title = "符号"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands.args.item.fields]]
+name = "dead"
+type = "number"
+title = "固定荷重"
+
+[[contributes.commands.args.item.fields]]
+name = "live"
+type = "number"
+title = "積載荷重"
+
+[[contributes.commands.args.item.fields]]
+name = "roll"
+type = "number"
+title = "ロール角"
+
+[[contributes.commands.args.item.fields]]
+name = "lv"
+type = "string"
+title = "レベル"
+
+[[contributes.commands.args.item]]
+op = "slab"
+title = "スラブ・床"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "poly"
+type = "json"
+title = "外形 x,y x,y …"
+format = "xy-list"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "z"
+type = "number"
+title = "高さ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "t"
+type = "number"
+title = "厚さ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "cls"
+type = "string"
+title = "区分"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "cat"
+type = "string"
+title = "カテゴリ"
+
+[[contributes.commands.args.item.fields]]
+name = "tag"
+type = "string"
+title = "タグ"
+
+[[contributes.commands.args.item]]
+op = "bx"
+title = "箱"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "cls"
+type = "string"
+title = "区分"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "tag"
+type = "string"
+title = "タグ"
+
+[[contributes.commands.args.item.fields]]
+name = "c"
+type = "json"
+title = "中心 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "s"
+type = "json"
+title = "寸法 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "rot"
+type = "number"
+title = "回転"
+
+[[contributes.commands.args.item.fields]]
+name = "cat"
+type = "string"
+title = "カテゴリ"
+
+[[contributes.commands.args.item.fields]]
+name = "attrs"
+type = "json"
+title = "属性(JSON)"
+
+[[contributes.commands.args.item]]
+op = "cyl"
+title = "円筒"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "cls"
+type = "string"
+title = "区分"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "tag"
+type = "string"
+title = "タグ"
+
+[[contributes.commands.args.item.fields]]
+name = "a"
+type = "json"
+title = "始点 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "b"
+type = "json"
+title = "終点 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "d"
+type = "number"
+title = "直径"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "cat"
+type = "string"
+title = "カテゴリ"
+
+[[contributes.commands.args.item.fields]]
+name = "attrs"
+type = "json"
+title = "属性(JSON)"
+
+[[contributes.commands.args.item]]
+op = "wall"
+title = "壁"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "a"
+type = "json"
+title = "始点 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "b"
+type = "json"
+title = "終点 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "h"
+type = "number"
+title = "高さ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "t"
+type = "number"
+title = "厚さ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "cat"
+type = "string"
+title = "カテゴリ"
+required = true
+
+[[contributes.commands.args.item]]
+op = "stair"
+title = "階段"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "a"
+type = "json"
+title = "起点 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "dir"
+type = "json"
+title = "向き x,y"
+format = "xy"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "rise"
+type = "number"
+title = "上る高さ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "w"
+type = "number"
+title = "幅"
+
+[[contributes.commands.args.item]]
+op = "ladder"
+title = "はしご"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "a"
+type = "json"
+title = "起点 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "dir"
+type = "json"
+title = "向き x,y"
+format = "xy"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "h"
+type = "number"
+title = "高さ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "cage"
+type = "boolean"
+title = "背かご"
+
+[[contributes.commands.args.item]]
+op = "rail"
+title = "手すり"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "pts"
+type = "json"
+title = "点列 x,y x,y …"
+format = "xy-list"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "z"
+type = "number"
+title = "高さ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "open"
+type = "boolean"
+title = "開いた線"
+
+[[contributes.commands.args.item]]
+op = "vessel"
+title = "容器"
+
+[[contributes.commands.args.item.fields]]
+name = "tag"
+type = "string"
+title = "タグ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "typ"
+type = "string"
+title = "形式"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "c"
+type = "json"
+title = "中心 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "d"
+type = "number"
+title = "直径"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "tl"
+type = "number"
+title = "接線間長"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "sup"
+type = "number"
+title = "支持高さ"
+
+[[contributes.commands.args.item.fields]]
+name = "ax"
+type = "string"
+title = "軸向き"
+
+[[contributes.commands.args.item.fields]]
+name = "attrs"
+type = "json"
+title = "属性(JSON)"
+
+[[contributes.commands.args.item.fields]]
+name = "nozzles"
+type = "json"
+title = "ノズル(JSON 配列)"
+
+[[contributes.commands.args.item.fields]]
+name = "pid"
+type = "json"
+title = "P&ID 位置 x,y"
+format = "xy"
+
+[[contributes.commands.args.item]]
+op = "equip"
+title = "機器"
+
+[[contributes.commands.args.item.fields]]
+name = "tag"
+type = "string"
+title = "タグ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "catalog"
+type = "string"
+title = "カタログ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "c"
+type = "json"
+title = "底面中心 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "rot"
+type = "number"
+title = "回転"
+
+[[contributes.commands.args.item.fields]]
+name = "attrs"
+type = "json"
+title = "属性(JSON)"
+
+[[contributes.commands.args.item.fields]]
+name = "nozzles"
+type = "json"
+title = "ノズル(JSON 配列)"
+
+[[contributes.commands.args.item.fields]]
+name = "pid"
+type = "json"
+title = "P&ID 位置 x,y"
+format = "xy"
+
+[[contributes.commands.args.item]]
+op = "line"
+title = "配管ライン"
+
+[[contributes.commands.args.item.fields]]
+name = "no"
+type = "string"
+title = "ライン番号"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "spec"
+type = "string"
+title = "仕様"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "dn"
+type = "number"
+title = "呼び径"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "fluid"
+type = "string"
+title = "流体"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "from"
+type = "string"
+title = "始点の接続先"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "to"
+type = "string"
+title = "終点の接続先"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "pts"
+type = "json"
+title = "経路 x,y,z x,y,z …"
+format = "xyz-list"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "valves"
+type = "json"
+title = "弁(JSON 配列)"
+
+[[contributes.commands.args.item.fields]]
+name = "insul"
+type = "string"
+title = "保温"
+
+[[contributes.commands.args.item.fields]]
+name = "temp"
+type = "number"
+title = "温度"
+
+[[contributes.commands.args.item.fields]]
+name = "press"
+type = "number"
+title = "圧力"
+
+[[contributes.commands.args.item.fields]]
+name = "sup"
+type = "number"
+title = "サポート間隔"
+
+[[contributes.commands.args.item.fields]]
+name = "seat"
+type = "number"
+title = "受け面の高さ"
+
+[[contributes.commands.args.item.fields]]
+name = "branch"
+type = "string"
+title = "元のライン番号(枝)"
+
+[[contributes.commands.args.item.fields]]
+name = "join"
+type = "boolean"
+title = "終点で合流"
+
+[[contributes.commands.args.item]]
+op = "tray"
+title = "ケーブルトレイ"
+
+[[contributes.commands.args.item.fields]]
+name = "name"
+type = "string"
+title = "名前"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "pts"
+type = "json"
+title = "経路 x,y,z x,y,z …"
+format = "xyz-list"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "w"
+type = "number"
+title = "幅"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "h"
+type = "number"
+title = "高さ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "sup"
+type = "number"
+title = "サポート間隔"
+
+[[contributes.commands.args.item.fields]]
+name = "seat"
+type = "number"
+title = "受け面の高さ"
+
+[[contributes.commands.args.item]]
+op = "instr"
+title = "計器"
+
+[[contributes.commands.args.item.fields]]
+name = "tag"
+type = "string"
+title = "タグ"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "func"
+type = "string"
+title = "機能"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "line"
+type = "string"
+title = "ライン番号"
+required = true
+
+[[contributes.commands.args.item.fields]]
+name = "at"
+type = "json"
+title = "位置 x,y,z"
+format = "xyz"
+required = true
+
+[[contributes.menus]]
+command = "plant.add"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.validate"
+title = "P&ID と 3D を突合"
+yomi = "ぴーあんどあいでぃーとさんでぃーをとつごう"
+group = "検証"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.menus]]
+command = "plant.validate"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.clash"
+title = "配管と鉄骨・機器の干渉"
+yomi = "はいかんとてっこつ・きき のかんしょう"
+group = "解析"
+workspaces = ["factory"]
+
+[[contributes.commands.args]]
+name = "tol_mm"
+type = "number"
+title = "許容 mm"
+description = "これ以下のめり込みは無視"
+default = 20.0
+
+[[contributes.menus]]
+command = "plant.clash"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.mto"
+title = "配管 MTO"
+yomi = "はいかん えむてぃーおー"
+group = "積算"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "CSV の出力先"
+description = "省略すると書き出さない"
+
+[[contributes.menus]]
+command = "plant.mto"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.lists"
+title = "リストを書き出し"
+yomi = "りすとをかきだし"
+group = "出力"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "出力先のフォルダ"
+description = "機器リスト・配管リスト・MTO・鉄骨リスト(CSV)"
+required = true
+format = "dir"
+
+[[contributes.menus]]
+command = "plant.lists"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.export"
+title = "施工図を書き出し"
+yomi = "せこうずをかきだし"
+group = "出力"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "出力先のフォルダ"
+description = "配置図・平面図・立面図・P&ID・アイソメ・基礎伏図・鉄骨詳細・リスト(DXF・SVG・PDF)"
+required = true
+format = "dir"
+
+[[contributes.menus]]
+command = "plant.export"
+at = "ribbon/factory/プラント"
+
+[[contributes.commands]]
+id = "plant.sheet"
+title = "施工図を表示"
+yomi = "せこうずをひょうじ"
+group = "出力"
+workspaces = ["factory"]
+undo = false
+
+[[contributes.commands.args]]
+name = "key"
+type = "string"
+title = "図面"
+description = "plot / plan:<レベル> / elev:s / elev:e / pid / found / steel / equip / lines / mto / iso:<ライン番号>"
+default = "plot"
+
+[[contributes.menus]]
+command = "plant.sheet"
+at = "ribbon/factory/プラント"
+
+[[contributes.workflows]]
+id = "plant.basic"
+title = "プラントの手順"
+workspace = "factory"
+
+[[contributes.workflows.steps]]
+command = "plant.add"
+title = "部品"
+
+[[contributes.workflows.steps]]
+command = "plant.clash"
+title = "干渉"
+
+[[contributes.workflows.steps]]
+command = "plant.mto"
+title = "材料表"
+
+[[contributes.workflows.steps]]
+command = "plant.sheet"
+title = "図面"

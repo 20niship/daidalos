@@ -1,0 +1,5 @@
+# 4D 工程(基礎 → 架構 → 機器 → 配管 → 電気)、施工中の干渉、クレーン計画(550 t クローラ、塔の建方位置)
+cmd con.4d {"csv": "examples/plant/schedule.csv"}
+cmd con.play {"date": "2027-07-30"}
+cmd con.clash {}
+cmd con.crane {"x": -16, "y": 14, "table": "10:260,20:150,30:96,40:64,50:44,60:32,70:24,80:18"}

@@ -24,6 +24,23 @@ pub struct ComponentInfo {
     pub default: Option<Value>,
     /// Python で公開する名前
     pub py_name: String,
+    /// 座標を持つ欄(複写・移動・鏡像が汎用に座標を変換する)
+    pub coords: Vec<(String, Coord)>,
+    /// 他の component から作り直せる導出(複写の対象にしない)
+    pub derived: bool,
+}
+
+/// 座標の欄の形(平面は xy、空間は xyz。単位は m)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Coord {
+    Xy,
+    Xyz,
+    XyList,
+    XyzList,
+    /// 点列の列(開口つきの輪郭など)
+    XyListList,
+    /// z 軸まわりの回転(rad)
+    RotZ,
 }
 
 impl ComponentInfo {
@@ -34,7 +51,19 @@ impl ComponentInfo {
             unit: None,
             default: None,
             py_name: name.to_lowercase(),
+            coords: Vec::new(),
+            derived: false,
         }
+    }
+
+    pub fn coords(mut self, fields: &[(&str, Coord)]) -> Self {
+        self.coords = fields.iter().map(|(n, c)| (n.to_string(), *c)).collect();
+        self
+    }
+
+    pub fn derived(mut self) -> Self {
+        self.derived = true;
+        self
     }
 
     pub fn unit(mut self, unit: Unit) -> Self {

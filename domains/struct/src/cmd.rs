@@ -15,7 +15,10 @@ use crate::fem::V3;
 use crate::model::*;
 use crate::section;
 
-pub const COMMANDS: [&str; 7] = [
+pub const COMMANDS: [&str; 10] = [
+    "struct.bracing",
+    "struct.walls",
+    "struct.timber",
     "struct.column",
     "struct.beam",
     "struct.brace",
@@ -152,6 +155,9 @@ impl Handler for Struct {
             "struct.column" => self.column(cx),
             "struct.beam" | "struct.brace" => self.line_member(cx, command == "struct.brace"),
             "struct.section" => self.change_section(cx),
+            "struct.bracing" => crate::timber::bracing(cx),
+            "struct.walls" => crate::timber::walls(cx),
+            "struct.timber" => crate::timber::beams(cx),
             "struct.loads" => self.loads(cx),
             "struct.check" => {
                 let res = check::run(cx.doc()).map_err(CommandError::Failed)?;
@@ -254,14 +260,21 @@ impl Struct {
         };
         let (lo, z0) = level(doc, text(&a, "base"), false)?;
         let (_, z1) = level(doc, text(&a, "top"), true)?;
+        // 小屋束など、レベルに載らない高さは z0・z1(m)で渡す
+        let (z0, z1) = (num(&a, "z0").unwrap_or(z0), num(&a, "z1").unwrap_or(z1));
         if z1 <= z0 {
             return fail("柱の上端が下端より低いです(base・top のレベルを確かめてください)");
         }
         let p = parse_point(doc, &at, z0)?;
         let sec = text(&a, "section").unwrap_or_else(|| "□-400×400×19".into());
         sections_ok(&sec)?;
-        let name = format!("柱 {}", at.replace('/', "-"));
-        let id = cx.create(Some(Kind::Column), &name, "構造柱", Some(lo))?;
+        let name = text(&a, "name").unwrap_or_else(|| format!("柱 {}", at.replace('/', "-")));
+        let id = cx.create(
+            Some(Kind::Column),
+            &name,
+            &text(&a, "category").unwrap_or_else(|| "構造柱".into()),
+            Some(lo),
+        )?;
         cx.set(
             id,
             Line {
@@ -301,8 +314,14 @@ impl Struct {
         } else {
             (Kind::Beam, "大梁", "構造フレーム")
         };
-        let name = format!("{label} {}-{}", f.replace('/', "-"), t.replace('/', "-"));
-        let id = cx.create(Some(kind), &name, cat, Some(lv))?;
+        let name =
+            text(&a, "name").unwrap_or_else(|| format!("{label} {}-{}", f.replace('/', "-"), t.replace('/', "-")));
+        let id = cx.create(
+            Some(kind),
+            &name,
+            &text(&a, "category").unwrap_or_else(|| cat.into()),
+            Some(lv),
+        )?;
         cx.set(id, Line { start: p0, end: p1 })?;
         cx.set(id, Section(sec.clone()))?;
         if let Some(m) = text(&a, "material") {
@@ -425,4 +444,23 @@ impl Struct {
             total / 1e3
         )))
     }
+}
+
+/// 通り芯の交点の候補(`X1/YA` の形。縦の通り芯 × 横の通り芯)
+pub fn grid_refs(doc: &Document) -> Vec<String> {
+    let mut v = Vec::new();
+    let mut h = Vec::new();
+    let mut names: Vec<_> = doc
+        .query::<(&Kind, &Name, &GridLine)>()
+        .iter()
+        .filter(|(k, ..)| **k == Kind::Grid)
+        .map(|(_, n, g)| (n.0.clone(), (g.start[0] - g.end[0]).abs() < 1e-9))
+        .collect();
+    names.sort();
+    for (n, vert) in names {
+        if vert { v.push(n) } else { h.push(n) }
+    }
+    v.iter()
+        .flat_map(|a| h.iter().map(move |b| format!("{a}/{b}")))
+        .collect()
 }

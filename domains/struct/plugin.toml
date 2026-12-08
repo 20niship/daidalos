@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:struct", "onCommand:struct.*"]
 
 [permissions]
-read = ["Kind", "Line", "Level", "Section", "Load", "BeamLoad", "EndCond", "SteelGrade", "MemberResult", "Check"]
-write = ["Line", "Section", "Load", "EndCond", "SteelGrade", "BeamLoad", "MemberResult", "Check"]
+read = ["Kind", "Line", "Level", "Section", "Load", "BeamLoad", "EndCond", "SteelGrade", "MemberResult", "Check", "Wall", "Opening", "Room", "Roof", "WallBracing"]
+write = ["Line", "Section", "Load", "EndCond", "SteelGrade", "BeamLoad", "MemberResult", "Check", "WallBracing", "WallQuantity", "TimberCheck"]
 net = false
 fs = []
 
@@ -33,6 +33,9 @@ type = "string"
 title = "位置"
 description = "通り芯の交点(例: X2/YB)"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "base"
@@ -73,6 +76,28 @@ title = "終端ピン"
 description = ""
 default = false
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands.args]]
+name = "category"
+type = "string"
+title = "カテゴリ"
+description = "省略すると 構造柱"
+
+[[contributes.commands.args]]
+name = "z0"
+type = "number"
+title = "下端の高さ"
+description = "m。レベルによらず指定するとき"
+
+[[contributes.commands.args]]
+name = "z1"
+type = "number"
+title = "上端の高さ"
+description = "m"
 
 [[contributes.commands]]
 id = "struct.beam"
@@ -87,6 +112,9 @@ type = "string"
 title = "始点"
 description = "通り芯の交点(例: X1/YB)。X1/YB@RFL でレベルも指定"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "end"
@@ -94,12 +122,16 @@ type = "string"
 title = "終点"
 description = ""
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も高いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "section"
@@ -128,6 +160,16 @@ title = "終端ピン"
 description = ""
 default = false
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands.args]]
+name = "category"
+type = "string"
+title = "カテゴリ"
+description = "省略すると 構造フレーム"
 
 [[contributes.commands]]
 id = "struct.brace"
@@ -142,6 +184,9 @@ type = "string"
 title = "始点"
 description = "X1/YB@1FL の形(レベルつき)"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "end"
@@ -149,12 +194,16 @@ type = "string"
 title = "終点"
 description = "X2/YB@RFL"
 required = true
+format = "grid-ref"
+ref = "grid-ref"
+pick = "point3d"
 
 [[contributes.commands.args]]
 name = "level"
 type = "string"
 title = "レベル"
 description = ""
+ref = "level"
 
 [[contributes.commands.args]]
 name = "section"
@@ -303,6 +352,105 @@ group = "詳細"
 workspaces = ["struct"]
 when = "selection.any(Beam)"
 
+[[contributes.commands]]
+id = "struct.bracing"
+title = "耐力壁"
+yomi = "たいりょくへき"
+group = "木造"
+workspaces = ["struct"]
+
+[[contributes.commands.args]]
+name = "ratio"
+type = "number"
+title = "壁倍率"
+description = "筋かい 45×90 = 2.0、構造用合板 = 2.5 など"
+
+[[contributes.commands.args]]
+name = "spec"
+type = "string"
+title = "仕様"
+description = "例: 構造用合板 9 mm"
+
+[[contributes.commands.args]]
+name = "walls"
+type = "string"
+title = "壁の名前"
+description = "カンマ区切り"
+
+[[contributes.commands.args]]
+name = "type"
+type = "string"
+title = "壁タイプ"
+description = "例: 木外壁"
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "レベル"
+ref = "level"
+
+[[contributes.commands]]
+id = "struct.walls"
+title = "壁量計算"
+yomi = "へきりょうけいさん"
+group = "木造"
+workspaces = ["struct"]
+
+[[contributes.commands.args]]
+name = "roof"
+type = "string"
+title = "屋根"
+description = "重い屋根は瓦など"
+default = "light"
+enum = ["light", "heavy"]
+
+[[contributes.commands.args]]
+name = "wind"
+type = "number"
+title = "風の必要壁量"
+description = "cm/m²。一般地域は 50"
+default = 50
+minimum = 0
+
+[[contributes.commands]]
+id = "struct.timber"
+title = "木造梁の検討"
+yomi = "もくぞうはりのけんとう"
+group = "木造"
+workspaces = ["struct"]
+
+[[contributes.commands.args]]
+name = "floor_dead"
+type = "number"
+title = "床の固定荷重"
+description = "kN/m²"
+default = 1.0
+minimum = 0
+
+[[contributes.commands.args]]
+name = "floor_live"
+type = "number"
+title = "床の積載荷重"
+description = "kN/m²"
+default = 1.8
+minimum = 0
+
+[[contributes.commands.args]]
+name = "roof_dead"
+type = "number"
+title = "屋根の固定荷重"
+description = "kN/m²"
+default = 0.8
+minimum = 0
+
+[[contributes.commands.args]]
+name = "roof_live"
+type = "number"
+title = "屋根の積載・積雪"
+description = "kN/m²"
+default = 0.6
+minimum = 0
+
 [[contributes.menus]]
 command = "struct.column"
 at = "ribbon/struct/部材"
@@ -338,6 +486,18 @@ at = "ribbon/struct/解析"
 [[contributes.menus]]
 command = "struct.steel"
 at = "ribbon/struct/詳細"
+
+[[contributes.menus]]
+command = "struct.bracing"
+at = "ribbon/struct/木造"
+
+[[contributes.menus]]
+command = "struct.walls"
+at = "ribbon/struct/木造"
+
+[[contributes.menus]]
+command = "struct.timber"
+at = "ribbon/struct/木造"
 
 [[contributes.panels]]
 id = "struct.analysis"

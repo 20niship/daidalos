@@ -226,6 +226,36 @@ title = "JSON の保存先"
 description = "指定すると点検結果を JSON で書く"
 default = ""
 
+[[contributes.commands]]
+id = "io.drawings"
+title = "図面一式を書き出し(SVG・DXF・PDF)"
+yomi = "ずめんいっしきをかきだし"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "dir"
+format = "dir"
+type = "string"
+title = "出力先のフォルダ"
+description = "省略すると既定のフォルダの drawings"
+default = ""
+
+[[contributes.commands.args]]
+name = "scale"
+type = "number"
+title = "縮尺(分母)"
+default = 100
+minimum = 10
+
+[[contributes.commands.args]]
+name = "formats"
+type = "string"
+title = "形式"
+description = "svg,dxf,pdf のカンマ区切り"
+default = "svg,dxf,pdf"
+
 [[contributes.menus]]
 command = "io.ifc"
 at = "ribbon/*/交換"
@@ -264,4 +294,8 @@ at = "ribbon/*/交換"
 
 [[contributes.menus]]
 command = "io.rvt"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.drawings"
 at = "ribbon/*/交換"

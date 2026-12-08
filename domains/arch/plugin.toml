@@ -10,7 +10,7 @@ activation = ["onWorkspace:arch", "onCommand:arch.*"]
 
 [permissions]
 read = ["Kind", "Level", "Transform"]
-write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Room", "Finish", "ViewDef"]
+write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet"]
 net = false
 fs = []
 
@@ -26,6 +26,7 @@ title = "壁"
 yomi = "かべ"
 group = "作成"
 workspaces = ["arch"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "x0"
@@ -56,6 +57,7 @@ type = "number"
 title = "厚さ"
 description = "m。省略すると壁タイプの厚さ"
 minimum = 0.01
+option = true
 
 [[contributes.commands.args]]
 name = "height"
@@ -64,19 +66,23 @@ title = "高さ"
 description = "m"
 default = 3.0
 minimum = 0.1
+option = true
 
 [[contributes.commands.args]]
 name = "type"
 type = "string"
 title = "壁タイプ"
 default = "RC200"
-enum = ["RC200", "ALC100", "CB150", "LGS100"]
+enum = ["RC200", "ALC100", "CB150", "LGS100", "木外壁", "木内壁", "基礎立上り", "塀", "手すり"]
+option = true
 
 [[contributes.commands.args]]
 name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
+option = true
 
 [[contributes.commands.args]]
 name = "name"
@@ -116,6 +122,18 @@ name = "points"
 type = "string"
 title = "境界の点列"
 description = "\"x,y x,y x,y\"。省略すると選択した壁(なければ全部)の閉じた輪から作る"
+format = "table"
+pick = "polyline"
+
+[[contributes.commands.args.columns]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args.columns]]
+name = "y"
+type = "number"
+title = "Y"
 
 [[contributes.commands.args]]
 name = "offset"
@@ -137,11 +155,30 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "name"
 type = "string"
 title = "名前"
+
+[[contributes.commands.args]]
+name = "holes"
+type = "string"
+title = "穴"
+description = "x,y x,y x,y;x,y ...(穴ごとに ; で区切る)"
+
+[[contributes.commands.args]]
+name = "top"
+type = "number"
+title = "上端の高さ"
+description = "m。省略するとレベルの高さ"
+
+[[contributes.commands.args]]
+name = "category"
+type = "string"
+title = "カテゴリ"
+description = "省略すると 床"
 
 [[contributes.commands]]
 id = "arch.roof"
@@ -155,13 +192,25 @@ name = "kind"
 type = "string"
 title = "種類"
 default = "Gable"
-enum = ["Shed", "Gable", "Flat", "Folded"]
+enum = ["Shed", "Gable", "Flat", "Folded", "Hip"]
 
 [[contributes.commands.args]]
 name = "points"
 type = "string"
 title = "外形の点列"
 description = "省略すると壁の外接矩形"
+format = "table"
+pick = "polyline"
+
+[[contributes.commands.args.columns]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args.columns]]
+name = "y"
+type = "number"
+title = "Y"
 
 [[contributes.commands.args]]
 name = "slope"
@@ -197,11 +246,20 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "name"
 type = "string"
 title = "名前"
+
+[[contributes.commands.args]]
+name = "thickness"
+type = "number"
+title = "厚さ"
+description = "m。省略すると 0.2"
+default = 0.2
+minimum = 0.01
 
 [[contributes.commands]]
 id = "arch.opening"
@@ -217,6 +275,8 @@ name = "host"
 type = "string"
 title = "壁"
 description = "壁の名前。省略すると選択した壁"
+ref = "Wall"
+pick = "element"
 
 [[contributes.commands.args]]
 name = "offset"
@@ -270,6 +330,8 @@ name = "host"
 type = "string"
 title = "壁"
 description = "壁の名前。省略すると選択した壁"
+ref = "Wall"
+pick = "element"
 
 [[contributes.commands.args]]
 name = "offset"
@@ -324,6 +386,8 @@ name = "target"
 type = "string"
 title = "対象"
 description = "要素の名前。省略すると選択した壁・床・室"
+ref = "Room|Wall|Slab"
+pick = "element"
 
 [[contributes.commands.args]]
 name = "inner"
@@ -371,6 +435,13 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
+
+[[contributes.commands.args]]
+name = "names"
+type = "string"
+title = "室名の指定"
+description = "x,y=室名;x,y=室名 の形。点を含む室に名前を付ける"
 
 [[contributes.commands]]
 id = "arch.plan"
@@ -391,6 +462,7 @@ name = "level"
 type = "string"
 title = "レベル"
 description = "省略すると最も低いレベル"
+ref = "level"
 
 [[contributes.commands.args]]
 name = "name"
@@ -486,6 +558,192 @@ name = "ceiling_h"
 type = "string"
 title = "天井高 m"
 
+[[contributes.commands.args]]
+name = "dim"
+type = "string"
+title = "寸法(幅×高さ mm)"
+description = "建具表のセル編集で使う。選択した建具の幅と高さをまとめて変える"
+
+[[contributes.commands]]
+id = "arch.level"
+title = "レベル"
+yomi = "れべる"
+group = "作成"
+workspaces = ["arch"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "高さ"
+description = "m"
+
+[[contributes.commands]]
+id = "arch.grid"
+title = "通り芯"
+yomi = "とおりしん"
+group = "作成"
+workspaces = ["arch"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "始点 x"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "始点 y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "終点 x"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "終点 y"
+
+[[contributes.commands]]
+id = "arch.stair"
+title = "階段"
+yomi = "かいだん"
+group = "作成"
+workspaces = ["arch"]
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "始点 x"
+description = "m。1 段目の蹴上げの、進行方向左端"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "始点 y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "上る向き"
+description = "+x / -x / +y / -y か角度(度)"
+
+[[contributes.commands.args]]
+name = "from"
+type = "string"
+title = "下のレベル"
+ref = "level"
+
+[[contributes.commands.args]]
+name = "to"
+type = "string"
+title = "上のレベル"
+ref = "level"
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "幅"
+description = "m"
+default = 0.91
+minimum = 0.3
+
+[[contributes.commands.args]]
+name = "going"
+type = "number"
+title = "踏面"
+description = "m"
+default = 0.24
+minimum = 0.1
+
+[[contributes.commands.args]]
+name = "risers"
+type = "number"
+title = "段数"
+description = "省略すると蹴上げ 200 mm 以下になる最小の段数"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
+id = "arch.rebar"
+title = "配筋"
+yomi = "はいきん"
+group = "作成"
+workspaces = ["arch", "struct"]
+
+[[contributes.commands.args]]
+name = "host"
+type = "string"
+title = "躯体"
+description = "底盤(床)・立上り(壁)の名前"
+ref = "Wall|Slab|Footing|Beam|Column"
+pick = "element"
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "部位"
+description = "base=底盤のベース筋 / wall=立上りの主筋・あばら筋・縦筋 / anchor=アンカーボルト"
+enum = ["base", "wall", "anchor"]
+
+[[contributes.commands.args]]
+name = "dia"
+type = "number"
+title = "主筋の径"
+description = "mm。省略すると D13(アンカーは M12)"
+
+[[contributes.commands.args]]
+name = "pitch"
+type = "number"
+title = "ピッチ"
+description = "mm。省略すると 200(底盤)・300(立上り)"
+
+[[contributes.commands.args]]
+name = "cover"
+type = "number"
+title = "かぶり"
+description = "mm。省略すると 60(底盤)・40(立上り)"
+
+[[contributes.commands.args]]
+name = "stirrup_dia"
+type = "number"
+title = "あばら筋の径"
+description = "mm"
+default = 10
+
+[[contributes.commands.args]]
+name = "stirrup_pitch"
+type = "number"
+title = "あばら筋のピッチ"
+description = "mm"
+default = 300
+
+[[contributes.commands.args]]
+name = "slab_thickness"
+type = "number"
+title = "定着先の底盤の厚さ"
+description = "m"
+default = 0.15
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
 [[contributes.menus]]
 command = "arch.wall"
 at = "ribbon/arch/作成"
@@ -561,3 +819,52 @@ fields = ["width", "height", "sill"]
 component = "RoomMetrics"
 title = "室"
 fields = ["area", "perimeter", "ceiling_h"]
+
+[[contributes.menus]]
+command = "arch.level"
+at = "ribbon/arch/作成"
+
+[[contributes.menus]]
+command = "arch.grid"
+at = "ribbon/arch/作成"
+
+[[contributes.menus]]
+command = "arch.stair"
+at = "ribbon/arch/作成"
+
+[[contributes.menus]]
+command = "arch.rebar"
+at = "ribbon/arch/作成"
+
+[[contributes.workflows]]
+id = "arch.basic"
+title = "建物の手順"
+workspace = "arch"
+
+[[contributes.workflows.steps]]
+command = "arch.level"
+title = "レベル"
+
+[[contributes.workflows.steps]]
+command = "arch.grid"
+title = "通り芯"
+
+[[contributes.workflows.steps]]
+command = "arch.wall"
+title = "壁"
+
+[[contributes.workflows.steps]]
+command = "arch.door"
+title = "ドア"
+
+[[contributes.workflows.steps]]
+command = "arch.slab"
+title = "床"
+
+[[contributes.workflows.steps]]
+command = "arch.room"
+title = "室"
+
+[[contributes.workflows.steps]]
+command = "arch.schedule"
+title = "建具表"

@@ -1,0 +1,2 @@
+# 施工図 plot を画面に出す
+cmd plant.sheet {"key": "plot"}

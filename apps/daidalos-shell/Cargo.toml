@@ -1,0 +1,48 @@
+[package]
+name = "daidalos-shell"
+description = "M5 の UI シェル本体: レイアウト・テーマ・リボン・パレット・パネル。egui 非依存のロジックは関数にしてテストする"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-arch = { workspace = true }
+daidalos-command = { workspace = true }
+daidalos-contrib = { workspace = true }
+daidalos-core = { workspace = true }
+daidalos-declui = { workspace = true }
+daidalos-io = { workspace = true }
+daidalos-factory = { workspace = true }
+daidalos-struct = { workspace = true }
+daidalos-qto = { workspace = true }
+daidalos-civil = { workspace = true }
+daidalos-pointcloud = { workspace = true }
+daidalos-construct = { workspace = true }
+daidalos-plant = { workspace = true }
+daidalos-elec = { workspace = true }
+daidalos-mep = { workspace = true }
+daidalos-mech = { workspace = true }
+daidalos-cam = { workspace = true }
+daidalos-rc = { workspace = true }
+daidalos-cfd = { workspace = true }
+daidalos-env = { workspace = true }
+daidalos-rd = { workspace = true }
+daidalos-job = { workspace = true }
+daidalos-py = { workspace = true }
+daidalos-render = { workspace = true }
+daidalos-testkit = { workspace = true }
+daidalos-view = { workspace = true }
+daidalos-viewer = { path = "../../apps/daidalos-viewer" }
+eframe = { workspace = true }
+egui = { workspace = true }
+glam = { workspace = true }
+png = { workspace = true }
+rfd = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+wgpu = { workspace = true }

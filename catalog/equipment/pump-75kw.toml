@@ -1,0 +1,21 @@
+# 設備カタログ: プロセスポンプ 75kW(プラントの回転機)
+id = "pump-75kw"
+name = "プロセスポンプ 75kW"
+role = "transport"
+size = [3.0, 1.1, 1.2]
+mass = 2100
+power = 75.0
+
+[clearance]
+front = 1.2
+back = 0.6
+side = 0.8
+
+[cycle]
+mean = 0
+sd = 0
+
+[[connections]]
+kind = "electric"
+pos = [1.30, 0.0]
+dia = 0

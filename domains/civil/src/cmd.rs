@@ -10,7 +10,9 @@ use crate::tin::{Surface, delaunay};
 use crate::{Alignment, Corridor, Ip, Profile, Pvi, Tin, align, section};
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 8] = [
+pub const COMMANDS: [&str; 23] = [
+    "civil.align.edit",
+    "civil.profile.edit",
     "civil.tin",
     "civil.align",
     "civil.profile",
@@ -19,11 +21,24 @@ pub const COMMANDS: [&str; 8] = [
     "civil.volume",
     "civil.cross",
     "civil.landxml",
+    "civil.bridge",
+    "civil.wall",
+    "civil.culvert",
+    "civil.pipe",
+    "civil.clash",
+    "civil.lamp",
+    "civil.earth",
+    "civil.pave",
+    "civil.machine",
+    "civil.asbuilt",
+    "civil.sheet",
+    "civil.drawings",
+    "civil.ifc",
 ];
 
-type R = Result<Value, CommandError>;
+pub(crate) type R = Result<Value, CommandError>;
 
-fn fail<T>(msg: impl Into<String>) -> Result<T, CommandError> {
+pub(crate) fn fail<T>(msg: impl Into<String>) -> Result<T, CommandError> {
     Err(CommandError::Failed(msg.into()))
 }
 
@@ -31,14 +46,16 @@ fn fail<T>(msg: impl Into<String>) -> Result<T, CommandError> {
 pub struct Civil;
 
 pub fn civil() -> Civil {
+    daidalos_qto::register_rule(crate::qty::rules);
+    daidalos_qto::register_skip_building(crate::qty::is_civil);
     Civil
 }
 
-fn num(cx: &Exec, k: &str) -> Option<f64> {
+pub(crate) fn num(cx: &Exec, k: &str) -> Option<f64> {
     cx.args().get(k).and_then(Value::as_f64)
 }
 
-fn text(cx: &Exec, k: &str) -> Option<String> {
+pub(crate) fn text(cx: &Exec, k: &str) -> Option<String> {
     cx.args()
         .get(k)
         .and_then(Value::as_str)
@@ -69,12 +86,27 @@ impl Handler for Civil {
         match command {
             "civil.tin" => tin(cx),
             "civil.align" => align_cmd(cx),
+            "civil.align.edit" => align_edit(cx),
+            "civil.profile.edit" => profile_edit(cx),
             "civil.profile" => profile(cx),
             "civil.corridor" => corridor(cx),
             "civil.grading" => grading(cx),
             "civil.volume" => volume(cx),
             "civil.cross" => cross(cx),
             "civil.landxml" => landxml(cx),
+            "civil.bridge" => crate::works::bridge(cx),
+            "civil.wall" => crate::works::retwall(cx),
+            "civil.culvert" => crate::works::culvert(cx),
+            "civil.pipe" => crate::works::pipeline(cx),
+            "civil.clash" => crate::works::clash(cx),
+            "civil.lamp" => crate::works::lamp(cx),
+            "civil.earth" => crate::works::earth(cx),
+            "civil.pave" => crate::works::pave(cx),
+            "civil.machine" => crate::works::machine(cx),
+            "civil.asbuilt" => crate::works::asbuilt(cx),
+            "civil.sheet" => crate::sheets::sheet_cmd(cx),
+            "civil.drawings" => crate::sheets::drawings_cmd(cx),
+            "civil.ifc" => ifc(cx),
             _ => Err(CommandError::NotImplemented(command.into())),
         }
     }
@@ -94,8 +126,13 @@ fn tin(cx: &mut Exec) -> R {
         (t.points.clone(), Some(t.triangles.clone()).filter(|t| !t.is_empty()))
     } else if let Some(p) = text(cx, "points") {
         (rows(&p, 3, 3)?.into_iter().map(|v| [v[0], v[1], v[2]]).collect(), None)
-    } else if text(cx, "demo").is_some() {
-        (crate::synthetic_terrain(36, 12.0), None)
+    } else if let Some(d) = text(cx, "demo") {
+        let v = if d == "valley" {
+            crate::valley_terrain(49, 33, 10.0)
+        } else {
+            crate::synthetic_terrain(36, 12.0)
+        };
+        (v, None)
     } else {
         return fail("landxml(ファイル)・points(\"x,y,z x,y,z ...\")・demo のどれかが必要です");
     };
@@ -194,6 +231,7 @@ fn corridor(cx: &mut Exec) -> R {
         ditch: n("ditch", d.ditch),
         c: n("c", d.c),
         cross_at: 0.0,
+        layers: d.layers.clone(),
     };
     if c.lane <= 0.0 || c.cut_slope <= 0.0 || c.fill_slope <= 0.0 || c.c <= 0.0 {
         return fail("車道幅・法面勾配・土量変化率は正の数にしてください");
@@ -311,4 +349,69 @@ fn landxml(cx: &mut Exec) -> R {
     }
     std::fs::write(&path, &xml).map_err(|e| CommandError::Failed(format!("{path}: {e}")))?;
     Ok(json!({"message": format!("LandXML を書き出しました({} バイト) → {path}", xml.len()), "path": path}))
+}
+
+/// 地形(IfcGeographicElement)と線形・縦断(IfcAlignment)を IFC 4.3 で書き出す。橋・擁壁などの要素は `io.ifc`
+fn ifc(cx: &mut Exec) -> R {
+    let lx = daidalos_io::landxml::parse(&crate::landxml::write(cx.doc()))
+        .map_err(|e| CommandError::Failed(e.to_string()))?;
+    let (ifc, _) = daidalos_io::export::export_civil(&lx, "道路");
+    let path = text(cx, "path").unwrap_or_else(|| {
+        daidalos_io::commands::export_dir()
+            .join("civil-road.ifc")
+            .to_string_lossy()
+            .into()
+    });
+    if let Some(d) = Path::new(&path).parent() {
+        std::fs::create_dir_all(d).map_err(|e| CommandError::Failed(format!("{}: {e}", d.display())))?;
+    }
+    std::fs::write(&path, &ifc).map_err(|e| CommandError::Failed(format!("{path}: {e}")))?;
+    Ok(
+        json!({"message": format!("道路の IFC 4.3(地形・線形・縦断)を書き出しました({} バイト) → {path}", ifc.len()), "path": path}),
+    )
+}
+
+/// 線形の IP を動かす(グリップ編集)。`index` 番目の IP の位置を (x, y) にし、線形は作り直す
+fn align_edit(cx: &mut Exec) -> R {
+    let Some((id, mut a)) = crate::alignment(cx.doc()) else {
+        return fail("線形がありません(先に civil.align)");
+    };
+    let i = num(cx, "index").unwrap_or(-1.0);
+    let (Some(x), Some(y)) = (num(cx, "x"), num(cx, "y")) else {
+        return fail("x と y が要ります");
+    };
+    if i < 0.0 || i as usize >= a.ips.len() {
+        return fail(format!("IP {i} はありません(0〜{})", a.ips.len().saturating_sub(1)));
+    }
+    a.ips[i as usize].x = x;
+    a.ips[i as usize].y = y;
+    let built = align::build(&a).map_err(CommandError::Failed)?;
+    cx.set(id, a)?;
+    Ok(json!({"message": format!("IP{} を ({x:.2}, {y:.2}) に動かした。延長 {:.2} m", i as usize, built.length)}))
+}
+
+/// 縦断の PVI を動かす。`index` 番目の PVI の測点と計画高を変える
+fn profile_edit(cx: &mut Exec) -> R {
+    let Some((id, mut p)) = latest_profile(cx.doc()) else {
+        return fail("縦断がありません(先に civil.profile)");
+    };
+    let i = num(cx, "index").unwrap_or(-1.0);
+    if i < 0.0 || i as usize >= p.pvis.len() {
+        return fail(format!("PVI {i} はありません(0〜{})", p.pvis.len().saturating_sub(1)));
+    }
+    let v = &mut p.pvis[i as usize];
+    v.sta = num(cx, "sta").unwrap_or(v.sta);
+    v.z = num(cx, "z").unwrap_or(v.z);
+    if p.pvis.windows(2).any(|w| w[1].sta <= w[0].sta) {
+        return fail("PVI の測点は増えていく順にしてください");
+    }
+    cx.set(id, p)?;
+    Ok(json!({"message": format!("PVI{} を動かした", i as usize)}))
+}
+
+fn latest_profile(doc: &daidalos_core::Document) -> Option<(daidalos_core::ElementId, Profile)> {
+    doc.query::<(&daidalos_core::ElementId, &Profile)>()
+        .iter()
+        .max_by_key(|x| *x.0)
+        .map(|(i, p)| (*i, p.clone()))
 }

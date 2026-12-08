@@ -53,14 +53,14 @@ fn host_with(extra: &[&str]) -> Host {
 fn mock_plugins_all_registered() {
     let h = Host::load(&roots());
     assert!(h.broken().is_empty(), "{:?}", h.broken());
-    assert_eq!(h.plugins().len(), 20);
+    assert_eq!(h.plugins().len(), 22);
     assert!(
         h.plugins().iter().all(|p| p.is_enabled()),
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep)
-    assert_eq!(h.registry().len(), 153);
+    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)+ M14 の dd.plant 6 + dd.rc 6 + qto.rules・core.project
+    assert_eq!(h.registry().len(), 208);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -85,24 +85,38 @@ fn mock_plugins_all_registered() {
     // ID は hashira.* でなく dd.*
     assert!(h.plugin("dd.struct").is_some() && h.plugins().iter().all(|p| !p.id().starts_with("hashira")));
     // モックのショートカットはぶつからない。Line は dd.mep と dd.struct、Section は dd.struct と acme.beam-opt が書くので表示する
+    let w = |c: &str, p: &[&str]| Conflict::Write {
+        component: c.into(),
+        plugins: p.iter().map(|x| x.to_string()).collect(),
+    };
+    // 土木(dd.civil)は橋・擁壁・埋設管の形状と、橋の構造モデルのために、既存の形状・構造の component を書く
     assert_eq!(
         h.conflicts(),
         [
-            // ダクトも構造の部材も Line(両端)を書く
-            Conflict::Write {
-                component: "Line".into(),
-                plugins: vec!["dd.mep".into(), "dd.struct".into()]
-            },
-            Conflict::Write {
-                component: "Section".into(),
-                plugins: vec!["dd.struct".into(), "acme.beam-opt".into()]
-            }
+            w("BeamLoad", &["dd.civil", "dd.plant", "dd.struct"]),
+            w("Diameter", &["dd.civil", "dd.mep", "dd.plant"]),
+            w("EndCond", &["dd.civil", "dd.struct"]),
+            w("Equipment", &["dd.elec", "dd.factory", "dd.mep", "dd.plant"]),
+            w("GridLine", &["dd.arch", "dd.plant"]),
+            w("Line", &["dd.civil", "dd.mep", "dd.plant", "dd.struct"]),
+            w("Load", &["dd.civil", "dd.struct"]),
+            w("Mass", &["dd.civil", "dd.plant"]),
+            w("MepClash", &["dd.mep", "dd.plant"]),
+            w("RebarSet", &["dd.arch", "dd.rc"]),
+            w("Section", &["dd.civil", "dd.plant", "dd.struct", "acme.beam-opt"]),
+            w("Size", &["dd.civil", "dd.mep", "dd.plant"]),
+            w("System", &["dd.civil", "dd.elec", "dd.mep", "dd.plant"]),
+            w("Tint", &["dd.plant", "dd.pointcloud"]),
+            w(
+                "Transform",
+                &["dd.civil", "dd.elec", "dd.factory", "dd.mep", "dd.plant"]
+            ),
         ]
     );
     let r = h.registry();
     assert_eq!(r.get("arch.wall").unwrap().key.as_deref(), Some("Shift W"));
     assert_eq!(r.get("dev.reload").unwrap().key.as_deref(), Some("Ctrl Shift R"));
-    assert_eq!(r.iter().filter(|c| c.key.is_some()).count(), 12);
+    assert_eq!(r.iter().filter(|c| c.key.is_some()).count(), 14);
     assert_eq!(r.get("jp.fire").unwrap().tier, Tier::Wasm);
     assert_eq!(r.get("acme.beam-opt.run").unwrap().tier, Tier::Python);
     // 全コマンドがどこかのリボンに置かれている
@@ -304,8 +318,8 @@ fn disabling_removes_contributions() {
     let mut h = Host::load(&roots());
     let n = h.registry().len();
     h.set_enabled("dd.struct", false).unwrap();
-    // dd.struct の 8 つと、依存する acme.beam-opt の 2 つが消える
-    assert_eq!(h.registry().len(), n - 11);
+    // dd.struct の 11 と、依存する acme.beam-opt の 2 つが消える
+    assert_eq!(h.registry().len(), n - 14);
     assert!(h.registry().get("struct.beam").is_none());
     assert!(h.registry().get("acme.beam-opt.run").is_none());
     assert_eq!(
@@ -316,7 +330,15 @@ fn disabling_removes_contributions() {
     assert!(h.menus().iter().all(|(p, _)| *p != "dd.struct"));
     // ほかのワークスペースの arch.sectionview の構造タブ分のメニューは dd.arch のものなので残る
     assert!(h.menus().iter().any(|(_, m)| m.at == "ribbon/struct/図面"));
-    assert!(h.conflicts().is_empty());
+    // dd.struct を外すと、構造の component を書く重なりは消える(形状の component は土木・設備・工場の重なりが残る)
+    assert!(
+        h.conflicts().iter().all(|c| match c {
+            Conflict::Write { plugins, .. } => !plugins.iter().any(|p| p == "dd.struct"),
+            _ => false,
+        }),
+        "{:?}",
+        h.conflicts()
+    );
     let mut doc = Document::new();
     assert!(
         h.execute(
@@ -495,8 +517,8 @@ fn two_hundred_dummy_plugins_load_fast() {
     let t = Instant::now();
     let h = Host::load(&roots);
     let dt = t.elapsed();
-    assert_eq!(h.plugins().len(), 220);
-    assert_eq!(h.registry().len(), 153 + 1000);
+    assert_eq!(h.plugins().len(), 222);
+    assert_eq!(h.registry().len(), 208 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

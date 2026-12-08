@@ -8,6 +8,8 @@ use daidalos_geom::Profile;
 pub const E: f64 = 205e9;
 pub const G: f64 = 79e9;
 pub const RHO: f64 = 7850.0;
+/// 木材(スギ・集成材)の密度(kg/m³)
+pub const WOOD_RHO: f64 = 450.0;
 pub const GRAVITY: f64 = 9.80665;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +18,8 @@ pub enum Shape {
     Box,
     Pipe,
     Angle,
+    /// 木材の角材(`木-105×105`)。鋼の骨組解析には載せない
+    Rect,
 }
 
 /// 断面性能。`ix` は強軸まわり(曲げの主軸)、`iy` は弱軸
@@ -125,6 +129,17 @@ pub fn props(name: &str, zx: Option<f64>, w: Option<f64>) -> Option<Props> {
             let i = std::f64::consts::PI / 64.0 * (d.powi(4) - di.powi(4));
             (Shape::Pipe, d, d, a, i, i, 2.0 * i, a / 2.0, a / 2.0)
         }
+        Profile::Rect { w, h } => (
+            Shape::Rect,
+            h,
+            w,
+            w * h,
+            w * h.powi(3) / 12.0,
+            h * w.powi(3) / 12.0,
+            w.min(h).powi(3) * w.max(h) / 3.0 * 0.4,
+            w * h * 5.0 / 6.0,
+            w * h * 5.0 / 6.0,
+        ),
         _ => return None,
     };
     Some(Props {
@@ -140,7 +155,7 @@ pub fn props(name: &str, zx: Option<f64>, w: Option<f64>) -> Option<Props> {
         j,
         asx,
         asy,
-        w: w.unwrap_or(a * RHO),
+        w: w.unwrap_or(a * if shape == Shape::Rect { WOOD_RHO } else { RHO }),
     })
 }
 

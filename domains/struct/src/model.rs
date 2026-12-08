@@ -82,6 +82,9 @@ pub fn register(doc: &mut Document) {
         doc.register::<MemberResult>(c("MemberResult")),
         doc.register::<Check>(c("Check")),
         doc.register::<Opt>(c("Opt")),
+        doc.register::<crate::timber::WallBracing>(c("WallBracing")),
+        doc.register::<crate::timber::WallQuantity>(c("WallQuantity")),
+        doc.register::<crate::timber::TimberCheck>(c("TimberCheck")),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()
@@ -153,6 +156,10 @@ pub fn build(doc: &Document, pin_base: bool) -> Result<Frame, String> {
             .get_inherited::<Section>(id)
             .ok_or_else(|| format!("{} に断面がありません", name_of(doc, id)))?;
         let props = section::lookup(&sec.0).ok_or_else(|| format!("断面 {} を読めません", sec.0))?;
+        // 木材は鋼の骨組解析に載せない(梁は `struct.timber`、壁は `struct.walls` で検討する)
+        if props.shape == section::Shape::Rect {
+            continue;
+        }
         let ec = doc.get::<EndCond>(id).copied().unwrap_or_default();
         let brace = kind == Kind::Brace;
         let pin = (ec.i || brace, ec.j || brace);
@@ -196,10 +203,19 @@ pub fn build(doc: &Document, pin_base: bool) -> Result<Frame, String> {
         (m.i, m.j) = *e;
     }
     let zmin = nodes.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+    // 柱脚 = 柱の下端の節点で、他の柱の上端でないもの。地形で柱脚の高さが違っても(橋脚など)全部支点にする
+    let (mut bases, mut tops) = (Vec::new(), Vec::new());
+    for (m, e) in mem.iter().zip(&ends) {
+        if m.kind == Kind::Column {
+            let (lo, hi) = if m.p[0][2] <= m.p[1][2] { (e.0, e.1) } else { (e.1, e.0) };
+            bases.push(lo);
+            tops.push(hi);
+        }
+    }
     let supports = nodes
         .iter()
         .enumerate()
-        .filter(|(_, p)| p[2] < zmin + 1e-6)
+        .filter(|(i, p)| p[2] < zmin + 1e-6 || (bases.contains(i) && !tops.contains(i)))
         .map(|(i, _)| {
             (
                 i,

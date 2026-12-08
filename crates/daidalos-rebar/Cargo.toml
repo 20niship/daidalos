@@ -1,0 +1,15 @@
+[package]
+name = "daidalos-rebar"
+description = "配筋の共通 component(RebarSet)・質量・メッシュ。意匠(arch)と RC(rc)が同じ component を使う"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-geom = { workspace = true }
+serde = { workspace = true }

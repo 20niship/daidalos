@@ -76,7 +76,7 @@ def downsize(ctx, limit: float = 0.3):
 
 ## サンプル 4 本
 
-`examples/scripts/` に置き、アプリ内コンソールのサンプル選択から実行できる(`doc` と `dd` が入っている)。
+`apps/daidalos-shell/samples/` に置き、アプリ内コンソールのサンプル選択から実行できる(`doc` と `dd` が入っている)。
 
 1. `01_query.py` クエリと集計
 2. `02_transaction.py` トランザクションで変更(1 つの Undo)
