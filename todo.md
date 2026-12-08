@@ -146,7 +146,7 @@
 |---|---|---|---|
 | `jp.regs` | wasm | `jp.fire` 防火区画・耐火、`jp.light` 採光・換気、`jp.apply` 確認申請図書出力、`jp.nouhin` 電子納品(SXF)、`jp.board` 電子小黒板と写真の紐付け | 日本の法規チェック。Validator として問題パネルとビューポートのマーカーに出す |
 | `acme.beam-opt` | python | `acme.beam-opt.run` 梁断面最適化、`acme.beam-opt.apply` 結果を適用 | 検定比 ≤ 1 を守って鋼材重量を最小化。ChangeSet を返す |
-| `ext.openfoam` | python | `ofoam.run` OpenFOAM で詳細解析 | ケースを書き出し、外部の OpenFOAM を別プロセスで実行し、結果を読み戻す |
+| `ext.openfoam` | python | `ofoam.run` OpenFOAM で詳細解析 | ケースを書き出し、外部の OpenFOAM を別プロセスで実行し、結果を読み戻す |(実施しない)
 
 ### 2.6 Python(3 つの使い方、API は 1 つ)
 
@@ -1013,7 +1013,7 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 - [x] `cfd.stream`: 流線 (実装済み: 断面の面内の流線)
 - [x] `cfd.probe`: 点の時系列 (実装済み: 点の値と、100 ステップごとの時系列)
 - [x] 検証: 蓋駆動キャビティ流れ(Re = 100、1000)を文献値と比較 (実装済み: Re = 100・1000 を Ghia らの値と比べて誤差 0.01 以下。`domains/cfd/src/lbm.rs` のテスト)
-- [ ] `ext.openfoam`(Python プラグイン): 同じ条件で OpenFOAM のケース(blockMesh / snappyHexMesh / buoyantSimpleFoam)を書き出し、外部プロセスで実行し、結果(VTK)を読み戻して同じコンター表示に載せる **一部**: ケース(blockMeshDict・物性・乱流・fvSchemes・case.json)の書き出しと、VTK(レガシー ASCII)の読み戻し関数まで。**未実装(外部依存)**: snappyHexMesh の設定・OpenFOAM の実行の確認・読み戻した結果の同じコンター表示への反映(OpenFOAM が環境にない)
+- [-] **実施しない(2026-12-09 決定)** `ext.openfoam`(Python プラグイン): 同じ条件で OpenFOAM のケース(blockMesh / snappyHexMesh / buoyantSimpleFoam)を書き出し、外部プロセスで実行し、結果(VTK)を読み戻して同じコンター表示に載せる **一部**: ケース(blockMeshDict・物性・乱流・fvSchemes・case.json)の書き出しと、VTK(レガシー ASCII)の読み戻し関数まで。**未実装(外部依存)**: snappyHexMesh の設定・OpenFOAM の実行の確認・読み戻した結果の同じコンター表示への反映(OpenFOAM が環境にない)
 
 #### M13.2 環境 `dd.env`
 
@@ -1205,7 +1205,7 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 | M10 設備・電気 | 実装済み(配管の圧損・衛生、照明回路、幹線の自動配置、3D の干渉マーカー、光の相互反射は未実装。継手の個別要素は M14 で追加) | #19 |
 | M11 土木・点群・施工 | 実装済み(残りは M11 の節を参照) | #18 |
 | M12 機械設計・CAM | 実装済み(応力解析 FEA、隠れ線・断面の図面、PDF の段取り指示書、CAMotics での確認は未実装) | #21 |
-| M13 流体・環境・パース | 実装済み(CPU 版。GPU-LBM・GPU パストレーサ・OpenFOAM の実行と読み戻し・ラスタ PBR プレビュー・天空率の適合建築物比較は未実装) | #20 |
+| M13 流体・環境・パース | 実装済み(CPU 版。GPU-LBM・GPU パストレーサ・ラスタ PBR プレビュー・天空率の適合建築物比較は未実装) | #20 |
 | M14 統合と受け入れ | 一部完了(複雑な家・プラント・土木、全機能の検証モデル、GUI だけで再現、層の整理、継手と IFC、100 万要素の表示、サンプルを開く。15 ワークスペースの受け入れ試験・ドメイン間の試験・長時間試験・アクセシビリティ・l10n・ドキュメントは未) | #25・#26 マージ済み、#27 レビュー待ち |
 | M15 配布 | 未着手 | |
 | M6・M8 の統合 | 3 本を 1 つにまとめて、デスクトップアプリで意匠 → IFC・DXF・glTF 書き出し、工場 → DES → IFC、Python コンソールを通しで確認した | 統合 PR |
