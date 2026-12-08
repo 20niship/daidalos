@@ -98,6 +98,8 @@ fn mock_plugins_all_registered() {
             w("EndCond", &["dd.civil", "dd.struct"]),
             w("Equipment", &["dd.elec", "dd.factory", "dd.mep", "dd.plant"]),
             w("GridLine", &["dd.arch", "dd.plant"]),
+            w("IfcProps", &["dd.mep", "dd.plant"]),
+            w("IfcType", &["dd.mep", "dd.plant"]),
             w("Line", &["dd.civil", "dd.mep", "dd.plant", "dd.struct"]),
             w("Load", &["dd.civil", "dd.struct"]),
             w("Mass", &["dd.civil", "dd.plant"]),
