@@ -91,6 +91,10 @@ fn 蒸留ユニットは架構と機器と配管と計装がそろう() {
     }
     let (e, v) = (cls(d, "elbow"), cls(d, "valve"));
     assert!(e > 60 && v > 25, "エルボ {e} 弁 {v}");
+    // 継手: 円弧エルボの分割片・径違いのレジューサ・細い枝のタップ
+    for c in ["elbow-arc", "reducer", "tap"] {
+        assert!(cls(d, c) > 0, "{c}");
+    }
     // 電気室・盤・ケーブルラック・防油堤・基礎・計器
     assert!(cls(d, "panel") >= 6 && cls(d, "tray") >= 5 && cls(d, "foundation") > 30);
     assert!(count(d, Kind::Wall) >= 8);

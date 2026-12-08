@@ -160,8 +160,10 @@ pub fn clashes(doc: &Document, geom: &Geom, tol_mm: f64) -> Vec<(ElementId, Elem
     let mut a: Vec<A> = Vec::new();
     let mut b: Vec<(ElementId, &Geometry, &str)> = Vec::new();
     for (i, p, k, g) in doc.query::<(&ElementId, &Part, &Kind, &Geometry)>().iter() {
-        if matches!(p.cls.as_str(), "pipe" | "elbow" | "tee" | "valve")
-            && let Some(pi) = doc.get::<PipeInfo>(*i)
+        if matches!(
+            p.cls.as_str(),
+            "pipe" | "elbow" | "elbow-arc" | "tee" | "tap" | "reducer" | "valve"
+        ) && let Some(pi) = doc.get::<PipeInfo>(*i)
         {
             a.push(A {
                 id: *i,

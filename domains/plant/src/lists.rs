@@ -109,7 +109,7 @@ pub fn line_list(doc: &Document) -> Vec<LineRow> {
         match p.cls.as_str() {
             "pipe" => r.length += doc.get::<Line>(*i).map_or(0.0, |l| len(sub(l.end, l.start))),
             "elbow" => r.elbows += 1,
-            "tee" => r.tees += 1,
+            "tee" | "tap" => r.tees += 1,
             "valve" => r.valves += 1,
             "support" => r.supports += 1,
             _ => {}
@@ -205,6 +205,25 @@ pub fn mto(doc: &Document) -> Vec<MtoRow> {
                 1.0,
                 pipe_kg_per_m(pi.dn) * od * 3.5,
             ),
+            "tap" => put(
+                "取り出し口(タップ)",
+                format!("{} {}A", pi.spec, pi.dn),
+                pi.dn,
+                1.0,
+                pipe_kg_per_m(pi.dn) * od * 1.5,
+            ),
+            "reducer" => put(
+                "レジューサ",
+                format!(
+                    "{} {}A×{}A",
+                    pi.spec,
+                    p.attrs.get("dn_from").map_or("?", String::as_str),
+                    pi.dn
+                ),
+                pi.dn,
+                1.0,
+                pipe_kg_per_m(pi.dn) * od * 2.0,
+            ),
             "valve" => {
                 let t = p.attrs.get("type").map_or("gate", String::as_str);
                 put(
@@ -282,6 +301,8 @@ fn key_of(item: &str) -> &'static str {
         "直管" => "pipe",
         "エルボ 90° LR" => "elbow",
         "ティー" => "tee",
+        "取り出し口(タップ)" => "tap",
+        "レジューサ" => "reducer",
         "フランジ" => "flange",
         "配管サポート" => "support",
         i if i.starts_with("弁 ゲート") => "valve.gate",

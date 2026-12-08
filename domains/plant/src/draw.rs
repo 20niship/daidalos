@@ -506,7 +506,7 @@ pub fn plan_level(doc: &Document, level: &str) -> Option<Drawing> {
                     }
                 }
             }
-            ("elbow" | "tee", _) => {}
+            ("elbow" | "elbow-arc" | "tee" | "tap" | "reducer", _) => {}
             ("valve", _) => {
                 let c = center(&it.b);
                 p.disc(ORANGE, Some(it.id), c, 0.16);
@@ -685,7 +685,10 @@ fn is_detail(c: &str) -> bool {
             | "ladder-rail"
             | "ladder-cage"
             | "elbow"
+            | "elbow-arc"
             | "tee"
+            | "tap"
+            | "reducer"
             | "valve-op"
             | "support"
             | "tray-support"

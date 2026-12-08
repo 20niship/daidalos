@@ -1006,6 +1006,24 @@ impl B<'_, '_> {
         Ok(())
     }
 
+    /// 元ライン `line` の直管のうち点 `p` に最も近いものの (向き, 外径, DN)
+    fn host_run(&self, line: &str, p: V3) -> Option<(V3, f64, f64)> {
+        let doc = self.cx.doc();
+        let mut best: Option<(f64, V3, f64, f64)> = None;
+        for (l, pi, pt, d) in doc.query::<(&Line, &PipeInfo, &Part, &Diameter)>().iter() {
+            if pi.line != line || pt.cls != "pipe" {
+                continue;
+            }
+            let v = sub(l.end, l.start);
+            let tt = (dot(sub(p, l.start), v) / dot(v, v).max(1e-12)).clamp(0.0, 1.0);
+            let dist = len(sub(p, add(l.start, mul(v, tt))));
+            if best.is_none_or(|b| dist < b.0) {
+                best = Some((dist, unit(v), d.0, pi.dn));
+            }
+        }
+        best.filter(|b| b.0 < 0.05).map(|b| (b.1, b.2, b.3))
+    }
+
     /// 配管ライン: 直管・エルボ・ティー・弁(本体 + ハンドル)・サポート。`pts` は中心線の折れ点
     #[allow(clippy::too_many_arguments)]
     fn line(&mut self, o: &Op) -> R {
@@ -1138,19 +1156,33 @@ impl B<'_, '_> {
             )?;
             self.n += 1;
         }
-        // エルボ(弦の円柱)
-        for (e0, e1, _) in &elbows {
-            let id = self.cyl(
-                &format!("エルボ {no}"),
-                "プロセス配管",
-                "elbow",
-                no,
-                *e0,
-                *e1,
-                od * 1.15,
-            )?;
-            self.cx.set(id, info.clone())?;
-            self.cx.set(id, tint)?;
+        // エルボ: 曲がりが小さければ弦の円柱 1 本、大きければ円弧を折れ線で近似する。
+        // 先頭の 1 本だけ cls=elbow(個数・アイソ・MTO はこれで数える。attrs.end = 弧の終点)、残りは elbow-arc
+        for (e0, e1, p) in &elbows {
+            let pts_arc = elbow_arc(*e0, *p, *e1);
+            let th = dot(unit(sub(*p, *e0)), unit(sub(*e1, *p))).clamp(-1.0, 1.0).acos();
+            let n_seg = pts_arc.len() - 1;
+            for k in 0..n_seg {
+                let first = k == 0;
+                let id = self.cyl(
+                    &format!("エルボ {no}"),
+                    "プロセス配管",
+                    if first { "elbow" } else { "elbow-arc" },
+                    no,
+                    pts_arc[k],
+                    pts_arc[k + 1],
+                    od * 1.15,
+                )?;
+                if first {
+                    let e = pts_arc[n_seg];
+                    let mut at = BTreeMap::new();
+                    at.insert("end".into(), format!("{} {} {}", e[0], e[1], e[2]));
+                    at.insert("angle".into(), format!("{:.0}", th.to_degrees()));
+                    self.attrs(id, &at)?;
+                }
+                self.cx.set(id, info.clone())?;
+                self.cx.set(id, tint)?;
+            }
         }
         // 弁
         for (p, u, v) in &vlist {
@@ -1199,30 +1231,72 @@ impl B<'_, '_> {
             )?;
             self.cx.set(hw, info.clone())?;
         }
-        // ティー(枝の始点)
+        // ティー / タップ / レジューサ(枝の始点)。本管の向きは元ラインの直管から求める
         if !branch.is_empty() {
             let (p, u) = if *join {
                 (pts[n - 1], unit(sub(pts[n - 1], pts[n - 2])))
             } else {
                 (pts[0], unit(sub(pts[1], pts[0])))
             };
-            // 元ラインの向き(枝の向きに直交する水平方向)
-            let t = if u[2].abs() > 0.9 {
-                [1.0, 0.0, 0.0]
-            } else {
-                [0.0, 0.0, 1.0]
+            let out = if *join { mul(u, -1.0) } else { u };
+            let host = self.host_run(branch, p);
+            // 本管の向き: 見つからなければ枝に直交する水平(鉛直なら x)方向
+            let (t, odh, dnh) = match host {
+                Some((hu, hod, hdn)) if dot(hu, out).abs() < 0.99 => (hu, hod, hdn),
+                _ => (
+                    if u[2].abs() > 0.9 {
+                        [1.0, 0.0, 0.0]
+                    } else {
+                        [0.0, 0.0, 1.0]
+                    },
+                    od,
+                    *dn,
+                ),
             };
-            let id = self.cyl(
-                &format!("ティー {no}"),
-                "プロセス配管",
-                "tee",
-                no,
-                sub(p, mul(t, od * 0.8)),
-                add(p, mul(t, od * 0.8)),
-                od * 1.25,
-            )?;
-            self.cx.set(id, info.clone())?;
-            self.cx.set(id, tint)?;
+            if *dn * 2.0 <= dnh {
+                // 取り出し口(本管より十分細い): 枝向きの短い座
+                let id = self.cyl(
+                    &format!("タップ {no}"),
+                    "プロセス配管",
+                    "tap",
+                    no,
+                    p,
+                    add(p, mul(out, od * 1.0)),
+                    od * 1.5,
+                )?;
+                self.cx.set(id, info.clone())?;
+                self.cx.set(id, tint)?;
+            } else {
+                let id = self.cyl(
+                    &format!("ティー {no}"),
+                    "プロセス配管",
+                    "tee",
+                    no,
+                    sub(p, mul(t, odh * 0.8)),
+                    add(p, mul(t, odh * 0.8)),
+                    odh.max(od) * 1.25,
+                )?;
+                self.cx.set(id, info.clone())?;
+                self.cx.set(id, tint)?;
+                if *dn < dnh {
+                    // 径違い: 本管の外径から枝の外径へ。段付きの短い円柱で表す
+                    let (r0, r1) = (add(p, mul(out, odh * 0.7)), add(p, mul(out, odh * 0.7 + od * 1.2)));
+                    let id = self.cyl(
+                        &format!("レジューサ {no}"),
+                        "プロセス配管",
+                        "reducer",
+                        no,
+                        r0,
+                        r1,
+                        (od + odh) / 2.0 * 1.1,
+                    )?;
+                    let mut at = BTreeMap::new();
+                    at.insert("dn_from".into(), format!("{dnh:.0}"));
+                    self.attrs(id, &at)?;
+                    self.cx.set(id, info.clone())?;
+                    self.cx.set(id, tint)?;
+                }
+            }
         }
         // サポート
         if *sup > 0.0 {
@@ -1307,6 +1381,27 @@ impl B<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// エルボの中心線の点列。折れ点 `p`、接点 `e0`/`e1`。曲がりが 5° 未満(または折り返し)は弦 1 本(2 点)、
+/// それ以外は接線長から曲率半径を決めた円弧を 15° 刻みで折れ線近似する
+pub fn elbow_arc(e0: V3, p: V3, e1: V3) -> Vec<V3> {
+    let (u0, u1) = (unit(sub(p, e0)), unit(sub(e1, p)));
+    let th = dot(u0, u1).clamp(-1.0, 1.0).acos();
+    if !(5f64.to_radians()..=175f64.to_radians()).contains(&th) {
+        return vec![e0, e1];
+    }
+    let t = len(sub(p, e0));
+    let r = t / (th / 2.0).tan();
+    let n = unit(sub(u1, mul(u0, dot(u0, u1))));
+    let c = add(e0, mul(n, r));
+    let k = ((th.to_degrees() / 15.0).ceil() as usize).max(2);
+    (0..=k)
+        .map(|i| {
+            let f = th * i as f64 / k as f64;
+            add(c, add(mul(n, -r * f.cos()), mul(u0, r * f.sin())))
+        })
+        .collect()
 }
 
 fn dot(a: V3, b: V3) -> f64 {
@@ -1491,4 +1586,29 @@ pub fn run(cx: &mut Exec, ops: &[Value]) -> R<usize> {
     }
     let _ = Level(ElementId(0));
     Ok(b.n)
+}
+
+#[cfg(test)]
+mod fitting_tests {
+    use super::*;
+
+    #[test]
+    fn エルボは円弧で近似され始点と終点が接点に一致する() {
+        // 90°: 折れ点 (1,0,0)、接線長 0.3 → 曲率半径 0.3
+        let (e0, p, e1) = ([0.7, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
+        let a = elbow_arc(e0, p, e1);
+        assert!(a.len() >= 4, "{}", a.len());
+        assert!(len(sub(a[0], e0)) < 1e-9 && len(sub(*a.last().unwrap(), e1)) < 1e-9);
+        // 弧上の点は中心 (0.7,0.3,0) から半径 0.3
+        for q in &a {
+            assert!((len(sub(*q, [0.7, 0.3, 0.0])) - 0.3).abs() < 1e-9);
+        }
+        // 斜め配管(45°)も弧になる
+        let u1 = unit([1.0, 1.0, 0.0]);
+        let (p, e0) = ([0.0, 0.0, 0.0], [-0.2, 0.0, 0.0]);
+        let a = elbow_arc(e0, p, add(p, mul(u1, 0.2)));
+        assert!(a.len() >= 3);
+        // ほぼ直線なら弦 1 本
+        assert_eq!(elbow_arc([0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.01, 0.0]).len(), 2);
+    }
 }

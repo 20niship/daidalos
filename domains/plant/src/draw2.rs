@@ -516,7 +516,14 @@ fn chain(doc: &Document, no: &str) -> Vec<Seg> {
     for (id, k) in ids {
         let ends = match k {
             "pipe" => doc.get::<Line>(id).map(|l| (l.start, l.end)),
-            _ => doc.get::<Shape>(id).map(|s| (s.a, s.b)),
+            _ => doc.get::<Shape>(id).map(|s| {
+                // 円弧エルボは先頭の 1 本が弧全体の終点を attrs.end に持つ
+                let end = doc.get::<Part>(id).and_then(|p| p.attrs.get("end")).and_then(|e| {
+                    let v: Vec<f64> = e.split(' ').filter_map(|x| x.parse().ok()).collect();
+                    (v.len() == 3).then(|| [v[0], v[1], v[2]])
+                });
+                (s.a, end.unwrap_or(s.b))
+            }),
         };
         if let Some((a, b)) = ends {
             let vt = doc
@@ -744,6 +751,8 @@ pub fn iso(doc: &Document, no: &str) -> Option<Drawing> {
             "pipe" => format!("直管 {:.0}A|m", pi.dn),
             "elbow" => format!("エルボ 90°LR {:.0}A|個", pi.dn),
             "tee" => format!("ティー {:.0}A|個", pi.dn),
+            "tap" => format!("取り出し口 {:.0}A|個", pi.dn),
+            "reducer" => format!("レジューサ {:.0}A|個", pi.dn),
             "valve" => format!(
                 "弁 {} {:.0}A|個",
                 valve_label(pt.attrs.get("type").map_or("", String::as_str)),
