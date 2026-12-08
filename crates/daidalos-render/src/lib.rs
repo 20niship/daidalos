@@ -216,6 +216,42 @@ struct Prepared {
     insts: Vec<Inst>,
 }
 
+/// 属性フィルタ(カテゴリ・フロア・系統)の表。`Scene` の添字ごとに 1 回だけ `ViewState::visible_attrs` で決め、
+/// 要素ごとの判定は配列の引き(`item_hidden`)だけにする
+struct AttrHidden {
+    cat: Vec<bool>,
+    level: Vec<bool>,
+    system: Vec<bool>,
+}
+
+impl AttrHidden {
+    fn new(scene: &Scene, view: &ViewState) -> Self {
+        AttrHidden {
+            cat: scene
+                .categories
+                .iter()
+                .map(|c| !view.visible_attrs(None, None, Some(c)))
+                .collect(),
+            level: scene
+                .levels
+                .iter()
+                .map(|l| !view.visible_attrs(*l, None, None))
+                .collect(),
+            system: scene
+                .systems
+                .iter()
+                .enumerate()
+                .map(|(i, s)| i > 0 && !view.visible_attrs(None, Some(s), None))
+                .collect(),
+        }
+    }
+
+    #[inline]
+    fn item_hidden(&self, it: &scene::SceneItem) -> bool {
+        self.cat[it.category as usize] | self.level[it.level as usize] | self.system[it.system as usize]
+    }
+}
+
 pub struct Renderer {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
@@ -621,11 +657,7 @@ impl Renderer {
         let vpm = cam.view_proj(vp.w as f64 / vp.h as f64);
         let frustum = Frustum::new(&vpm);
         let eye = DVec3::from(cam.eye());
-        let hidden_cat: Vec<bool> = scene
-            .categories
-            .iter()
-            .map(|c| view.hidden_categories.contains(c))
-            .collect();
+        let attr = AttrHidden::new(scene, view);
         let filter_ids = !view.hidden.is_empty() || view.isolated.is_some();
         let mut stats = Stats::default();
         // バケット = スロット × 2(詳細 / 箱)
@@ -633,7 +665,7 @@ impl Renderer {
         let mut counts = vec![0u32; nb];
         let mut picked: Vec<(u32, usize, bool)> = Vec::with_capacity(scene.items.len());
         for (i, it) in scene.items.iter().enumerate() {
-            if hidden_cat[it.category as usize]
+            if attr.item_hidden(it)
                 || (filter_ids && !view.visible(it.id, None))
                 || view.clipped(&it.bounds)
                 || !frustum.intersects(&it.bounds)

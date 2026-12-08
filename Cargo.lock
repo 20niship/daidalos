@@ -1694,6 +1694,7 @@ dependencies = [
  "geo",
  "glam",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

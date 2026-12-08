@@ -38,8 +38,8 @@ pub struct Mass(pub f64);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Diameter(pub f64);
 
-#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct System(pub String);
+/// 系統名(型は core にある。表示フィルタが描画・図面の層から読むため)
+pub use daidalos_core::components::System;
 
 /// 配管・ダクトの始端・終端で、継手(曲がり)に取られる長さ(m)。基準線 `Line` はそのまま(系統のつながりと長さの集計は変わらない)で、
 /// 表示・書き出しの形状だけが縮む

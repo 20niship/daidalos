@@ -19,3 +19,4 @@ serde = { workspace = true }
 [dev-dependencies]
 daidalos-testkit = { workspace = true }
 daidalos-store = { workspace = true }
+serde_json = { workspace = true }

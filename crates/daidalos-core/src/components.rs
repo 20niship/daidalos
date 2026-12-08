@@ -80,6 +80,10 @@ pub fn project_text(doc: &crate::Document, category: &str) -> String {
         .unwrap_or_default()
 }
 
+/// 配管・ダクト・継手の系統名(流体の種類ごとの表示フィルタに使う)
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct System(pub String);
+
 /// 要素が属するレベル要素
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Level(pub ElementId);
