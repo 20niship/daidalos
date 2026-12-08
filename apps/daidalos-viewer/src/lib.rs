@@ -139,6 +139,15 @@ pub struct App {
     filter_status: Option<String>,
     /// 平面図の高さの索引(ドキュメントが変わると作り直す)
     plan_index: Option<daidalos_view::plan::PlanIndex>,
+    /// 大規模モデルの窓つき平面図。`plan` が窓だけの図なら `plan_win` が Some で、全体の図は `plan_full` に取っておく
+    plan_full: Option<Drawing>,
+    plan_win: Option<[[f64; 2]; 2]>,
+    /// 全体の図の外接箱(窓つきの図に切り替えても図面の合わせ込みを変えない)
+    plan_bounds: Option<([f64; 2], [f64; 2])>,
+    /// 窓つきにできる図(標準の平面図・設備図)か
+    plan_clippable: bool,
+    /// 前のフレームの図面の変換(パン・ズームが止まったかの判定)
+    plan_seen: Option<Xform2>,
     /// 直近のコマンドが失敗したときのエラー(成功すると消える。スクリプトの検査用)
     pub last_error: Option<String>,
     /// 平面図で見ているレベルの高さ(m)。`arch.plan` で変わる
@@ -258,6 +267,11 @@ impl App {
             pending_pick: None,
             filter_status: None,
             plan_index: None,
+            plan_full: None,
+            plan_win: None,
+            plan_bounds: None,
+            plan_clippable: false,
+            plan_seen: None,
             status: "クリックで選択、Shift+クリックで追加、Esc で解除".into(),
             last_error: None,
             plan_level: 0.0,
@@ -1952,6 +1966,86 @@ impl App {
         }
     }
 
+    /// 大規模モデル(窓つきの図・設備図の候補を階の要素に絞る)とみなす要素数
+    const LARGE_PLAN: usize = 50_000;
+
+    /// 標準の平面図(切断面・ドメインの重ね描き)。`clip` は平面(m)の表示範囲で、なければ全体
+    fn plan_standard(&mut self, clip: Option<[[f64; 2]; 2]>) -> Drawing {
+        // 構造の伏図は最も高いレベル(屋根)で切る
+        let cut = if self.layout == Layout::Frame {
+            self.doc
+                .query::<(&Kind, &daidalos_core::components::Elevation)>()
+                .iter()
+                .filter(|(k, _)| **k == Kind::Level)
+                .map(|(_, e)| e.0)
+                .fold(0.0, f64::max)
+        } else {
+            self.plan_level
+        };
+        // レベルがなく、切断面(0 + 1 m)が形状の高さの範囲の外(標高の高い土木のモデル)なら、範囲の中ほどで切る
+        let no_level = !self.doc.query::<&Kind>().iter().any(|k| *k == Kind::Level);
+        let cut = if no_level {
+            let (zlo, zhi) = self
+                .doc
+                .query::<&daidalos_geom::Geometry>()
+                .iter()
+                .filter(|g| g.bounds.min[2].is_finite())
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), g| {
+                    (a.min(g.bounds.min[2]), b.max(g.bounds.max[2]))
+                });
+            if zlo < zhi && !(zlo..=zhi).contains(&(cut + daidalos_view::plan::CUT_HEIGHT)) {
+                (zlo + zhi) / 2.0 - daidalos_view::plan::CUT_HEIGHT
+            } else {
+                cut
+            }
+        } else {
+            cut
+        };
+        // 高さの索引はドキュメントが変わるまで使い回す(1 フロアの図は、そのフロアの要素だけ触る)
+        let ix = daidalos_view::plan::PlanIndex::refresh(&self.doc, &mut self.plan_index);
+        let opts = daidalos_view::plan::PlanOpts { index: Some(ix), clip };
+        let level = daidalos_view::plan::level_at(&self.doc, cut);
+        let (doc, geom, view) = (&self.doc, &self.geom, &self.view);
+        // 大規模の設備図: 階の要素(窓があれば掛かるものだけ)に絞る(風量の注記は省く)。切断面の図と並べて作る
+        let big_mep = self.workspace == "mep" && doc.len() >= Self::LARGE_PLAN;
+        let (mut d, mep) = std::thread::scope(|sc| {
+            let job = big_mep.then(|| {
+                sc.spawn(move || {
+                    let ids = daidalos_mep::plan_ids(ix, level, clip);
+                    let scope = daidalos_mep::PlanScope { ids: &ids, clip };
+                    daidalos_mep::plan_items_in(doc, SCALE, view, level, Some(&scope))
+                })
+            });
+            let d = daidalos_view::plan::plan_with(doc, geom, view, cut, SCALE, &opts);
+            (d, job.map(|j| j.join().expect("設備図")))
+        });
+        // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
+        let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE, self.plan_level);
+        // 保守エリアや動線は工場の図。意匠の平面図では住宅設備の保守エリアが重なって赤一色になるので出さない
+        let (f_under, f_over) = if self.workspace == "arch" {
+            Default::default()
+        } else {
+            daidalos_factory::plan_items(&self.doc, SCALE)
+        };
+        d.items.splice(0..0, a_under.into_iter().chain(f_under));
+        d.items.extend(a_over.into_iter().chain(f_over));
+        d.items.extend(daidalos_struct::plan_items(&self.doc, SCALE).1);
+        match self.workspace.as_str() {
+            "pc" => d.items.extend(daidalos_pointcloud::plan_items(&self.doc, SCALE)),
+            "mep" => match mep {
+                Some(m) => d.items.extend(m),
+                None => d
+                    .items
+                    .extend(daidalos_mep::plan_items_for(&self.doc, SCALE, &self.view, level)),
+            },
+            "construct" => d
+                .items
+                .extend(daidalos_construct::plan_items(&self.doc, SCALE, self.play)),
+            _ => {}
+        }
+        d
+    }
+
     fn ensure_plan(&mut self) {
         let (_, r2) = self.rects();
         let Some(r) = r2 else { return };
@@ -1967,6 +2061,8 @@ impl App {
             }
         }
         if self.plan.is_none() {
+            (self.plan_full, self.plan_win, self.plan_bounds, self.plan_clippable) = (None, None, None, false);
+            self.plan_seen = None;
             self.plan = Some(match self.section_cut {
                 Some((a, b)) => daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE),
                 None if self.workspace == "civil"
@@ -1981,73 +2077,23 @@ impl App {
                     items: self.domain_sheet().expect("確認済み"),
                 },
                 None => {
-                    // 構造の伏図は最も高いレベル(屋根)で切る
-                    let cut = if self.layout == Layout::Frame {
-                        self.doc
-                            .query::<(&Kind, &daidalos_core::components::Elevation)>()
-                            .iter()
-                            .filter(|(k, _)| **k == Kind::Level)
-                            .map(|(_, e)| e.0)
-                            .fold(0.0, f64::max)
-                    } else {
-                        self.plan_level
-                    };
-                    // レベルがなく、切断面(0 + 1 m)が形状の高さの範囲の外(標高の高い土木のモデル)なら、範囲の中ほどで切る
-                    let no_level = !self.doc.query::<&Kind>().iter().any(|k| *k == Kind::Level);
-                    let (zlo, zhi) = self
-                        .doc
-                        .query::<&daidalos_geom::Geometry>()
-                        .iter()
-                        .filter(|g| g.bounds.min[2].is_finite())
-                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), g| {
-                            (a.min(g.bounds.min[2]), b.max(g.bounds.max[2]))
-                        });
-                    let cut =
-                        if no_level && zlo < zhi && !(zlo..=zhi).contains(&(cut + daidalos_view::plan::CUT_HEIGHT)) {
-                            (zlo + zhi) / 2.0 - daidalos_view::plan::CUT_HEIGHT
-                        } else {
-                            cut
-                        };
-                    // 高さの索引はドキュメントが変わるまで使い回す(1 フロアの図は、そのフロアの要素だけ触る)
-                    let ix = daidalos_view::plan::PlanIndex::refresh(&self.doc, &mut self.plan_index);
-                    let opts = daidalos_view::plan::PlanOpts {
-                        index: Some(ix),
-                        clip: None,
-                    };
-                    let mut d = daidalos_view::plan::plan_with(&self.doc, &self.geom, &self.view, cut, SCALE, &opts);
-                    // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
-                    let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE, self.plan_level);
-                    // 保守エリアや動線は工場の図。意匠の平面図では住宅設備の保守エリアが重なって赤一色になるので出さない
-                    let (f_under, f_over) = if self.workspace == "arch" {
-                        Default::default()
-                    } else {
-                        daidalos_factory::plan_items(&self.doc, SCALE)
-                    };
-                    d.items.splice(0..0, a_under.into_iter().chain(f_under));
-                    d.items.extend(a_over.into_iter().chain(f_over));
-                    d.items.extend(daidalos_struct::plan_items(&self.doc, SCALE).1);
-                    match self.workspace.as_str() {
-                        "pc" => d.items.extend(daidalos_pointcloud::plan_items(&self.doc, SCALE)),
-                        "mep" => d.items.extend(daidalos_mep::plan_items_for(
-                            &self.doc,
-                            SCALE,
-                            &self.view,
-                            daidalos_view::plan::level_at(&self.doc, cut),
-                        )),
-                        "construct" => d
-                            .items
-                            .extend(daidalos_construct::plan_items(&self.doc, SCALE, self.play)),
-                        _ => {}
-                    }
-                    d
+                    self.plan_clippable = true;
+                    self.plan_standard(None)
                 }
             });
         }
+        if self.plan_bounds.is_none() && self.plan_win.is_none() {
+            self.plan_bounds = Some(self.plan.as_ref().expect("作った").bounds());
+        }
         if self.sheet.is_none() && self.layout == Layout::Frame {
-            self.sheet = Some(Self::fit_sheet(self.plan.as_ref().expect("作った"), r, 8.0));
+            self.sheet = Some(Self::fit_sheet(
+                self.plan_full.as_ref().or(self.plan.as_ref()).expect("作った"),
+                r,
+                8.0,
+            ));
         }
         if self.sheet.is_none() {
-            let (lo, hi) = self.plan.as_ref().expect("作った").bounds();
+            let (lo, hi) = self.plan_bounds.expect("全体の図で作った");
             // 重ね表示(上の 2 枚と下の操作一覧)を避けて収める
             let top = if r.y == 0.0 && self.overlay { 165.0 } else { 16.0 };
             let (w, h) = (r.w as f64 - 32.0, r.h as f64 - top - 44.0);
@@ -2062,6 +2108,53 @@ impl App {
                 flip_y: true,
             });
         }
+        self.refresh_plan_window(r);
+    }
+
+    /// 大規模モデルでは、拡大中は見えている窓(の 2 倍)だけの図を作り、パン・ズームが止まったら作り直す。引いたら全体の図に戻す
+    fn refresh_plan_window(&mut self, r: Rect) {
+        let (Some(x), Some((lo, hi))) = (self.sheet, self.plan_bounds) else {
+            return;
+        };
+        if !self.plan_clippable || self.doc.len() < Self::LARGE_PLAN {
+            return;
+        }
+        // 止まるまでは作り直さない(デバウンス)
+        if self.plan_seen.replace(x) != Some(x) {
+            return;
+        }
+        let (p, q) = (
+            x.inverse([r.x as f64, r.y as f64]),
+            x.inverse([(r.x + r.w) as f64, (r.y + r.h) as f64]),
+        );
+        let vis = [[p[0].min(q[0]), p[1].min(q[1])], [p[0].max(q[0]), p[1].max(q[1])]];
+        let area = |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]) * (b[1] - a[1]);
+        if area(vis[0], vis[1]) >= 0.4 * area(lo, hi) {
+            // 引いた: 全体の図(取っておいたものか、なければ作る)
+            if self.plan_win.take().is_some() {
+                self.plan = Some(match self.plan_full.take() {
+                    Some(d) => d,
+                    None => self.plan_standard(None),
+                });
+            }
+            return;
+        }
+        if self.plan_win.is_some_and(|w| {
+            w[0][0] <= vis[0][0] && w[0][1] <= vis[0][1] && vis[1][0] <= w[1][0] && vis[1][1] <= w[1][1]
+        }) {
+            return;
+        }
+        let m = [(vis[1][0] - vis[0][0]) / 2.0, (vis[1][1] - vis[0][1]) / 2.0];
+        let win = [
+            [vis[0][0] - m[0], vis[0][1] - m[1]],
+            [vis[1][0] + m[0], vis[1][1] + m[1]],
+        ];
+        let d = self.plan_standard(Some(win));
+        let old = self.plan.replace(d);
+        if self.plan_win.is_none() {
+            self.plan_full = old;
+        }
+        self.plan_win = Some(win);
     }
 
     /// 要素の画面上の位置(3D なら外接箱の中心、平面図なら中心)。スクリプトのクリック用

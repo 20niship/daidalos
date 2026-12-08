@@ -54,28 +54,31 @@ pub fn name_of(doc: &Document, id: ElementId) -> String {
     doc.get::<Name>(id).map_or(id.to_string(), |n| n.0.clone())
 }
 
+/// 要素 1 つのダクト区間
+pub fn seg_of(doc: &Document, id: ElementId, l: &Line) -> Seg {
+    let (w, h, round) = match (doc.get::<Diameter>(id), doc.get::<Size>(id)) {
+        (Some(d), _) => (d.0, d.0, true),
+        (None, Some(s)) => (s.0[0], s.0[2], false),
+        _ => (0.3, 0.3, false),
+    };
+    Seg {
+        id,
+        name: name_of(doc, id),
+        a: l.start,
+        b: l.end,
+        w,
+        h,
+        round,
+    }
+}
+
 /// 系統のダクト区間(要素 ID 順)
 pub fn segs(doc: &Document, system: &str) -> Vec<Seg> {
     let mut v: Vec<Seg> = doc
         .query::<(&ElementId, &Kind, &Line, &System)>()
         .iter()
         .filter(|(_, k, _, s)| **k == Kind::Duct && s.0 == system)
-        .map(|(i, _, l, _)| {
-            let (w, h, round) = match (doc.get::<Diameter>(*i), doc.get::<Size>(*i)) {
-                (Some(d), _) => (d.0, d.0, true),
-                (None, Some(s)) => (s.0[0], s.0[2], false),
-                _ => (0.3, 0.3, false),
-            };
-            Seg {
-                id: *i,
-                name: name_of(doc, *i),
-                a: l.start,
-                b: l.end,
-                w,
-                h,
-                round,
-            }
-        })
+        .map(|(i, _, l, _)| seg_of(doc, *i, l))
         .collect();
     v.sort_by_key(|s| s.id);
     v

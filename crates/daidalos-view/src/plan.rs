@@ -27,6 +27,23 @@ pub struct PlanIndex {
     slabs: HashMap<i64, Vec<ElementId>>,
     /// 層の数が多すぎる(縦に長い)要素
     tall: Vec<ElementId>,
+    /// フロア(`Level` component)ごとの要素(ID 順)。`None` はフロアなし
+    by_level: HashMap<Option<ElementId>, Vec<ElementId>>,
+    /// 窓つきの図用の平面の格子(`CELL` m 角)。高さの層ごと(平面図)と、フロアごと(設備図)
+    cells_z: HashMap<(i64, i32, i32), Vec<ElementId>>,
+    cells_l: HashMap<(Option<ElementId>, i32, i32), Vec<ElementId>>,
+    /// 格子に載せない要素(形状なし・広い・外接箱が有限でない)。窓つきでも常に候補
+    always_l: HashMap<Option<ElementId>, Vec<ElementId>>,
+}
+
+/// 窓つきの図の格子の 1 辺(m)と、1 つの要素を入れる格子の数の上限
+const CELL: f64 = 8.0;
+const MAX_CELLS: i64 = 16;
+
+fn cell_range(lo: f64, hi: f64) -> Option<(i32, i32)> {
+    let (a, b) = ((lo / CELL).floor(), (hi / CELL).floor());
+    (a.is_finite() && b.is_finite() && b - a < MAX_CELLS as f64 && a.abs() < 1e9 && b.abs() < 1e9)
+        .then_some((a as i32, b as i32))
 }
 
 /// 見上げの配管・ダクトを拾う、切断面から上の範囲(m)
@@ -42,20 +59,66 @@ impl PlanIndex {
     pub fn build(doc: &Document) -> PlanIndex {
         let mut slabs: HashMap<i64, Vec<ElementId>> = HashMap::new();
         let mut tall = Vec::new();
+        let mut by_level: HashMap<Option<ElementId>, Vec<ElementId>> = HashMap::new();
+        let mut cells_z: HashMap<(i64, i32, i32), Vec<ElementId>> = HashMap::new();
+        let mut cells_l: HashMap<(Option<ElementId>, i32, i32), Vec<ElementId>> = HashMap::new();
+        let mut always_l: HashMap<Option<ElementId>, Vec<ElementId>> = HashMap::new();
+        // 形状のない要素(端末など)も含める
+        for id in doc.query::<&ElementId>().iter() {
+            let lv = doc.get::<daidalos_core::components::Level>(*id).map(|l| l.0);
+            by_level.entry(lv).or_default().push(*id);
+            let cells = doc.get::<Geometry>(*id).and_then(|g| {
+                Some((
+                    cell_range(g.bounds.min[0], g.bounds.max[0])?,
+                    cell_range(g.bounds.min[1], g.bounds.max[1])?,
+                ))
+            });
+            match cells {
+                Some(((x0, x1), (y0, y1))) => {
+                    for x in x0..=x1 {
+                        for y in y0..=y1 {
+                            cells_l.entry((lv, x, y)).or_default().push(*id);
+                        }
+                    }
+                }
+                None => always_l.entry(lv).or_default().push(*id),
+            }
+        }
         for (id, g) in doc.query::<(&ElementId, &Geometry)>().iter() {
             let (lo, hi) = (g.bounds.min[2].floor(), g.bounds.max[2].floor());
             if !lo.is_finite() || !hi.is_finite() || hi - lo >= MAX_SLABS as f64 {
                 tall.push(*id);
                 continue;
             }
+            let Some(((x0, x1), (y0, y1))) =
+                cell_range(g.bounds.min[0], g.bounds.max[0]).zip(cell_range(g.bounds.min[1], g.bounds.max[1]))
+            else {
+                tall.push(*id);
+                continue;
+            };
             for k in lo as i64..=hi as i64 {
                 slabs.entry(k).or_default().push(*id);
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        cells_z.entry((k, x, y)).or_default().push(*id);
+                    }
+                }
             }
         }
         PlanIndex {
             key: Self::key(doc),
             slabs,
             tall,
+            cells_z,
+            cells_l,
+            always_l,
+            by_level: by_level
+                .into_iter()
+                .map(|(k, mut v)| {
+                    v.sort();
+                    (k, v)
+                })
+                .collect(),
         }
     }
 
@@ -72,6 +135,55 @@ impl PlanIndex {
         let mut v: Vec<ElementId> = self.tall.clone();
         for k in z.floor() as i64..=(z + LOOK_UP).floor() as i64 {
             v.extend(self.slabs.get(&k).into_iter().flatten());
+        }
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// 図のフロア `level` に属する要素と、フロアを持たない要素(ID 順)。フロアごとの設備図の候補
+    pub fn level_ids(&self, level: Option<ElementId>) -> Vec<ElementId> {
+        let mut v = self.by_level.get(&level).cloned().unwrap_or_default();
+        if level.is_some() {
+            v.extend(self.by_level.get(&None).into_iter().flatten());
+            v.sort();
+        }
+        v
+    }
+
+    /// `candidates` のうち、平面の窓 `clip` に外接箱が掛かりうるもの(ID 順)
+    fn candidates_clip(&self, z: f64, clip: [[f64; 2]; 2]) -> Vec<ElementId> {
+        let mut v: Vec<ElementId> = self.tall.clone();
+        let (cx, cy) = (
+            (clip[0][0] / CELL).floor() as i32..=(clip[1][0] / CELL).floor() as i32,
+            (clip[0][1] / CELL).floor() as i32..=(clip[1][1] / CELL).floor() as i32,
+        );
+        for k in z.floor() as i64..=(z + LOOK_UP).floor() as i64 {
+            for x in cx.clone() {
+                for y in cy.clone() {
+                    v.extend(self.cells_z.get(&(k, x, y)).into_iter().flatten());
+                }
+            }
+        }
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// `level_ids` のうち、平面の窓 `clip`(外接箱が掛かりうるもの)だけ。形状のない・広い要素は常に入る
+    pub fn level_ids_clip(&self, level: Option<ElementId>, clip: [[f64; 2]; 2]) -> Vec<ElementId> {
+        let (cx, cy) = (
+            (clip[0][0] / CELL).floor() as i32..=(clip[1][0] / CELL).floor() as i32,
+            (clip[0][1] / CELL).floor() as i32..=(clip[1][1] / CELL).floor() as i32,
+        );
+        let mut v = Vec::new();
+        for l in [level, None].into_iter().take(if level.is_some() { 2 } else { 1 }) {
+            v.extend(self.always_l.get(&l).into_iter().flatten());
+            for x in cx.clone() {
+                for y in cy.clone() {
+                    v.extend(self.cells_l.get(&(l, x, y)).into_iter().flatten());
+                }
+            }
         }
         v.sort();
         v.dedup();
@@ -145,7 +257,10 @@ pub fn plan_with(
     let mut body = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
 
     let ids: Vec<ElementId> = match opts.index {
-        Some(ix) => ix.candidates(z),
+        Some(ix) => match opts.clip {
+            Some(c) => ix.candidates_clip(z, c),
+            None => ix.candidates(z),
+        },
         None => {
             let mut v: Vec<ElementId> = doc.query::<&ElementId>().iter().copied().collect();
             v.sort();

@@ -55,6 +55,44 @@ pub fn plan_items(doc: &Document, scale: f64) -> Vec<Item> {
 /// 設備図: 3D と同じ表示フィルタ(フロア・系統・カテゴリ・非表示)で、ダクト・配管・継手・端末を系統色で重ねる。
 /// `level` を渡すと、別のフロアに属する要素(`Level` あり)は描かない。そのフロア自体が非表示なら空
 pub fn plan_items_for(doc: &Document, scale: f64, view: &ViewState, level: Option<ElementId>) -> Vec<Item> {
+    plan_items_in(doc, scale, view, level, None)
+}
+
+/// 大規模モデル向けの範囲指定。全要素を舐めず `ids`(図のフロアの候補)だけを触り、`clip`(平面の表示範囲 m)の外の要素は作らない。
+/// ネットワーク解析(風量の注記)は全要素に掛かるので、この指定のときは省く(寸法だけ注記)。窓の中の図形は窓なしと同じ
+pub struct PlanScope<'a> {
+    pub ids: &'a [ElementId],
+    pub clip: Option<[[f64; 2]; 2]>,
+}
+
+/// 図形が窓に掛かるとみなす余白(注記・記号の広がり、m)
+const CLIP_MARGIN: f64 = 5.0;
+
+/// `PlanScope::ids` の候補(図のフロアの要素。窓があれば掛かるものだけ)
+pub fn plan_ids(
+    ix: &daidalos_view::plan::PlanIndex,
+    level: Option<ElementId>,
+    clip: Option<[[f64; 2]; 2]>,
+) -> Vec<ElementId> {
+    match clip {
+        None => ix.level_ids(level),
+        Some([a, b]) => ix.level_ids_clip(
+            level,
+            [
+                [a[0] - CLIP_MARGIN, a[1] - CLIP_MARGIN],
+                [b[0] + CLIP_MARGIN, b[1] + CLIP_MARGIN],
+            ],
+        ),
+    }
+}
+
+pub fn plan_items_in(
+    doc: &Document,
+    scale: f64,
+    view: &ViewState,
+    level: Option<ElementId>,
+    scope: Option<&PlanScope>,
+) -> Vec<Item> {
     if level.is_some_and(|l| view.hidden_levels.contains(&l)) {
         return Vec::new();
     }
@@ -65,15 +103,62 @@ pub fn plan_items_for(doc: &Document, scale: f64, view: &ViewState, level: Optio
     };
     let mm = scale / 1000.0;
     let mut d = Drawing::default();
-    let syss: Vec<String> = systems(doc)
-        .into_iter()
-        .filter(|s| !view.hidden_systems.contains(s))
-        .collect();
-    for sys in &syss {
-        let (_, col) = system_kind(sys);
-        let a = analyze(doc, sys);
-        let flows: std::collections::HashMap<usize, f64> = a.net.edges.iter().map(|e| (e.seg, e.flow)).collect();
-        for (si, s) in a.net.segs.iter().enumerate() {
+    // 窓に掛かるか(窓なしなら常に真)。`lo`/`hi` は図形の外接箱
+    let near = |lo: [f64; 2], hi: [f64; 2]| {
+        scope.and_then(|s| s.clip).is_none_or(|[c0, c1]| {
+            hi[0] + CLIP_MARGIN >= c0[0]
+                && lo[0] - CLIP_MARGIN <= c1[0]
+                && hi[1] + CLIP_MARGIN >= c0[1]
+                && lo[1] - CLIP_MARGIN <= c1[1]
+        })
+    };
+    let near2 = |a: [f64; 3], b: [f64; 3]| near([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]);
+    let mut syss: Vec<String> = match scope {
+        None => systems(doc),
+        Some(sc) => {
+            let mut set: std::collections::BTreeSet<String> = Default::default();
+            for id in sc.ids {
+                let is_src =
+                    doc.get::<Kind>(*id).is_some_and(|k| *k == Kind::Duct) || doc.get::<Terminal>(*id).is_some();
+                if is_src && let Some(s) = doc.get::<System>(*id) {
+                    set.insert(s.0.clone());
+                }
+            }
+            set.into_iter().collect()
+        }
+    };
+    syss.retain(|s| !view.hidden_systems.contains(s));
+    // (区間, 系統の色, 風量 m³/h。分からなければ 0)
+    let mut duct_rows: Vec<(Seg, [f32; 4], f64)> = Vec::new();
+    match scope {
+        None => {
+            for sys in &syss {
+                let col = system_kind(sys).1;
+                let a = analyze(doc, sys);
+                let flows: std::collections::HashMap<usize, f64> =
+                    a.net.edges.iter().map(|e| (e.seg, e.flow)).collect();
+                for (si, s) in a.net.segs.iter().enumerate() {
+                    duct_rows.push((s.clone(), col, flows.get(&si).copied().unwrap_or(0.0)));
+                }
+            }
+        }
+        Some(sc) => {
+            for id in sc.ids {
+                let (Some(Kind::Duct), Some(l), Some(sy)) =
+                    (doc.get::<Kind>(*id), doc.get::<Line>(*id), doc.get::<System>(*id))
+                else {
+                    continue;
+                };
+                if view.hidden_systems.contains(&sy.0) || !near2(l.start, l.end) {
+                    continue;
+                }
+                duct_rows.push((seg_of(doc, *id, l), system_kind(&sy.0).1, 0.0));
+            }
+        }
+    }
+    {
+        for (s, col, flow) in &duct_rows {
+            let (col, flow) = (*col, *flow);
             if !show(s.id) {
                 continue;
             }
@@ -113,7 +198,6 @@ pub fn plan_items_for(doc: &Document, scale: f64, view: &ViewState, level: Optio
             );
             if l >= 2.0 {
                 let mid = [(s.a[0] + s.b[0]) / 2.0, (s.a[1] + s.b[1]) / 2.0];
-                let flow = flows.get(&si).copied().unwrap_or(0.0);
                 let label = if flow > 0.0 {
                     format!("{} {} m³/h", s.size_text(), thousands(flow))
                 } else {
@@ -131,8 +215,16 @@ pub fn plan_items_for(doc: &Document, scale: f64, view: &ViewState, level: Optio
         }
     }
     // 配管(太い線 + 名前)
-    for (i, k, l, s) in doc.query::<(&ElementId, &Kind, &Line, &System)>().iter() {
-        if *k != Kind::Pipe || !show(*i) {
+    let pipes: Vec<(&ElementId, &Kind, &Line, &System)> = match scope {
+        None => doc.query::<(&ElementId, &Kind, &Line, &System)>().iter().collect(),
+        Some(sc) => sc
+            .ids
+            .iter()
+            .filter_map(|i| Some((i, doc.get::<Kind>(*i)?, doc.get::<Line>(*i)?, doc.get::<System>(*i)?)))
+            .collect(),
+    };
+    for (i, k, l, s) in pipes {
+        if *k != Kind::Pipe || !show(*i) || !near2(l.start, l.end) {
             continue;
         }
         let col = system_kind(&s.0).1;
@@ -156,8 +248,16 @@ pub fn plan_items_for(doc: &Document, scale: f64, view: &ViewState, level: Optio
         );
     }
     // 吹出口・吸込口・機器
-    for (i, t, s) in doc.query::<(&ElementId, &Terminal, &System)>().iter() {
-        if !show(*i) {
+    let terms: Vec<(&ElementId, &Terminal, &System)> = match scope {
+        None => doc.query::<(&ElementId, &Terminal, &System)>().iter().collect(),
+        Some(sc) => sc
+            .ids
+            .iter()
+            .filter_map(|i| Some((i, doc.get::<Terminal>(*i)?, doc.get::<System>(*i)?)))
+            .collect(),
+    };
+    for (i, t, s) in terms {
+        if !show(*i) || !near2(t.at, t.at) {
             continue;
         }
         let col = system_kind(&s.0).1;
@@ -240,10 +340,17 @@ pub fn plan_items_for(doc: &Document, scale: f64, view: &ViewState, level: Optio
         }
     }
     // 継手の記号(エルボ・ティー・径違い)
-    let mut fits: Vec<(ElementId, &Fitting, [f32; 4])> = doc
-        .query::<(&ElementId, &Fitting, &System)>()
-        .iter()
-        .filter(|(i, ..)| show(**i))
+    let fit_rows: Vec<(&ElementId, &Fitting, &System)> = match scope {
+        None => doc.query::<(&ElementId, &Fitting, &System)>().iter().collect(),
+        Some(sc) => sc
+            .ids
+            .iter()
+            .filter_map(|i| Some((i, doc.get::<Fitting>(*i)?, doc.get::<System>(*i)?)))
+            .collect(),
+    };
+    let mut fits: Vec<(ElementId, &Fitting, [f32; 4])> = fit_rows
+        .into_iter()
+        .filter(|(i, f, _)| show(**i) && near2(f.a, f.c))
         .map(|(i, f, s)| (*i, f, system_kind(&s.0).1))
         .collect();
     fits.sort_by_key(|f| f.0);
