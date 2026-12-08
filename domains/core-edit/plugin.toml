@@ -626,3 +626,7 @@ at = "ribbon/*/ビュー"
 [[contributes.menus]]
 command = "view.delete"
 at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "core.view.filter"
+at = "ribbon/*/表示"
