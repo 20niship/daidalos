@@ -3,6 +3,7 @@
 pub mod domains;
 pub mod large;
 mod plugins;
+pub mod sample;
 pub mod script;
 
 pub use plugins::IMPLEMENTED;
@@ -1696,6 +1697,17 @@ impl App {
         }
         if let Some(op) = id.strip_prefix("view.") {
             self.view_command(op, &args);
+            return;
+        }
+        if id == "core.sample" {
+            let name = args.get("id").and_then(|k| k.as_str()).unwrap_or("");
+            match self.open_sample(&repo(), name) {
+                Ok(m) => self.status = m,
+                Err(e) => {
+                    self.status = e.clone();
+                    self.last_error = Some(e);
+                }
+            }
             return;
         }
         if id == "core.new" {

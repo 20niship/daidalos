@@ -41,7 +41,9 @@ daidalos-job = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }
 daidalos-render = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
+toml = { workspace = true }
 wgpu = { workspace = true }
 winit = { workspace = true }
 pollster = { workspace = true }

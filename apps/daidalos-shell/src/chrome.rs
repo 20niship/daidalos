@@ -972,8 +972,6 @@ pub fn file_menu_items() -> Vec<(&'static str, Option<(&'static str, serde_json:
         ("機械", "mech"),
         ("プラント", "plant"),
         ("空", "empty"),
-        ("大規模工場(10 万要素)", "large-100k"),
-        ("大規模工場(100 万要素・生成に数十秒)", "large"),
     ] {
         v.push((n, Some(("core.new", json!({"kind": k})))));
     }
@@ -1016,7 +1014,19 @@ impl Shell {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.set_min_width(190.0);
                         ui.label("新規プロジェクト");
+                        let mut samples_done = false;
                         for (name, a) in file_menu_items() {
+                            // 新規の項目の次に、サンプル(examples/index.toml)を並べる
+                            if !samples_done && a.is_none() {
+                                samples_done = true;
+                                ui.separator();
+                                ui.label("サンプルを開く");
+                                for s in &self.samples {
+                                    if ui.button(format!("   {}", s.title)).clicked() {
+                                        act = Some(("core.sample".into(), serde_json::json!({"id": s.id})));
+                                    }
+                                }
+                            }
                             match a {
                                 None => {
                                     ui.separator();

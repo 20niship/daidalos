@@ -32,6 +32,26 @@ default = "arch"
 required = true
 
 [[contributes.commands]]
+id = "core.sample"
+title = "サンプルを開く"
+yomi = "さんぷるをひらく"
+group = "ファイル"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.commands.args]]
+name = "id"
+type = "string"
+title = "サンプル"
+description = "samples.toml の id(house・plant・civil2・large など)"
+required = true
+
+[[contributes.menus]]
+command = "core.sample"
+at = "ribbon/*/ファイル"
+
+[[contributes.commands]]
 id = "core.move"
 title = "移動"
 yomi = "いどう"

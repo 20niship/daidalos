@@ -61,6 +61,8 @@ pub(crate) struct LogEntry {
 pub(crate) type BrowserStamp = (u32, usize, usize, bool);
 
 pub(crate) struct Shell {
+    /// 「サンプルを開く」の一覧(`samples.toml`。起動時に読む)
+    pub samples: Vec<daidalos_viewer::sample::Sample>,
     /// プロジェクトブラウザのツリー(文書の変更の印と、作ったツリー)
     pub browser_cache: Option<(BrowserStamp, std::rc::Rc<Vec<crate::tree::Node>>)>,
     pub rs: RenderState,
@@ -181,6 +183,7 @@ impl Shell {
             .to_def(daidalos_view::ViewKind::ThreeD, daidalos_viewer::SCALE as u32);
         let mut sh = Shell {
             browser_cache: None,
+            samples: daidalos_viewer::sample::index(&daidalos_viewer::repo()),
             rs,
             r,
             app,

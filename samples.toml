@@ -1,0 +1,59 @@
+# 「ファイル > サンプルを開く」の一覧。`script` は `base` からの相対パス(`new`・`cmd`・`select` の行だけ実行し、`$DATA` を含む行 = 書き出し・生成データの読み込みは飛ばす)。
+# `new` は新規プロジェクトの種類(`core.new` の kind)。コアやドメインはこのファイルを参照しない(アプリが実行時に読む)。
+
+base = "examples"
+
+[[sample]]
+id = "house"
+title = "木造 2 階建て住宅(意匠・構造・設備・基礎・配筋)"
+script = "house/house.txt"
+
+[[sample]]
+id = "plant"
+title = "化学プラント(蒸留ユニット)"
+script = "plant/plant.txt"
+
+[[sample]]
+id = "civil2"
+title = "土木(道路・鋼橋・擁壁・排水)"
+script = "civil2/civil2.txt"
+
+[[sample]]
+id = "rc-apartment"
+title = "RC 集合住宅(配筋・基礎)"
+script = "verify/rc_apartment.txt"
+
+[[sample]]
+id = "steel-office"
+title = "鉄骨オフィス(構造計算・断面最適化)"
+script = "verify/steel_office.txt"
+
+[[sample]]
+id = "warehouse"
+title = "倉庫(ALC 外壁・片流れ屋根)"
+script = "verify/warehouse.txt"
+
+[[sample]]
+id = "mep-ducts"
+title = "空調ダクト(サイズ・圧損・継手)"
+script = "verify/mep_ducts.txt"
+
+[[sample]]
+id = "elec-factory"
+title = "工場の電気設備"
+script = "verify/elec_factory.txt"
+
+[[sample]]
+id = "mech-flange"
+title = "機械部品(フランジ)"
+script = "verify/mech_flange.txt"
+
+[[sample]]
+id = "large-100k"
+title = "大規模工場(10 万要素・100 室相当)"
+new = "large-100k"
+
+[[sample]]
+id = "large"
+title = "大規模工場(100 万要素・100 室・4 フロア。生成に数十秒)"
+new = "large"
