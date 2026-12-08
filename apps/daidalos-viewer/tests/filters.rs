@@ -32,7 +32,7 @@ fn model() -> (App, Vec<(ElementId, ElementId, &'static str)>) {
         .filter(|(_, k, _)| matches!(**k, Kind::Duct | Kind::Pipe))
         .map(|(i, _, l)| (*i, l.start[2]))
         .collect();
-    let mut tx = a.doc.begin("フロアを付ける");
+    let mut tx = a.doc_mut().begin("フロアを付ける");
     for (i, z) in ducts {
         let l = if z < 5.0 { lv[0].0 } else { lv[1].0 };
         tx.set(i, Level(l)).unwrap();
@@ -65,6 +65,7 @@ fn plan_ids(a: &App, elevation: f64) -> Vec<ElementId> {
     let opts = PlanOpts {
         index: Some(ix),
         clip: None,
+        skip_mep: false,
     };
     let mut d = plan_with(&a.doc, &a.geom, &a.view, elevation, 100.0, &opts);
     let lv = daidalos_view::plan::level_at(&a.doc, elevation);

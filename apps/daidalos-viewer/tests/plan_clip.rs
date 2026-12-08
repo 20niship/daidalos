@@ -47,7 +47,7 @@ fn 窓つきの設備図と平面図は窓の中で窓なしと同じ() {
             100.0,
             &a.view,
             level,
-            Some(&daidalos_mep::PlanScope { ids, clip }),
+            Some(&daidalos_mep::PlanScope { ids, clip, ppm: 0.0 }),
         )
     };
     let whole = sc(None, &ids);
@@ -72,7 +72,11 @@ fn 窓つきの設備図と平面図は窓の中で窓なしと同じ() {
     assert!(!w.is_empty());
     assert_eq!(w, p);
     // 平面図(切断面)も同じ
-    let opts = |clip| PlanOpts { index: Some(ix), clip };
+    let opts = |clip| PlanOpts {
+        index: Some(ix),
+        clip,
+        ..Default::default()
+    };
     let (pw, pp) = (
         plan_with(&a.doc, &a.geom, &a.view, z, 100.0, &opts(None)),
         plan_with(&a.doc, &a.geom, &a.view, z, 100.0, &opts(Some(win))),
@@ -102,14 +106,11 @@ fn 拡大が止まると窓だけの図に差し替わり_引くと全体に戻�
         flip_y: true,
     });
     a.screen_pos(some, true);
-    assert_eq!(
-        a.plan.as_ref().unwrap().items.len(),
-        whole,
-        "動いている間は作り直さない"
-    );
+    assert!(a.plan_window().is_none(), "動いている間は作り直さない");
     a.screen_pos(some, true);
-    let zoomed = a.plan.as_ref().unwrap().items.len();
-    assert!(zoomed < whole / 3, "{zoomed} / {whole}");
+    let win = a.plan_window().expect("止まったら窓だけの図");
+    // 図形数は LOD の上限(大規模の 2D は 3 万程度)で頭打ちになるので、窓の大きさで確かめる
+    assert!(a.plan.as_ref().unwrap().items.len() <= whole);
     // 窓の中で少し動かしても作り直さない(窓は表示範囲より広い)
     let s = a.sheet.unwrap();
     a.sheet = Some(Xform2 {
@@ -118,10 +119,10 @@ fn 拡大が止まると窓だけの図に差し替わり_引くと全体に戻�
     });
     a.screen_pos(some, true);
     a.screen_pos(some, true);
-    assert_eq!(a.plan.as_ref().unwrap().items.len(), zoomed);
+    assert_eq!(a.plan_window(), Some(win));
     // 引く: 全体の図に戻る
     a.sheet = Some(fit);
     a.screen_pos(some, true);
     a.screen_pos(some, true);
-    assert_eq!(a.plan.as_ref().unwrap().items.len(), whole);
+    assert!(a.plan_window().is_none());
 }

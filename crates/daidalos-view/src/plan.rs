@@ -209,6 +209,8 @@ pub struct PlanOpts<'a> {
     pub index: Option<&'a PlanIndex>,
     /// 平面(m)の表示範囲 [最小, 最大]。外にある要素は作らない
     pub clip: Option<[P2; 2]>,
+    /// 配管・ダクト・継手を切断面から外す(設備図が別に描くとき)
+    pub skip_mep: bool,
 }
 
 /// 高さがほぼ `elevation` のフロア要素
@@ -282,6 +284,10 @@ pub fn plan_with(
             continue;
         }
         let kind = doc.get::<Kind>(id).copied();
+        if opts.skip_mep && (matches!(kind, Some(Kind::Pipe | Kind::Duct)) || cat.is_some_and(|c| c.ends_with("継手")))
+        {
+            continue;
+        }
         if g.bounds.min[2] > z {
             // 切断面より上の配管・ダクトは見上げの破線
             if matches!(kind, Some(Kind::Pipe | Kind::Duct))
@@ -554,6 +560,7 @@ mod tests {
             &PlanOpts {
                 index: Some(ix),
                 clip: None,
+                skip_mep: false,
             },
         );
         assert_eq!(full.items.len(), fast.items.len());
@@ -561,6 +568,7 @@ mod tests {
         let far = PlanOpts {
             index: Some(ix),
             clip: Some([[1e6, 1e6], [1e6 + 1.0, 1e6 + 1.0]]),
+            skip_mep: false,
         };
         let none = plan_with(&doc, &geom, &v, 0.0, 200.0, &far);
         assert!(

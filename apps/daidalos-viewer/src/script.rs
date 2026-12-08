@@ -168,6 +168,10 @@ impl Runner {
         if self.realtime && shot.is_none() && self.rec.is_none() {
             frames = 0;
         }
+        if frames > 0 {
+            // 別スレッドの平面図ができてから撮る(窓では描画ループが拾う)
+            app.settle_plan();
+        }
         for _ in 0..frames {
             let (w, h) = app.size;
             let tex = r.offscreen(w, h);

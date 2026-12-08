@@ -2,7 +2,7 @@
 
 use daidalos_core::components::Kind;
 use daidalos_core::{Document, ElementId};
-use daidalos_testkit::{Line, System};
+use daidalos_testkit::{Diameter, Line, System};
 use daidalos_view::{Anchor, Drawing, Item, ViewState};
 use serde_json::{Value, json};
 
@@ -63,6 +63,8 @@ pub fn plan_items_for(doc: &Document, scale: f64, view: &ViewState, level: Optio
 pub struct PlanScope<'a> {
     pub ids: &'a [ElementId],
     pub clip: Option<[[f64; 2]; 2]>,
+    /// 画面の 1 m あたりの px(0 なら LOD なし)。画面上 0.5 px 未満の図形は作らない
+    pub ppm: f64,
 }
 
 /// 図形が窓に掛かるとみなす余白(注記・記号の広がり、m)
@@ -112,7 +114,12 @@ pub fn plan_items_in(
                 && lo[1] - CLIP_MARGIN <= c1[1]
         })
     };
-    let near2 = |a: [f64; 3], b: [f64; 3]| near([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]);
+    // 窓に掛かり、かつ画面上 0.5 px 以上か
+    let near2 = |a: [f64; 3], b: [f64; 3]| {
+        let ppm = scope.map_or(0.0, |s| s.ppm);
+        ((a[0] - b[0]).abs().max((a[1] - b[1]).abs()) * ppm >= 0.5 || ppm == 0.0)
+            && near([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])])
+    };
     let mut syss: Vec<String> = match scope {
         None => systems(doc),
         Some(sc) => {
@@ -228,12 +235,14 @@ pub fn plan_items_in(
             continue;
         }
         let col = system_kind(&s.0).1;
+        // 線の太さは口径で変える(紙の 0.25 mm + 実寸の 4 割)
+        let w = 0.25 * mm + doc.get::<Diameter>(*i).map_or(0.05, |d| d.0) * 0.4;
         d.line(
             Some(*i),
             alpha(col, 0.95),
             [l.start[0], l.start[1]],
             [l.end[0], l.end[1]],
-            0.7 * mm,
+            w,
         );
         let nm = name_of(doc, *i);
         d.text(
@@ -257,7 +266,7 @@ pub fn plan_items_in(
             .collect(),
     };
     for (i, t, s) in terms {
-        if !show(*i) || !near2(t.at, t.at) {
+        if !show(*i) || !near([t.at[0], t.at[1]], [t.at[0], t.at[1]]) {
             continue;
         }
         let col = system_kind(&s.0).1;

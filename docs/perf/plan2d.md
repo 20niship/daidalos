@@ -57,3 +57,16 @@ target/debug/daidalos-viewer --bench-large 1000000 --floors 4
 BENCH_OLD_MEP=1 target/debug/daidalos-viewer --bench-large 300000 --floors 4   # 従来の設備図も測る(遅い)
 cargo test -p daidalos-viewer --test plan_clip
 ```
+
+## 大規模モデルの 2D(分割表示・非同期・LOD)
+
+`--large 1000000` で `P` を 2 回(上 3D・下 2D)押すと、2D は切断面に設備図(配管・ダクトを系統色の線、口径で線の太さ、継手の記号)を重ねる。
+設備図は設備ワークスペース以外(`struct`・`factory`)でも、要素数 5 万以上なら出す(階の要素だけ。切断面の図からは配管・ダクト・継手を外す)。
+
+- 平面図は別スレッドで作る(`App::spawn_plan`)。文書は `Arc<Document>` で共有し、書き換えは `dm` / `App::doc_mut` が生成の終了を待ってから渡す。
+  できるまで前の図を出し続け、描画ループは `try` で結果を取るだけ(ブロックしない)。表示フィルタ・文書が変わった結果は番号で捨てる。
+- LOD(`Drawing::lod`): 画面上 0.5 px 未満の図形を捨て、2 px 未満は同じ色・種類を 2 px 格子で 1 つにまとめる。文字は 8 px 以上を 400 個まで。
+  それでも 3 万図形(`PLAN_BUDGET`)を超えるときは画面上の大きい順に残す。設備図の生成側でも 0.5 px 未満の線は作らない(`PlanScope::ppm`)。
+- パン・ズームが止まったら、見えている窓の 3 倍幅を今の拡大率の LOD で作り直す(拡大率が作ったときの 1/3〜1.6 倍の間と、窓の中で動かす間は作り直さない)。
+- 1M・1F・全体の図の生成(背景): 0.6〜1.0 s、窓つきの拡大後の作り直し: 90〜130 ms(どちらも別スレッドで、描画は止まらない)。
+  分割表示のフレームは 9〜12 ms(3D 1M と 2D 3 万図形で 80〜110 fps、`daidalos-viewer --large 1000000 --headless --script examples/perf/large-demo.txt` の `08-split-plan.png`)。

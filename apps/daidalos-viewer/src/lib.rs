@@ -103,9 +103,26 @@ struct Mouse {
     alt: bool,
 }
 
+/// 別スレッドで作っている平面図
+struct PlanJob {
+    rev: u64,
+    win: Option<[[f64; 2]; 2]>,
+    ppm: f64,
+    handle: std::thread::JoinHandle<(Drawing, Option<daidalos_view::plan::PlanIndex>)>,
+}
+
+/// 文書を書き換える入口。平面図の生成スレッドが文書を持っているので、終わるのを待ってから渡す
+fn dm<'a>(doc: &'a mut Arc<Document>, job: &mut Option<PlanJob>) -> &'a mut Document {
+    if let Some(j) = job.take() {
+        let _ = j.handle.join();
+    }
+    Arc::get_mut(doc).expect("平面図の生成は止めた")
+}
+
 pub struct App {
     pub title: String,
-    pub doc: Document,
+    /// 文書。設備図の生成(別スレッド)と共有するので Arc。書き換えは [`App::doc_mut`] か `dm`(生成の終了を待つ)から
+    pub doc: Arc<Document>,
     dag: Dag,
     pub geom: Geom,
     /// 書き出しなどのプラグインが見る形状の置き場。`geom` を入れ替えたら同じものを入れる
@@ -139,15 +156,20 @@ pub struct App {
     filter_status: Option<String>,
     /// 平面図の高さの索引(ドキュメントが変わると作り直す)
     plan_index: Option<daidalos_view::plan::PlanIndex>,
-    /// 大規模モデルの窓つき平面図。`plan` が窓だけの図なら `plan_win` が Some で、全体の図は `plan_full` に取っておく
-    plan_full: Option<Drawing>,
-    plan_win: Option<[[f64; 2]; 2]>,
+    /// 今の `plan` の窓(None なら全体)と、作ったときの画面の 1 m あたり px(大規模モデルの LOD)
+    plan_meta: Option<(Option<[[f64; 2]; 2]>, f64)>,
     /// 全体の図の外接箱(窓つきの図に切り替えても図面の合わせ込みを変えない)
     plan_bounds: Option<([f64; 2], [f64; 2])>,
-    /// 窓つきにできる図(標準の平面図・設備図)か
+    /// 窓つき・LOD つきにできる図(標準の平面図・設備図)か
     plan_clippable: bool,
     /// 前のフレームの図面の変換(パン・ズームが止まったかの判定)
     plan_seen: Option<Xform2>,
+    /// 別スレッドで作っている平面図(大規模モデル)。文書を書き換える前に `dm` が終わりを待つ
+    plan_job: Option<PlanJob>,
+    /// 作り直している間、出し続ける前の図
+    plan_old: Option<Drawing>,
+    /// 無効にするたびに増える番号。古い生成結果を捨てる
+    plan_gen: u64,
     /// 直近のコマンドが失敗したときのエラー(成功すると消える。スクリプトの検査用)
     pub last_error: Option<String>,
     /// 平面図で見ているレベルの高さ(m)。`arch.plan` で変わる
@@ -243,7 +265,7 @@ impl App {
         view.camera.fit(&scene.bounds, size.0 as f64 / size.1 as f64);
         App {
             title: title.into(),
-            doc,
+            doc: Arc::new(doc),
             dag,
             geom,
             geom_handle,
@@ -267,8 +289,10 @@ impl App {
             pending_pick: None,
             filter_status: None,
             plan_index: None,
-            plan_full: None,
-            plan_win: None,
+            plan_meta: None,
+            plan_job: None,
+            plan_old: None,
+            plan_gen: 0,
             plan_bounds: None,
             plan_clippable: false,
             plan_seen: None,
@@ -315,7 +339,8 @@ impl App {
 
     /// 開いているモデルを差し替える(新規プロジェクト)
     pub fn replace(&mut self, title: &str, m: (Document, Dag, Geom)) {
-        (self.doc, self.dag, self.geom) = m;
+        *dm(&mut self.doc, &mut self.plan_job) = m.0;
+        (self.dag, self.geom) = (m.1, m.2);
         *self.geom_handle.lock().expect("lock") = self.geom.clone();
         self.title = title.into();
         self.plan_level = 0.0;
@@ -333,7 +358,7 @@ impl App {
         self.view.isolated = None;
         self.tool = None;
         self.section_cut = None;
-        self.plan = None;
+        self.invalidate_plan();
         self.sheet = None;
         self.play = None;
         self.sheet_kind = None;
@@ -364,7 +389,9 @@ impl App {
         let Some((p, store)) = &mut self.project else {
             return Err("保存先がありません。名前を付けて保存してください".into());
         };
-        let st = store.save(&mut self.doc).map_err(|e| format!("{}: {e}", p.display()))?;
+        let st = store
+            .save(dm(&mut self.doc, &mut self.plan_job))
+            .map_err(|e| format!("{}: {e}", p.display()))?;
         self.saved_undo = self.doc.undo_len();
         self.title = p
             .file_stem()
@@ -466,7 +493,7 @@ impl App {
             return "kind は floor / system / category のどれか".into();
         };
         let name = get("name");
-        self.plan = None;
+        self.invalidate_plan();
         if flag("all") == Some(true) {
             self.view.show_all(kind);
             return "フィルタを解除".into();
@@ -563,7 +590,7 @@ impl App {
     pub fn set_layout(&mut self, l: Layout) {
         if self.layout != l {
             self.layout = l;
-            self.plan = None;
+            self.invalidate_plan();
             self.sheet = None;
             self.elev_sheet = None;
         }
@@ -721,7 +748,7 @@ impl App {
             [p0[0].max(p1[0]), p0[1].max(p1[1])],
         );
         let (r3, r2) = self.rects();
-        let ids: Vec<ElementId> = if let (Some(r), Some(d), Some(x)) = (r2, &self.plan, self.sheet)
+        let ids: Vec<ElementId> = if let (Some(r), Some(d), Some(x)) = (r2, self.plan_shown(), self.sheet)
             && r.contains(p0)
         {
             let (a, b) = (x.inverse(lo), x.inverse(hi));
@@ -786,7 +813,7 @@ impl App {
             .is_some_and(|t| t.kind == ToolKind::Pick("element".into()))
         {
             let (_, r2) = self.rects();
-            if let (Some(r), Some(d), Some(x)) = (r2, &self.plan, self.sheet)
+            if let (Some(r), Some(d), Some(x)) = (r2, self.plan_shown(), self.sheet)
                 && r.contains(p)
                 && let Some(id) = d.pick(x.inverse(p), 3.0 / x.scale)
             {
@@ -822,7 +849,7 @@ impl App {
             return;
         }
         let (_, r2) = self.rects();
-        if let (Some(r), Some(d), Some(x)) = (r2, &self.plan, self.sheet)
+        if let (Some(r), Some(d), Some(x)) = (r2, self.plan_shown(), self.sheet)
             && r.contains(p)
         {
             // 2D: 3 ピクセルの許容で図面から拾う。選択は 3D と同じ ViewState
@@ -887,7 +914,7 @@ impl App {
             // `category <名前>`: そのカテゴリの表示・非表示を切り替える
             "category" => {
                 self.view.toggle_category(rest);
-                self.plan = None;
+                self.invalidate_plan();
                 self.scene_dirty = true;
             }
             // `section x0 y0 z0 x1 y1 z1` で断面ボックスを置く。`section off` で外す
@@ -901,7 +928,7 @@ impl App {
                     _ if rest == "off" => None,
                     _ => return Err(format!("section x0 y0 z0 x1 y1 z1 の形で書いてください: {line}")),
                 };
-                self.plan = None;
+                self.invalidate_plan();
             }
             // `cam <注視点 x y z> <方位 度> <仰角 度> <距離 m>`: 3D の視点を決める(画面確認・台本用)
             "cam" => {
@@ -1045,16 +1072,20 @@ impl App {
         let cx = self.context();
         for (label, args) in presets {
             let before = self.doc.undo_len();
-            let r = self
-                .host
-                .execute(&mut self.doc, &cx, "mep.route", args.clone(), Source::Ui);
+            let r = self.host.execute(
+                dm(&mut self.doc, &mut self.plan_job),
+                &cx,
+                "mep.route",
+                args.clone(),
+                Source::Ui,
+            );
             if let Err(e) = r {
                 self.status = format!("経路案 {label}: {e}");
                 continue;
             }
             let (l1, n1) = len(&self.doc);
             while self.doc.undo_len() > before {
-                self.doc.undo();
+                dm(&mut self.doc, &mut self.plan_job).undo();
             }
             self.route_options.push((label.to_string(), args, l1 - l0, n1 - n0));
         }
@@ -1090,7 +1121,11 @@ impl App {
                 } else {
                     name
                 };
-                daidalos_view::save_view(&mut self.doc, &n, self.view.to_def(kind, SCALE as u32));
+                daidalos_view::save_view(
+                    dm(&mut self.doc, &mut self.plan_job),
+                    &n,
+                    self.view.to_def(kind, SCALE as u32),
+                );
                 format!("ビュー {n} を保存")
             }
             ("apply", Some((_, n, d))) => {
@@ -1101,7 +1136,7 @@ impl App {
                 } else {
                     self.view.apply_def(&d);
                 }
-                self.plan = None;
+                self.invalidate_plan();
                 format!("ビュー {n} を適用")
             }
             ("rename", Some((id, ..))) => {
@@ -1109,7 +1144,7 @@ impl App {
                 if to.is_empty() {
                     "新しい名前を入れてください".into()
                 } else {
-                    let mut tx = self.doc.begin("ビュー名の変更");
+                    let mut tx = dm(&mut self.doc, &mut self.plan_job).begin("ビュー名の変更");
                     let _ = tx.set(id, Name(to.clone()));
                     tx.commit(daidalos_core::Op::new("view.rename", Source::Ui));
                     format!("ビューを {to} に改名")
@@ -1117,11 +1152,11 @@ impl App {
             }
             ("duplicate", Some((_, n, d))) => {
                 let copy = format!("{n} (コピー)");
-                daidalos_view::save_view(&mut self.doc, &copy, d);
+                daidalos_view::save_view(dm(&mut self.doc, &mut self.plan_job), &copy, d);
                 format!("ビュー {copy} を作成")
             }
             ("delete", Some((id, n, _))) => {
-                let mut tx = self.doc.begin("ビューを削除");
+                let mut tx = dm(&mut self.doc, &mut self.plan_job).begin("ビューを削除");
                 let _ = tx.despawn(id);
                 tx.commit(daidalos_core::Op::new("view.delete", Source::Ui));
                 format!("ビュー {n} を削除")
@@ -1144,7 +1179,7 @@ impl App {
         });
         // 図面の座標でクリックを受けるので、専用の図面(線形・縦断など)から通常の平面図に戻す
         if self.sheet_kind.take().is_some() {
-            self.plan = None;
+            self.invalidate_plan();
             self.sheet = None;
         }
         // 3D の点は 3D ビューのまま作業平面上にクリックして取れる。それ以外は平面図に切り替える
@@ -1342,7 +1377,7 @@ impl App {
 
     /// 実行中のジョブがあるか(画面を定期的に描き直す目印)
     pub fn busy(&self) -> bool {
-        !self.jobs.is_empty() || self.render.running()
+        !self.jobs.is_empty() || self.render.running() || self.plan_job.is_some()
     }
 
     /// 終わったジョブの結果を受け取る。ChangeSet は自動で適用される(1 つの Undo)。描画のたびに呼ばれる
@@ -1352,7 +1387,7 @@ impl App {
         if ver != self.render_ver {
             self.render_ver = ver;
             if self.workspace == "render" {
-                self.plan = None;
+                self.invalidate_plan();
                 self.sheet = None;
             }
         }
@@ -1361,7 +1396,7 @@ impl App {
         }
         let before = self.doc.oplog().len();
         let jobs = self.host.jobs();
-        match jobs.poll(&mut self.doc) {
+        match jobs.poll(dm(&mut self.doc, &mut self.plan_job)) {
             Ok(_) => {}
             Err(e) => self.status = format!("ジョブの結果を適用できません: {e}"),
         }
@@ -1372,7 +1407,7 @@ impl App {
         for (id, plugin, cs) in ready {
             if plugin == OPT_PLUGIN {
                 self.opt_pending = Some(cs);
-            } else if let Err(e) = jobs.confirm(&mut self.doc, id, |_, _| true) {
+            } else if let Err(e) = jobs.confirm(dm(&mut self.doc, &mut self.plan_job), id, |_, _| true) {
                 self.status = format!("ジョブの結果を適用できません: {e}");
             }
         }
@@ -1406,7 +1441,7 @@ impl App {
             return;
         };
         let n = cs.entries.iter().filter(|e| e.component == "Opt").count();
-        let r = self.doc.apply(
+        let r = dm(&mut self.doc, &mut self.plan_job).apply(
             &cs,
             daidalos_core::Op::new("acme.beam-opt.apply", Source::Ui),
             |_, _| true,
@@ -1547,13 +1582,13 @@ impl App {
                 let n = self.view.selection.len();
                 self.view.hide_selection();
                 self.note_selection();
-                self.plan = None;
+                self.invalidate_plan();
                 self.status = format!("{n} 要素を一時非表示");
             }
             "U" => {
                 self.view.hidden.clear();
                 self.view.isolated = None;
-                self.plan = None;
+                self.invalidate_plan();
                 self.status = "一時非表示と分離をすべて戻した".into();
             }
             "V" => {
@@ -1564,7 +1599,7 @@ impl App {
                 };
                 let n = daidalos_view::views(&self.doc).len() + 1;
                 daidalos_view::save_view(
-                    &mut self.doc,
+                    dm(&mut self.doc, &mut self.plan_job),
                     &format!("ビュー {n}"),
                     self.view.to_def(kind, SCALE as u32),
                 );
@@ -1574,7 +1609,7 @@ impl App {
                 let vs = daidalos_view::views(&self.doc);
                 if let Some((_, name, d)) = vs.get(self.view_index % vs.len().max(1)) {
                     self.view.apply_def(d);
-                    self.plan = None;
+                    self.invalidate_plan();
                     self.status = format!("{name} を開いた");
                     self.view_index += 1;
                 }
@@ -1586,7 +1621,7 @@ impl App {
                 if let Some(i) = (1..=CATEGORIES.len()).find(|&i| k == shifted(i)) {
                     let c = CATEGORIES[i - 1];
                     self.view.toggle_category(c);
-                    self.plan = None;
+                    self.invalidate_plan();
                     let on = !self.view.hidden_categories.contains(c);
                     self.status = format!("カテゴリ {c}: {}", if on { "表示" } else { "非表示" });
                     return;
@@ -1702,7 +1737,9 @@ impl App {
         self.last_error = None;
         let cx = self.context();
         let args_n = args.clone();
-        let r = self.host.execute(&mut self.doc, &cx, id, args, Source::Ui);
+        let r = self
+            .host
+            .execute(dm(&mut self.doc, &mut self.plan_job), &cx, id, args, Source::Ui);
         match r {
             Ok(Dispatch::Done(v)) => {
                 match id {
@@ -1724,7 +1761,7 @@ impl App {
                     }) =>
                     {
                         self.sheet_kind = v["view"].as_str().map(String::from);
-                        self.plan = None;
+                        self.invalidate_plan();
                         self.sheet = None;
                     }
                     _ if v.get("view").and_then(|x| x.as_str()).is_some() => {
@@ -1736,7 +1773,7 @@ impl App {
                         if k.starts_with("civil:") && self.layout == Layout::ThreeD {
                             self.layout = Layout::Plan;
                         }
-                        self.plan = None;
+                        self.invalidate_plan();
                         self.sheet = None;
                         // 機械設計の図面は 3D の代わりに全面で出す
                         if k.starts_with("mech:") {
@@ -1777,7 +1814,7 @@ impl App {
                                 self.view.hidden.insert(*i);
                             }
                         }
-                        self.plan = None;
+                        self.invalidate_plan();
                     }
                     "rc.clip" => {
                         let n = |k: &str| args_n.get(k).and_then(|v| v.as_f64());
@@ -1788,7 +1825,7 @@ impl App {
                             }),
                             _ => None,
                         };
-                        self.plan = None;
+                        self.invalidate_plan();
                     }
                     "core.select.none" => self.view.click(None, false),
                     "core.select.same" => {
@@ -1845,7 +1882,7 @@ impl App {
                     _ => format!("{id} を実行"),
                 };
                 if id == "core.isolate" {
-                    self.plan = None;
+                    self.invalidate_plan();
                 }
             }
             Ok(Dispatch::Job(j)) => {
@@ -1867,7 +1904,7 @@ impl App {
         let cx = self.context();
         let mut sel: Vec<u64> = self.view.selection.iter().map(|i| i.0).collect();
         let before = sel.clone();
-        let changed = py.pump(&mut self.doc, &mut self.host, &cx, &mut sel);
+        let changed = py.pump(dm(&mut self.doc, &mut self.plan_job), &mut self.host, &cx, &mut sel);
         if sel != before {
             self.view.selection = sel.into_iter().map(ElementId).collect();
             self.note_selection();
@@ -1887,7 +1924,7 @@ impl App {
             None => Default::default(),
         };
         self.scene_dirty = true;
-        self.plan = None;
+        self.invalidate_plan();
     }
 
     fn patch_play_tint(&mut self) {
@@ -1902,10 +1939,10 @@ impl App {
 
     /// モデルが変わった: 導出と形状を作り直し、次のフレームでシーンを作り直す
     fn model_changed(&mut self) {
-        self.dag.recompute(&mut self.doc);
-        self.geom.finish(&mut self.doc);
+        self.dag.recompute(dm(&mut self.doc, &mut self.plan_job));
+        self.geom.finish(dm(&mut self.doc, &mut self.plan_job));
         self.scene_dirty = true;
-        self.plan = None;
+        self.invalidate_plan();
         if self.play.is_some() {
             self.apply_play();
         }
@@ -1966,84 +2003,102 @@ impl App {
         }
     }
 
-    /// 大規模モデル(窓つきの図・設備図の候補を階の要素に絞る)とみなす要素数
-    const LARGE_PLAN: usize = 50_000;
-
     /// 標準の平面図(切断面・ドメインの重ね描き)。`clip` は平面(m)の表示範囲で、なければ全体
     fn plan_standard(&mut self, clip: Option<[[f64; 2]; 2]>) -> Drawing {
-        // 構造の伏図は最も高いレベル(屋根)で切る
-        let cut = if self.layout == Layout::Frame {
-            self.doc
-                .query::<(&Kind, &daidalos_core::components::Elevation)>()
-                .iter()
-                .filter(|(k, _)| **k == Kind::Level)
-                .map(|(_, e)| e.0)
-                .fold(0.0, f64::max)
-        } else {
-            self.plan_level
-        };
-        // レベルがなく、切断面(0 + 1 m)が形状の高さの範囲の外(標高の高い土木のモデル)なら、範囲の中ほどで切る
-        let no_level = !self.doc.query::<&Kind>().iter().any(|k| *k == Kind::Level);
-        let cut = if no_level {
-            let (zlo, zhi) = self
-                .doc
-                .query::<&daidalos_geom::Geometry>()
-                .iter()
-                .filter(|g| g.bounds.min[2].is_finite())
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), g| {
-                    (a.min(g.bounds.min[2]), b.max(g.bounds.max[2]))
-                });
-            if zlo < zhi && !(zlo..=zhi).contains(&(cut + daidalos_view::plan::CUT_HEIGHT)) {
-                (zlo + zhi) / 2.0 - daidalos_view::plan::CUT_HEIGHT
-            } else {
-                cut
-            }
-        } else {
-            cut
-        };
-        // 高さの索引はドキュメントが変わるまで使い回す(1 フロアの図は、そのフロアの要素だけ触る)
-        let ix = daidalos_view::plan::PlanIndex::refresh(&self.doc, &mut self.plan_index);
-        let opts = daidalos_view::plan::PlanOpts { index: Some(ix), clip };
-        let level = daidalos_view::plan::level_at(&self.doc, cut);
-        let (doc, geom, view) = (&self.doc, &self.geom, &self.view);
-        // 大規模の設備図: 階の要素(窓があれば掛かるものだけ)に絞る(風量の注記は省く)。切断面の図と並べて作る
-        let big_mep = self.workspace == "mep" && doc.len() >= Self::LARGE_PLAN;
-        let (mut d, mep) = std::thread::scope(|sc| {
-            let job = big_mep.then(|| {
-                sc.spawn(move || {
-                    let ids = daidalos_mep::plan_ids(ix, level, clip);
-                    let scope = daidalos_mep::PlanScope { ids: &ids, clip };
-                    daidalos_mep::plan_items_in(doc, SCALE, view, level, Some(&scope))
-                })
-            });
-            let d = daidalos_view::plan::plan_with(doc, geom, view, cut, SCALE, &opts);
-            (d, job.map(|j| j.join().expect("設備図")))
+        plan_standard_of(
+            &self.doc,
+            &self.geom,
+            &self.view,
+            &self.workspace,
+            (self.layout == Layout::Frame, self.plan_level, self.play),
+            &mut self.plan_index,
+            clip,
+            0.0,
+        )
+    }
+
+    /// 平面図を別スレッドで作り始める(`ppm` は画面の 1 m あたり px。LOD に使う)
+    fn spawn_plan(&mut self, win: Option<[[f64; 2]; 2]>, ppm: f64) {
+        let (doc, geom, view, ws) = (
+            self.doc.clone(),
+            self.geom.clone(),
+            self.view.clone(),
+            self.workspace.clone(),
+        );
+        let p = (self.layout == Layout::Frame, self.plan_level, self.play);
+        let mut ix = self.plan_index.take();
+        let handle = std::thread::spawn(move || {
+            let d = plan_standard_of(&doc, &geom, &view, &ws, p, &mut ix, win, ppm);
+            (d, ix)
         });
-        // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
-        let (a_under, a_over) = daidalos_arch::plan_items(&self.doc, SCALE, self.plan_level);
-        // 保守エリアや動線は工場の図。意匠の平面図では住宅設備の保守エリアが重なって赤一色になるので出さない
-        let (f_under, f_over) = if self.workspace == "arch" {
-            Default::default()
-        } else {
-            daidalos_factory::plan_items(&self.doc, SCALE)
-        };
-        d.items.splice(0..0, a_under.into_iter().chain(f_under));
-        d.items.extend(a_over.into_iter().chain(f_over));
-        d.items.extend(daidalos_struct::plan_items(&self.doc, SCALE).1);
-        match self.workspace.as_str() {
-            "pc" => d.items.extend(daidalos_pointcloud::plan_items(&self.doc, SCALE)),
-            "mep" => match mep {
-                Some(m) => d.items.extend(m),
-                None => d
-                    .items
-                    .extend(daidalos_mep::plan_items_for(&self.doc, SCALE, &self.view, level)),
-            },
-            "construct" => d
-                .items
-                .extend(daidalos_construct::plan_items(&self.doc, SCALE, self.play)),
-            _ => {}
+        self.plan_job = Some(PlanJob {
+            rev: self.plan_gen,
+            win,
+            ppm,
+            handle,
+        });
+    }
+
+    /// 終わった生成結果を取り込む(待たない)。古い(文書や表示が変わった)ものは捨てる
+    fn poll_plan(&mut self) {
+        if self.plan_job.as_ref().is_some_and(|j| j.handle.is_finished()) {
+            self.take_plan_job();
         }
-        d
+    }
+
+    fn take_plan_job(&mut self) {
+        let Some(j) = self.plan_job.take() else { return };
+        let Ok((d, ix)) = j.handle.join() else { return };
+        self.plan_index = ix;
+        if j.rev != self.plan_gen {
+            return;
+        }
+        if j.win.is_none() {
+            self.plan_bounds = Some(d.bounds());
+        }
+        self.plan_meta = Some((j.win, j.ppm));
+        self.plan = Some(d);
+        self.plan_old = None;
+    }
+
+    /// 平面図の生成が終わるまで待つ(スクリプト・テスト用。描画ループでは呼ばない)
+    pub fn wait_plan(&mut self) {
+        self.take_plan_job();
+    }
+
+    /// 平面図の生成を終わらせて、図面の合わせ込みまで進める(撮影の前に呼ぶ)
+    pub fn settle_plan(&mut self) {
+        for _ in 0..4 {
+            self.ensure_plan();
+            if self.plan_job.is_none() {
+                break;
+            }
+            self.wait_plan();
+        }
+    }
+
+    /// 平面図を作り直す。大規模モデルでは、できるまで前の図を出し続ける
+    fn invalidate_plan(&mut self) {
+        self.plan_gen += 1;
+        let old = self.plan.take();
+        if self.plan_clippable && old.is_some() {
+            self.plan_old = old;
+        }
+    }
+
+    /// 書き換え用の文書(平面図の生成を待ってから)
+    pub fn doc_mut(&mut self) -> &mut Document {
+        dm(&mut self.doc, &mut self.plan_job)
+    }
+
+    /// 今の平面図の窓(平面 m)。大規模モデルの窓つきの図でなければ None
+    pub fn plan_window(&self) -> Option<[[f64; 2]; 2]> {
+        self.plan_meta.and_then(|m| m.0)
+    }
+
+    /// 画面に出す平面図
+    fn plan_shown(&self) -> Option<&Drawing> {
+        self.plan.as_ref().or(self.plan_old.as_ref())
     }
 
     fn ensure_plan(&mut self) {
@@ -2060,37 +2115,50 @@ impl App {
                 self.elev_sheet = Some(Self::fit_sheet(self.elev.as_ref().expect("作った"), re, top));
             }
         }
+        self.poll_plan();
         if self.plan.is_none() {
-            (self.plan_full, self.plan_win, self.plan_bounds, self.plan_clippable) = (None, None, None, false);
             self.plan_seen = None;
-            self.plan = Some(match self.section_cut {
-                Some((a, b)) => daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE),
+            let special = match self.section_cut {
+                Some((a, b)) => Some(daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE)),
                 None if self.workspace == "civil"
                     && !self.sheet_kind.as_deref().is_some_and(|k| k.starts_with("civil:"))
                     && daidalos_civil::sheet(&self.doc).is_some() =>
                 {
-                    Drawing {
+                    Some(Drawing {
                         items: daidalos_civil::sheet(&self.doc).expect("確認済み"),
+                    })
+                }
+                None if self.domain_sheet().is_some() => Some(Drawing {
+                    items: self.domain_sheet().expect("確認済み"),
+                }),
+                None => None,
+            };
+            match special {
+                Some(d) => {
+                    (self.plan_meta, self.plan_bounds, self.plan_clippable, self.plan_old) = (None, None, false, None);
+                    self.plan = Some(d);
+                }
+                // 大規模: 別スレッドで作り、できるまで前の図(`plan_old`)を出す
+                None if self.doc.len() >= LARGE_PLAN => {
+                    self.plan_clippable = true;
+                    if self.plan_job.is_none() {
+                        let ppm = self.sheet.map_or_else(|| self.fit_ppm(r), |x| x.scale);
+                        self.spawn_plan(None, ppm);
                     }
                 }
-                None if self.domain_sheet().is_some() => Drawing {
-                    items: self.domain_sheet().expect("確認済み"),
-                },
                 None => {
+                    (self.plan_meta, self.plan_bounds, self.plan_old) = (None, None, None);
                     self.plan_clippable = true;
-                    self.plan_standard(None)
+                    self.plan = Some(self.plan_standard(None));
                 }
-            });
+            }
         }
-        if self.plan_bounds.is_none() && self.plan_win.is_none() {
-            self.plan_bounds = Some(self.plan.as_ref().expect("作った").bounds());
+        let Some(plan) = self.plan.as_ref() else { return };
+        if self.plan_bounds.is_none() {
+            self.plan_bounds = Some(plan.bounds());
         }
         if self.sheet.is_none() && self.layout == Layout::Frame {
-            self.sheet = Some(Self::fit_sheet(
-                self.plan_full.as_ref().or(self.plan.as_ref()).expect("作った"),
-                r,
-                8.0,
-            ));
+            self.sheet = Some(Self::fit_sheet(plan, r, 8.0));
         }
         if self.sheet.is_none() {
             let (lo, hi) = self.plan_bounds.expect("全体の図で作った");
@@ -2111,50 +2179,54 @@ impl App {
         self.refresh_plan_window(r);
     }
 
-    /// 大規模モデルでは、拡大中は見えている窓(の 2 倍)だけの図を作り、パン・ズームが止まったら作り直す。引いたら全体の図に戻す
+    /// 最初の図を作るときの 1 m あたり px(全体が収まる倍率を、3D のシーンの外接箱から見積もる)
+    fn fit_ppm(&self, r: Rect) -> f64 {
+        let b = &self.scene.bounds;
+        let (dx, dy) = ((b.max[0] - b.min[0]).max(1.0), (b.max[1] - b.min[1]).max(1.0));
+        ((r.w as f64 - 32.0) / dx).min((r.h as f64 - 60.0) / dy).max(1e-3)
+    }
+
+    /// 大規模モデルでは、パン・ズームが止まったら、見えている窓(の 3 倍幅)だけを今の拡大率の LOD で作り直す(別スレッド)。
+    /// 窓が全体の 40% 以上見えるなら全体。窓の中で動かす間と、拡大率が 1/3〜1.6 倍の間は作り直さない
     fn refresh_plan_window(&mut self, r: Rect) {
         let (Some(x), Some((lo, hi))) = (self.sheet, self.plan_bounds) else {
             return;
         };
-        if !self.plan_clippable || self.doc.len() < Self::LARGE_PLAN {
+        if !self.plan_clippable || self.doc.len() < LARGE_PLAN {
             return;
         }
         // 止まるまでは作り直さない(デバウンス)
-        if self.plan_seen.replace(x) != Some(x) {
+        if self.plan_seen.replace(x) != Some(x) || self.plan_job.is_some() {
             return;
         }
+        let Some((cur_win, cur_ppm)) = self.plan_meta else {
+            return;
+        };
         let (p, q) = (
             x.inverse([r.x as f64, r.y as f64]),
             x.inverse([(r.x + r.w) as f64, (r.y + r.h) as f64]),
         );
         let vis = [[p[0].min(q[0]), p[1].min(q[1])], [p[0].max(q[0]), p[1].max(q[1])]];
         let area = |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]) * (b[1] - a[1]);
-        if area(vis[0], vis[1]) >= 0.4 * area(lo, hi) {
-            // 引いた: 全体の図(取っておいたものか、なければ作る)
-            if self.plan_win.take().is_some() {
-                self.plan = Some(match self.plan_full.take() {
-                    Some(d) => d,
-                    None => self.plan_standard(None),
-                });
+        let full = area(vis[0], vis[1]) >= 0.4 * area(lo, hi);
+        let covered = match cur_win {
+            None => true,
+            Some(w) => {
+                !full && w[0][0] <= vis[0][0] && w[0][1] <= vis[0][1] && vis[1][0] <= w[1][0] && vis[1][1] <= w[1][1]
             }
+        };
+        let lod_ok = x.scale <= cur_ppm * 1.6 && x.scale >= cur_ppm / 3.0;
+        if covered && lod_ok {
             return;
         }
-        if self.plan_win.is_some_and(|w| {
-            w[0][0] <= vis[0][0] && w[0][1] <= vis[0][1] && vis[1][0] <= w[1][0] && vis[1][1] <= w[1][1]
-        }) {
-            return;
-        }
-        let m = [(vis[1][0] - vis[0][0]) / 2.0, (vis[1][1] - vis[0][1]) / 2.0];
-        let win = [
-            [vis[0][0] - m[0], vis[0][1] - m[1]],
-            [vis[1][0] + m[0], vis[1][1] + m[1]],
-        ];
-        let d = self.plan_standard(Some(win));
-        let old = self.plan.replace(d);
-        if self.plan_win.is_none() {
-            self.plan_full = old;
-        }
-        self.plan_win = Some(win);
+        let win = (!full).then(|| {
+            let m = [(vis[1][0] - vis[0][0]) / 2.0, (vis[1][1] - vis[0][1]) / 2.0];
+            [
+                [vis[0][0] - m[0], vis[0][1] - m[1]],
+                [vis[1][0] + m[0], vis[1][1] + m[1]],
+            ]
+        });
+        self.spawn_plan(win, x.scale);
     }
 
     /// 要素の画面上の位置(3D なら外接箱の中心、平面図なら中心)。スクリプトのクリック用
@@ -2163,7 +2235,7 @@ impl App {
         let c = it.bounds.center();
         let (r3, _) = self.rects();
         if in_plan {
-            self.ensure_plan();
+            self.settle_plan();
             return Some(self.sheet?.px([c[0], c[1]]).map(|v| v as f64));
         }
         let r = r3?;
@@ -2196,7 +2268,7 @@ impl App {
                 a
             })
             .filter(|p| !p.is_empty())
-            .zip(self.plan.clone())
+            .zip(self.plan_shown().cloned())
             .map(|(p, mut d)| {
                 d.items.extend(p);
                 d
@@ -2234,7 +2306,7 @@ impl App {
                         palette: self.palette,
                     },
                 ),
-                sheet: r2.zip(preview.as_ref().or(self.plan.as_ref())).zip(self.sheet).map(
+                sheet: r2.zip(preview.as_ref().or(self.plan_shown())).zip(self.sheet).map(
                     |((rect, drawing), xform)| Sheet {
                         drawing,
                         rect,
@@ -2434,4 +2506,94 @@ pub fn repo() -> PathBuf {
     std::env::var_os("DAIDALOS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
+}
+
+/// 大規模モデル(窓つきの図・設備図の候補を階の要素に絞る・LOD)とみなす要素数
+const LARGE_PLAN: usize = 50_000;
+/// 大規模モデルの 2D 図の図形数の目安(30 fps で描ける量)
+const PLAN_BUDGET: usize = 30_000;
+
+/// 標準の平面図(切断面・ドメインの重ね描き)。`clip` は平面(m)の表示範囲で、なければ全体。
+/// `ppm`(画面の 1 m あたり px)が正なら LOD(画面上で小さすぎる図形を捨てて、同じ系統の小さな図形をまとめる)
+#[allow(clippy::too_many_arguments)]
+fn plan_standard_of(
+    doc: &Document,
+    geom: &Geom,
+    view: &ViewState,
+    workspace: &str,
+    (frame, plan_level, play): (bool, f64, Option<i64>),
+    plan_index: &mut Option<daidalos_view::plan::PlanIndex>,
+    clip: Option<[[f64; 2]; 2]>,
+    ppm: f64,
+) -> Drawing {
+    // 構造の伏図は最も高いレベル(屋根)で切る
+    let cut = if frame {
+        doc.query::<(&Kind, &daidalos_core::components::Elevation)>()
+            .iter()
+            .filter(|(k, _)| **k == Kind::Level)
+            .map(|(_, e)| e.0)
+            .fold(0.0, f64::max)
+    } else {
+        plan_level
+    };
+    // レベルがなく、切断面(0 + 1 m)が形状の高さの範囲の外(標高の高い土木のモデル)なら、範囲の中ほどで切る
+    let no_level = !doc.query::<&Kind>().iter().any(|k| *k == Kind::Level);
+    let cut = if no_level {
+        let (zlo, zhi) = doc
+            .query::<&daidalos_geom::Geometry>()
+            .iter()
+            .filter(|g| g.bounds.min[2].is_finite())
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), g| {
+                (a.min(g.bounds.min[2]), b.max(g.bounds.max[2]))
+            });
+        if zlo < zhi && !(zlo..=zhi).contains(&(cut + daidalos_view::plan::CUT_HEIGHT)) {
+            (zlo + zhi) / 2.0 - daidalos_view::plan::CUT_HEIGHT
+        } else {
+            cut
+        }
+    } else {
+        cut
+    };
+    // 高さの索引はドキュメントが変わるまで使い回す(1 フロアの図は、そのフロアの要素だけ触る)
+    let ix = daidalos_view::plan::PlanIndex::refresh(doc, plan_index);
+    let level = daidalos_view::plan::level_at(doc, cut);
+    // 大規模の設備図: 階の要素(窓があれば掛かるものだけ)に絞る(風量の注記は省く)。切断面の図と並べて作る。
+    // 設備のワークスペース以外でも、大規模モデルの 2D には設備図(配管・ダクト・継手)を重ねる
+    let big = doc.len() >= LARGE_PLAN;
+    let big_mep = big && matches!(workspace, "mep" | "struct" | "factory");
+    let opts = daidalos_view::plan::PlanOpts {
+        index: Some(ix),
+        clip,
+        skip_mep: big_mep,
+    };
+    let (mut d, mep) = std::thread::scope(|sc| {
+        let job = big_mep.then(|| {
+            sc.spawn(move || {
+                let ids = daidalos_mep::plan_ids(ix, level, clip);
+                let scope = daidalos_mep::PlanScope { ids: &ids, clip, ppm };
+                daidalos_mep::plan_items_in(doc, SCALE, view, level, Some(&scope))
+            })
+        });
+        let d = daidalos_view::plan::plan_with(doc, geom, view, cut, SCALE, &opts);
+        (d, job.map(|j| j.join().expect("設備図")))
+    });
+    // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
+    let (a_under, a_over) = daidalos_arch::plan_items(doc, SCALE, plan_level);
+    // 保守エリアや動線は工場の図。意匠の平面図では住宅設備の保守エリアが重なって赤一色になるので出さない
+    let (f_under, f_over) = if workspace == "arch" {
+        Default::default()
+    } else {
+        daidalos_factory::plan_items(doc, SCALE)
+    };
+    d.items.splice(0..0, a_under.into_iter().chain(f_under));
+    d.items.extend(a_over.into_iter().chain(f_over));
+    d.items.extend(daidalos_struct::plan_items(doc, SCALE).1);
+    match workspace {
+        "pc" => d.items.extend(daidalos_pointcloud::plan_items(doc, SCALE)),
+        "mep" if mep.is_none() => d.items.extend(daidalos_mep::plan_items_for(doc, SCALE, view, level)),
+        "construct" => d.items.extend(daidalos_construct::plan_items(doc, SCALE, play)),
+        _ => {}
+    }
+    d.items.extend(mep.into_iter().flatten());
+    if big && ppm > 0.0 { d.lod(ppm, PLAN_BUDGET) } else { d }
 }

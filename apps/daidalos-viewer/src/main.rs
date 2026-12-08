@@ -1,4 +1,4 @@
-//! `daidalos-viewer [--big [N]] [--script FILE --out DIR [--headless]] [--size WxH] [--bench [N]] [--bench-large N [--rooms R] [--floors F]]`
+//! `daidalos-viewer [--big [N]] [--large N [--rooms R] [--floors F]] [--script FILE --out DIR [--headless]] [--size WxH] [--bench [N]] [--bench-large N [--rooms R] [--floors F]]`
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,6 +15,7 @@ use winit::window::{Window, WindowId};
 
 struct Args {
     big: Option<usize>,
+    large: Option<usize>,
     script: Option<PathBuf>,
     out: PathBuf,
     headless: bool,
@@ -28,6 +29,7 @@ struct Args {
 fn args() -> Args {
     let mut a = Args {
         big: None,
+        large: None,
         script: None,
         out: PathBuf::from("docs/images/m3"),
         headless: false,
@@ -41,6 +43,7 @@ fn args() -> Args {
     let num = |i: usize| v.get(i + 1).and_then(|s| s.parse::<usize>().ok());
     for (i, s) in v.iter().enumerate() {
         match s.as_str() {
+            "--large" => a.large = Some(num(i).unwrap_or(1_000_000)),
             "--big" => a.big = Some(num(i).unwrap_or(100_000)),
             "--bench" => a.bench = Some(num(i).unwrap_or(100_000)),
             "--bench-large" => a.bench_large = Some(num(i).unwrap_or(100_000)),
@@ -61,6 +64,11 @@ fn args() -> Args {
 }
 
 fn open(a: &Args) -> App {
+    if let Some(n) = a.large {
+        let doc = daidalos_viewer::large::large_factory(n, a.rooms, a.floors, 1);
+        let (doc, dag, geom) = daidalos_viewer::domains::wire(doc);
+        return App::new(&format!("大規模工場 {n} 要素"), doc, dag, geom, a.size);
+    }
     match a.big {
         Some(n) => App::dummy(n, a.size),
         None => App::factory2(a.size),
@@ -231,12 +239,20 @@ fn bench_large(n: usize, rooms: usize, floors: usize, size: (u32, u32)) {
         let mut one = |clip: Option<[[f64; 2]; 2]>| {
             let t = Instant::now();
             let ix = daidalos_view::plan::PlanIndex::refresh(&app.doc, &mut ix);
-            let opts = daidalos_view::plan::PlanOpts { index: Some(ix), clip };
+            let opts = daidalos_view::plan::PlanOpts {
+                index: Some(ix),
+                clip,
+                ..Default::default()
+            };
             let d = daidalos_view::plan::plan_with(&app.doc, &app.geom, &app.view, z, 100.0, &opts);
             let t_plan = ms(t);
             let t = Instant::now();
             let ids = daidalos_mep::plan_ids(ix, level, clip);
-            let sc = daidalos_mep::PlanScope { ids: &ids, clip };
+            let sc = daidalos_mep::PlanScope {
+                ids: &ids,
+                clip,
+                ppm: 0.0,
+            };
             let m = daidalos_mep::plan_items_in(&app.doc, 100.0, &app.view, level, Some(&sc));
             (t_plan, ms(t), d.items.len(), m.len())
         };
