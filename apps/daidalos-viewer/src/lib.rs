@@ -5,6 +5,7 @@ pub mod large;
 mod plugins;
 pub mod sample;
 pub mod script;
+pub mod tempdim;
 
 pub use plugins::IMPLEMENTED;
 
@@ -216,6 +217,7 @@ pub struct App {
     pub pick_result: Option<Option<String>>,
     /// 一時寸法の値を編集中(0 = 壁の始点側、1 = 終点側、入力中の文字列)
     pub dim_edit: Option<(usize, String)>,
+    dim_providers: Vec<Box<dyn tempdim::TempDimProvider>>,
     /// Tab で切り替えているスナップ候補の番号(カーソルが動くと 0 に戻る)
     snap_cycle: usize,
 }
@@ -324,6 +326,7 @@ impl App {
             render_ver: 0,
             pick_result: None,
             dim_edit: None,
+            dim_providers: vec![Box::new(tempdim::ArchDims)],
             snap_cycle: 0,
             marquee: None,
             tool_opts: Default::default(),
@@ -1136,40 +1139,42 @@ impl App {
             .and_then(|(_, id, off)| Some((self.doc.get::<Name>(id)?.0.clone(), off)))
     }
 
-    /// 一時寸法: 壁の両端から開口の縁までの 2 本(始点側・終点側)。線の両端と値
-    fn dims_for(wall: &daidalos_arch::WallDef, off: f64, width: f64) -> [([f64; 2], [f64; 2], f64); 2] {
-        let l = wall.length();
-        let (ux, uy) = ((wall.end[0] - wall.start[0]) / l, (wall.end[1] - wall.start[1]) / l);
-        let k = wall.thickness / 2.0 + 0.6;
-        let at = |t: f64| [wall.start[0] + ux * t - uy * k, wall.start[1] + uy * t + ux * k];
-        let (a, b) = (off - width / 2.0, off + width / 2.0);
-        [(at(0.0), at(a), a), (at(b), at(l), l - b)]
+    /// 他のドメインの一時寸法を登録する(`tempdim::TempDimProvider`)
+    pub fn add_dim_provider(&mut self, p: Box<dyn tempdim::TempDimProvider>) {
+        self.dim_providers.push(p);
     }
 
-    /// 選択中の開口(1 つだけのとき)の壁・位置・幅
-    fn selected_opening(&self) -> Option<(daidalos_arch::WallDef, f64, f64)> {
-        let [id] = self.view.selection[..] else { return None };
-        let o = self.doc.get::<daidalos_arch::OpeningDef>(id)?;
-        Some((*self.doc.get::<daidalos_arch::WallDef>(o.host)?, o.offset, o.width))
+    /// 今の選択の一時寸法(ツール中は出さない)
+    pub fn temp_dims(&self) -> Vec<tempdim::TempDim> {
+        if self.tool.is_some() {
+            return Vec::new();
+        }
+        self.dim_providers
+            .iter()
+            .flat_map(|p| p.dims(&self.doc, &self.view.selection))
+            .collect()
     }
 
-    /// 一時寸法(選択した開口、またはドア・窓ツールのホバー候補)の線・値の文字。平面図の座標
+    /// 一時寸法(選択した要素、またはドア・窓ツールのホバー候補)の線・値の文字。平面図の座標
     fn temp_dim_items(&self) -> Vec<daidalos_view::Item> {
         let mut d = Drawing::default();
         let hover = self.tool.as_ref().and_then(|t| match (&t.kind, &t.opening) {
             (ToolKind::Opening(k), Some((h, off))) => {
                 let w = *self.doc.get::<daidalos_arch::WallDef>(self.element(h)?)?;
-                Some((w, *off, self.opening_width(k)))
+                let width = self.opening_width(k);
+                Some(
+                    tempdim::ArchDims::opening_dims(&w, *off, width)
+                        .into_iter()
+                        .map(|(a, b, value)| (a, b, value))
+                        .collect::<Vec<_>>(),
+                )
             }
             _ => None,
         });
-        let Some((w, off, width)) = hover.or_else(|| self.tool.is_none().then(|| self.selected_opening()).flatten())
-        else {
-            return d.items;
-        };
+        let dims: Vec<_> = hover.unwrap_or_else(|| self.temp_dims().iter().map(|t| (t.a, t.b, t.value)).collect());
         let mm = SCALE / 1000.0;
         let col = [0.1, 0.45, 0.75, 1.0];
-        for (i, (a, b, v)) in Self::dims_for(&w, off, width).into_iter().enumerate() {
+        for (i, (a, b, v)) in dims.into_iter().enumerate() {
             d.line(None, col, a, b, 0.25 * mm);
             for p in [a, b] {
                 d.circle(None, col, p, 0.8 * mm, 0.25 * mm);
@@ -1191,14 +1196,8 @@ impl App {
 
     /// 一時寸法の値をクリックしたか(画面の位置)。当たったら編集を始める
     fn click_dim(&mut self, p: [f64; 2]) -> bool {
-        if self.tool.is_some() {
-            return false;
-        }
-        let Some((w, off, width)) = self.selected_opening() else {
-            return false;
-        };
-        for (i, (a, b, _)) in Self::dims_for(&w, off, width).into_iter().enumerate() {
-            let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        for (i, t) in self.temp_dims().into_iter().enumerate() {
+            let m = [(t.a[0] + t.b[0]) / 2.0, (t.a[1] + t.b[1]) / 2.0];
             if self
                 .plan_px(m)
                 .is_some_and(|q| (q[0] - p[0]).hypot(q[1] - p[1]) <= 16.0)
@@ -1213,7 +1212,7 @@ impl App {
 
     /// 一時寸法の編集中のキー。処理したら真
     fn dim_key(&mut self, k: &str) -> bool {
-        let Some((side, txt)) = self.dim_edit.as_mut() else {
+        let Some((i, txt)) = self.dim_edit.as_mut() else {
             return false;
         };
         match k {
@@ -1222,18 +1221,13 @@ impl App {
                 txt.pop();
             }
             "Enter" | "Return" => {
-                let (side, v) = (*side, txt.parse::<f64>());
+                let (i, v) = (*i, txt.parse::<f64>());
                 self.dim_edit = None;
-                let (Ok(v), Some((w, _, width))) = (v, self.selected_opening()) else {
+                let (Ok(v), Some(d)) = (v, self.temp_dims().into_iter().nth(i)) else {
                     self.status = "数値で入れてください".into();
                     return true;
                 };
-                let off = if side == 0 {
-                    v + width / 2.0
-                } else {
-                    w.length() - v - width / 2.0
-                };
-                self.command_args("arch.edit", serde_json::json!({"offset": off.to_string()}));
+                self.command_args(&d.command, d.apply(v));
             }
             _ if k.len() == 1 && k.chars().all(|c| c.is_ascii_digit() || c == '.') => txt.push_str(k),
             _ => return false,

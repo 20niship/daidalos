@@ -534,6 +534,12 @@ workspaces = ["arch"]
 when = "selection.any(Wall) || selection.any(Opening) || selection.any(Room)"
 
 [[contributes.commands.args]]
+name = "length"
+type = "string"
+title = "壁の長さ m"
+description = "始点を固定して終点を同じ向きに動かす"
+
+[[contributes.commands.args]]
 name = "offset"
 type = "string"
 title = "開口の位置 m"

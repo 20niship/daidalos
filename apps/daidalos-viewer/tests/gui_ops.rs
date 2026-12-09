@@ -453,3 +453,22 @@ fn tab_cycles_snap_candidates() {
     let k1 = a.tool.as_ref().unwrap().hover.unwrap().kind;
     assert_ne!(k0, k1);
 }
+
+#[test]
+fn temp_dim_of_a_wall_edits_its_length_and_providers_can_be_added() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}"#)
+        .unwrap();
+    a.set_layout(daidalos_viewer::Layout::Plan);
+    a.view.selection = vec![a.element("壁 1").unwrap()];
+    let d = a.temp_dims();
+    assert_eq!(d.len(), 1);
+    assert!((d[0].value - 4.0).abs() < 1e-9);
+    let mid = [(d[0].a[0] + d[0].b[0]) / 2.0, d[0].a[1]];
+    a.run_line(&format!("wclick {} {}", mid[0], mid[1])).unwrap();
+    for k in ["5", "Enter"] {
+        a.event(Input::Key(k.into()));
+    }
+    let w = daidalos_arch::walls(&a.doc);
+    assert!((w[0].1.length() - 5.0).abs() < 1e-9, "{}", a.status);
+}

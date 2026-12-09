@@ -736,6 +736,7 @@ impl Arch {
             None => (width, height),
         };
         let offset = get("offset")?;
+        let length = get("length")?;
         let tname = text(cx, "type");
         let mut n = 0;
         for id in sel {
@@ -752,6 +753,13 @@ impl Arch {
                     }
                     w.thickness = thickness.unwrap_or(w.thickness);
                     w.height = height.unwrap_or(w.height);
+                    if let Some(l) = length.filter(|l| *l > 1e-6) {
+                        let k = l / w.length();
+                        w.end = [
+                            w.start[0] + (w.end[0] - w.start[0]) * k,
+                            w.start[1] + (w.end[1] - w.start[1]) * k,
+                        ];
+                    }
                     cx.set(id, w)?;
                 }
                 Some(Kind::Opening) => {
