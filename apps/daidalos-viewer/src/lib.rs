@@ -2560,7 +2560,8 @@ impl App {
         let Some(r) = r2 else { return };
         if let Some(re) = self.elev_rect() {
             if self.elev.is_none() || self.plan.is_none() {
-                let view = self.struct_view.lock().expect("lock").clone();
+                let mut view = self.struct_view.lock().expect("lock").clone();
+                view.scale = self.view.ext.result.clone();
                 self.elev = Some(daidalos_struct::elevation(&self.doc, &view, SCALE));
                 self.elev_sheet = None;
             }
@@ -3058,7 +3059,8 @@ fn plan_standard_of(
     };
     d.items.splice(0..0, a_under.into_iter().chain(f_under));
     d.items.extend(a_over.into_iter().chain(f_over));
-    d.items.extend(daidalos_struct::plan_items(doc, scale).1);
+    d.items
+        .extend(daidalos_struct::plan_items(doc, scale, view.ext.result.as_ref()).1);
     d.items.extend(daidalos_io::link::plan_items(doc, scale));
     match workspace {
         "pc" => d.items.extend(daidalos_pointcloud::plan_items(doc, scale)),

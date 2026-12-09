@@ -119,6 +119,11 @@ impl Shell {
                 "sun" => self.ru.sun = true,
                 "panel" => self.ru.panel = true,
                 "cmap" => self.ru.cmap = true,
+                // 構造の変位の色分け(`dlg:disp`)
+                "disp" => {
+                    self.run_args("struct.view", serde_json::json!({"show": "変位"}));
+                    self.app.plan = None;
+                }
                 "shadow" => {
                     self.app.view.ext.render.shadow = true;
                     self.app.view.ext.render.sunpath = true;

@@ -12,6 +12,9 @@ pub struct RenderUi {
     pub sun: bool,
     pub panel: bool,
     pub cmap: bool,
+    pub cmap_reset: bool,
+    /// 荷重ケースの組合せ係数 [G, P, K] × 3(None は既定)
+    pub combo: Option<[[f64; 3]; 3]>,
 }
 
 pub const PLACES: [(&str, f64, f64); 5] = [
@@ -252,13 +255,67 @@ impl Shell {
             .anchor(egui::Align2::RIGHT_TOP, [-330.0, 560.0])
             .open(&mut open)
             .show(ctx, |ui| {
+                if self.ws_id == "struct" {
+                    self.struct_body(ui);
+                    ui.separator();
+                }
                 self.cmap_body(ui, &mut s);
             });
-        if self.app.view.ext.result.as_ref() != Some(&s) {
+        // 触っていなければ None のまま(機能ごとの既定の範囲・色を使う)
+        if self.ru.cmap_reset {
+            self.ru.cmap_reset = false;
+            self.app.view.ext.result = None;
+            self.persist_view();
+        } else if self.app.view.ext.result.as_ref().unwrap_or(&ColorScale::ratio()) != &s {
             self.app.view.ext.result = Some(s);
             self.persist_view();
         }
         self.ru.cmap = open;
+    }
+
+    /// 構造: 軸組図の色分け(検定比 / 変位 / M図)・表示する荷重ケース・組合せ係数表(編集して骨組解析を再実行)
+    fn struct_body(&mut self, ui: &mut Ui) {
+        let (show, case) = {
+            let v = self.app.struct_view.lock().expect("lock");
+            (v.show.clone(), v.case)
+        };
+        ui.horizontal(|ui| {
+            ui.label("色分け");
+            for m in ["検定比", "変位", "M図"] {
+                if ui.selectable_label(show == m, m).clicked() {
+                    self.run_args("struct.view", json!({"show": m}));
+                    self.app.plan = None;
+                }
+            }
+        });
+        let mut combo = self
+            .ru
+            .combo
+            .unwrap_or([[1.0, 1.0, 0.0], [1.0, 1.0, 1.0], [1.0, 1.0, -1.0]]);
+        ui.label("荷重ケースの組合せ(係数 × 固定 G・積載 P・地震 K)");
+        egui::Grid::new("combo").striped(true).show(ui, |ui| {
+            for h in ["表示", "ケース", "G", "P", "K"] {
+                ui.strong(h);
+            }
+            ui.end_row();
+            for (i, name) in daidalos_struct::CASES.iter().enumerate() {
+                if ui.radio(case == i, "").clicked() {
+                    self.run_args("struct.view", json!({"case": i.to_string()}));
+                    self.app.plan = None;
+                }
+                ui.label(*name);
+                for c in &mut combo[i] {
+                    ui.add(egui::DragValue::new(c).speed(0.05).range(-3.0..=3.0));
+                }
+                ui.end_row();
+            }
+        });
+        self.ru.combo = Some(combo);
+        if ui.button("この係数で骨組解析 → 断面検定").clicked() {
+            self.run_args("struct.frame", json!({"combo": combo}));
+            self.run_args("struct.check", json!({}));
+            self.app.plan = None;
+        }
     }
 
     fn cmap_body(&mut self, ui: &mut Ui, s: &mut ColorScale) {
@@ -289,5 +346,8 @@ impl Shell {
             ui.end_row();
         });
         ui.checkbox(&mut s.reverse, "反転");
+        if ui.button("既定に戻す").clicked() {
+            self.ru.cmap_reset = true;
+        }
     }
 }

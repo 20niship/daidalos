@@ -386,6 +386,12 @@ title = "柱脚をピンにする"
 description = ""
 default = false
 
+[[contributes.commands.args]]
+name = "combo"
+type = "json"
+title = "荷重ケースの組合せ係数"
+description = "[[G, P, K] × 3 ケース]。省略は [[1,1,0],[1,1,1],[1,1,-1]]"
+
 
 [[contributes.commands]]
 id = "struct.view"
@@ -406,6 +412,13 @@ name = "grid"
 type = "string"
 title = "軸組図の通り芯"
 description = "YB など(横の通り芯ならその Y の面、縦ならその X の面)"
+
+[[contributes.commands.args]]
+name = "show"
+type = "string"
+title = "色分け"
+description = "軸組図の部材の色: 検定比 / 変位 / M図"
+enum = ["検定比", "変位", "M図"]
 
 [[contributes.commands]]
 id = "struct.steel"

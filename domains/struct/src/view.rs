@@ -24,7 +24,8 @@ fn top_z(doc: &Document) -> f64 {
 }
 
 /// 伏図(最上階)に重ねる: 梁を検定比で色分けし、比の数値を添える。柱は点で出す。検定結果がなければ空
-pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
+pub fn plan_items(doc: &Document, scale: f64, cs: Option<&daidalos_view::ColorScale>) -> (Vec<Item>, Vec<Item>) {
+    let cs = cs.cloned().unwrap_or_else(daidalos_view::ColorScale::ratio);
     let mm = scale / 1000.0;
     let mut over = Drawing::default();
     let top = top_z(doc);
@@ -32,7 +33,7 @@ pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
         .query::<(&ElementId, &Kind, &daidalos_testkit::Line, &Check)>()
         .iter()
     {
-        let col = ratio_color(c.ratio);
+        let col = cs.color(c.ratio);
         match k {
             Kind::Beam if (l.start[2] - top).abs() < 1e-3 => {
                 let (a, b) = ([l.start[0], l.start[1]], [l.end[0], l.end[1]]);
@@ -61,7 +62,7 @@ pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
             x0 = x0.min(l.start[0]).min(l.end[0]);
             y0 = y0.min(l.start[1]).min(l.end[1]);
         }
-        daidalos_view::ColorScale::ratio().legend(&mut over, [x0 - 14.0 * mm, y0], [4.0 * mm, 30.0 * mm], 2.6 * mm);
+        cs.legend(&mut over, [x0 - 14.0 * mm, y0], [4.0 * mm, 30.0 * mm], 2.6 * mm);
     }
     (Vec::new(), over.items)
 }
@@ -216,10 +217,33 @@ pub fn elevation(doc: &Document, view: &View, scale: f64) -> Drawing {
     let mmax = diag.iter().flat_map(|x| x.2.iter()).fold(0.0f64, |a, v| a.max(v.abs()));
     let short = inplane.iter().map(|i| fr.mem[*i].len()).fold(f64::INFINITY, f64::min);
     let k = if mmax > 0.0 { (0.3 * short).min(3.0) / mmax } else { 0.0 };
+    // 部材の色分け: 検定比 / 変位(mm) / 曲げ(kN·m)。範囲と色は View.scale(ビューのカラーマップ設定)、なければ既定
+    let val = |i: usize| -> Option<f64> {
+        let d = diag.iter().find(|x| x.0 == i)?;
+        match view.show.as_str() {
+            "変位" => Some(d.1.iter().map(|s| s.dy.hypot(s.dz)).fold(0.0, f64::max) * 1e3),
+            "M図" => Some(d.2.iter().fold(0.0f64, |a, v| a.max(v.abs())) / 1e3),
+            _ => doc.get::<Check>(fr.mem[i].id).map(|c| c.ratio),
+        }
+    };
+    let (mut cs, unit, title) = match view.show.as_str() {
+        "変位" => (daidalos_view::ColorScale::default(), "mm", "変位"),
+        "M図" => (daidalos_view::ColorScale::default(), "kN·m", "曲げ M"),
+        _ => (daidalos_view::ColorScale::ratio(), "", "検定比"),
+    };
+    if let Some(u) = &view.scale {
+        cs = u.clone();
+    } else if view.show != "検定比" {
+        cs.fit(inplane.iter().filter_map(|i| val(*i)));
+    }
+    if cs.title.is_empty() || view.scale.is_none() {
+        cs.title = title.into();
+        cs.unit = unit.into();
+    }
     for i in &inplane {
         let m = &fr.mem[*i];
-        let c = doc.get::<Check>(m.id).map_or(ink, |c| {
-            let mut col = ratio_color(c.ratio);
+        let c = val(*i).map_or(ink, |v| {
+            let mut col = cs.color(v);
             col[3] = 1.0;
             col
         });
@@ -231,8 +255,8 @@ pub fn elevation(doc: &Document, view: &View, scale: f64) -> Drawing {
             if m.kind == Kind::Column { 1.6 } else { 1.2 } * mm,
         );
     }
-    if doc.query::<&Check>().iter().next().is_some() {
-        daidalos_view::ColorScale::ratio().legend(&mut d, [xmin - 9.0, zmin + 1.0], [1.0, 8.0], 2.2 * mm);
+    if inplane.iter().any(|i| val(*i).is_some()) {
+        cs.legend(&mut d, [xmin - 9.0, zmin + 1.0], [1.0, 8.0], 2.2 * mm);
     }
     let red = [0.85, 0.2, 0.2, 1.0];
     for (i, st, ms, axis) in &diag {

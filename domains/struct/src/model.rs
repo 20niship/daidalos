@@ -256,6 +256,8 @@ pub struct Seismic {
     /// 地盤の振動特性の周期 Tc(第 1 種 0.4・第 2 種 0.6・第 3 種 0.8)
     pub tc: f64,
     pub c0: f64,
+    /// 荷重ケースの組合せ係数(ケースごとに [固定 G, 積載 P, 地震 K])。既定は 長期 G+P / 短期 G+P+K / G+P−K
+    pub combo: [[f64; 3]; 3],
 }
 
 impl Default for Seismic {
@@ -264,6 +266,7 @@ impl Default for Seismic {
             z: 1.0,
             tc: 0.4,
             c0: 0.2,
+            combo: [[1.0, 1.0, 0.0], [1.0, 1.0, 1.0], [1.0, 1.0, -1.0]],
         }
     }
 }
@@ -342,29 +345,21 @@ pub fn seismic(f: &Frame, s: &Seismic) -> (Vec<Story>, Vec<f64>) {
 
 /// 3 つの荷重ケースを解く。結果と層の情報を返す
 pub fn analyze(f: &Frame, s: &Seismic) -> Result<(Vec<fem::CaseOut>, Vec<Story>), String> {
-    let g: Vec<V3> = f
-        .mem
-        .iter()
-        .map(|m| [0.0, 0.0, -(m.w_self + m.dead + m.live)])
-        .collect();
     let (stories, force) = seismic(f, s);
-    let k = |sign: f64| Case {
-        q: g.clone(),
+    // 組合せ係数 [G, P, K] でケースを作る(G = 自重 + 固定、P = 積載、K = 地震力)
+    let case = |c: [f64; 3]| Case {
+        q: f.mem
+            .iter()
+            .map(|m| [0.0, 0.0, -(c[0] * (m.w_self + m.dead) + c[1] * m.live)])
+            .collect(),
         nodal: force
             .iter()
             .enumerate()
-            .filter(|(_, v)| **v != 0.0)
-            .map(|(n, v)| (n, [sign * v, 0.0, 0.0, 0.0, 0.0, 0.0]))
+            .filter(|(_, v)| **v != 0.0 && c[2] != 0.0)
+            .map(|(n, v)| (n, [c[2] * v, 0.0, 0.0, 0.0, 0.0, 0.0]))
             .collect(),
     };
-    let cases = [
-        Case {
-            q: g.clone(),
-            nodal: vec![],
-        },
-        k(1.0),
-        k(-1.0),
-    ];
+    let cases = s.combo.map(case);
     Ok((fem::solve(&f.model, &cases)?, stories))
 }
 

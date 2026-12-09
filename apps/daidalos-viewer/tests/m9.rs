@@ -128,3 +128,57 @@ fn 構造の部材を作り_荷重を配り_軸組図が描ける() {
     let d = daidalos_struct::elevation(&app.doc, &daidalos_struct::View::default(), 200.0);
     assert!(d.items.len() > 100, "{}", d.items.len());
 }
+
+#[test]
+fn 組合せ係数の編集で結果が変わり_変位と_m図の色分けと凡例が出る() {
+    let mut app = App::factory2((1000, 700));
+    app.workspace = "struct".into();
+    app.set_layout(Layout::Frame);
+    analyze(&mut app);
+    let m = |app: &App| {
+        app.doc
+            .query::<&daidalos_struct::MemberResult>()
+            .iter()
+            .map(|r| r.cases[0].f.iter().fold(0.0f64, |a, v| a.max(v.abs())))
+            .fold(0.0, f64::max)
+    };
+    let base = m(&app);
+    // 長期ケースの固定荷重(自重)を 2 倍にすると部材力が増える
+    app.run_line(r#"cmd struct.frame {"combo": [[2,1,0],[1,1,1],[1,1,-1]]}"#)
+        .unwrap();
+    wait(&mut app);
+    assert!(m(&app) > base * 1.05, "{} {}", m(&app), base);
+    let texts = |d: &daidalos_view::Drawing| -> Vec<String> {
+        d.items
+            .iter()
+            .filter_map(|i| match &i.shape {
+                daidalos_view::Shape::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    for (show, title) in [("検定比", "検定比"), ("変位", "変位 [mm]"), ("M図", "曲げ M [kN·m]")] {
+        let v = daidalos_struct::View {
+            show: show.into(),
+            ..Default::default()
+        };
+        let d = daidalos_struct::elevation(&app.doc, &v, 200.0);
+        assert!(texts(&d).iter().any(|t| t == title), "{show}: {:?}", texts(&d));
+    }
+    // ビューのカラーマップ設定(範囲・タイトル)が凡例に出る
+    let v = daidalos_struct::View {
+        scale: Some(daidalos_view::ColorScale::new(
+            daidalos_view::Palette::Viridis,
+            0.0,
+            50.0,
+            "独自",
+            "X",
+        )),
+        ..Default::default()
+    };
+    assert!(
+        texts(&daidalos_struct::elevation(&app.doc, &v, 200.0))
+            .iter()
+            .any(|t| t == "独自 [X]")
+    );
+}

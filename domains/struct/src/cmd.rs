@@ -42,6 +42,10 @@ pub struct View {
     pub case: usize,
     /// 軸組図を切る通り芯の名前(YB など)。X 方向の通り芯なら y = 一定の面
     pub grid: String,
+    /// 軸組図の色分け: 検定比 / 変位 / M図
+    pub show: String,
+    /// ビューのカラーマップ設定(シェルが `ViewExt.result` から入れる。なければ既定)
+    pub scale: Option<daidalos_view::ColorScale>,
 }
 
 impl Default for View {
@@ -49,6 +53,8 @@ impl Default for View {
         View {
             case: 1,
             grid: "YB".into(),
+            show: "検定比".into(),
+            scale: None,
         }
     }
 }
@@ -189,6 +195,12 @@ impl Handler for Struct {
                         .or_else(|| c.parse().ok().filter(|i| *i < CASES.len()))
                         .ok_or_else(|| CommandError::Failed(format!("荷重ケース {c} がありません")))?;
                 }
+                if let Some(m) = text(cx.args(), "show") {
+                    if !["検定比", "変位", "M図"].contains(&m.as_str()) {
+                        return fail("show は 検定比 / 変位 / M図 です");
+                    }
+                    v.show = m;
+                }
                 if let Some(g) = text(cx.args(), "grid") {
                     v.grid = g;
                 }
@@ -199,12 +211,25 @@ impl Handler for Struct {
     }
 }
 
+/// `combo`: [[G, P, K] × 3 ケース]
+fn combo_arg(a: &Value) -> Option<[[f64; 3]; 3]> {
+    let rows = a.get("combo")?.as_array()?;
+    let mut out = [[0.0; 3]; 3];
+    for (r, row) in out.iter_mut().zip(rows) {
+        for (c, v) in r.iter_mut().zip(row.as_array()?) {
+            *c = v.as_f64()?;
+        }
+    }
+    (rows.len() == 3).then_some(out)
+}
+
 fn seismic_args(a: &Value) -> Seismic {
     let d = Seismic::default();
     Seismic {
         z: num(a, "z").unwrap_or(d.z),
         tc: num(a, "tc").unwrap_or(d.tc),
         c0: num(a, "c0").unwrap_or(d.c0),
+        combo: combo_arg(a).unwrap_or(d.combo),
     }
 }
 
