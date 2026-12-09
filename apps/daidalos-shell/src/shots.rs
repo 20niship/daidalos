@@ -242,6 +242,12 @@ impl Shell {
                 }
                 _ => {}
             }
+            if verb == "clash" {
+                if let Err(e) = self.clash_script(rest) {
+                    eprintln!("{line}: {e}");
+                }
+                continue;
+            }
             if verb == "iss" {
                 if let Err(e) = self.iss_script(rest) {
                     eprintln!("{line}: {e}");
