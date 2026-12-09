@@ -1,0 +1,13 @@
+# ビュー管理の GUI 手順: 新規ビュー作成 → VG で上書き → テンプレート登録 → 別ビューへ適用
+# (画面の操作と同じ関数を通る動詞: vnew=新規ビューダイアログ / vvg・vprop=VG とプロパティ / vtpl=テンプレート作成 / vapply=ブラウザへのドロップ)
+# 第2工場(factory2)のレベル 1FL・2FL を使う
+vnew 平面図 VG検証 0
+vvg 外壁 color=ff0000 weight=4
+vvg 構造柱 color=00a0ff
+vvg 生産設備 halftone=1
+vnew 天井伏図 1FL天井 0
+vvg 外壁 color=ff0000 halftone=1 transparency=30 weight=4
+vprop scale=50 detail=粗い
+vtpl 天井用
+vnew 平面図 2FL平面 1
+vapply 2FL平面 天井用

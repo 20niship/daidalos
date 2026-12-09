@@ -650,3 +650,107 @@ at = "ribbon/*/ビュー"
 [[contributes.menus]]
 command = "core.view.filter"
 at = "ribbon/*/表示"
+
+[[contributes.commands]]
+id = "view.new"
+title = "新規ビューを作成"
+yomi = "しんきびゅーをさくせい"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.new"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.vg"
+title = "表示/グラフィックスの上書き"
+yomi = "ひょうじぐらふぃっくす"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.vg"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.templates"
+title = "ビューテンプレートを管理"
+yomi = "びゅーてんぷれーと"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.templates"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.filters"
+title = "ビューのフィルタ(規則ベース)"
+yomi = "ふぃるた"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.filters"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.sheet"
+title = "新規シート"
+yomi = "しんきしーと"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.sheet"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.pdf"
+title = "印刷 / PDF 出力"
+yomi = "ぴーでぃーえふ"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.pdf"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.tile"
+title = "ビューをタイル表示(3D + 平面)"
+yomi = "たいる"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.tile"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.closeinactive"
+title = "非アクティブなタブを閉じる"
+yomi = "ひあくていぶ"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.closeinactive"
+at = "ribbon/*/ビュー"

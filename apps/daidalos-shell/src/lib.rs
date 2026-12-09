@@ -12,12 +12,14 @@ pub mod layout;
 pub mod palette;
 mod panels;
 pub mod ribbon;
+mod sheets_ui;
 mod shots;
 mod style;
 pub mod theme;
 pub mod tree;
 pub mod viewgeom;
 mod viewport;
+mod views_ui;
 pub mod workflow;
 pub mod workspace;
 

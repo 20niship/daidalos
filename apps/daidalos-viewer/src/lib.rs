@@ -136,6 +136,8 @@ pub struct App {
     pub view: ViewState,
     pub scene: Scene,
     scene_dirty: bool,
+    /// フィルタの色で書き換えたシーン要素(添字, 元の tint)
+    vg_tinted: Vec<(usize, Option<[f32; 4]>)>,
     pub layout: Layout,
     pub plan: Option<Drawing>,
     pub sheet: Option<Xform2>,
@@ -191,6 +193,8 @@ pub struct App {
     pub tool: Option<Tool>,
     /// 断面図を出しているときの切断線
     pub section_cut: Option<([f64; 2], [f64; 2])>,
+    /// シートなど、平面図の代わりに出す図面(シェルが組む)
+    pub custom_sheet: Option<Drawing>,
     /// 実行中のジョブ(DES など)
     jobs: Vec<daidalos_job::JobId>,
     /// 4D 再生の日(`con.play`)。未施工は隠し、施工中は色を付ける
@@ -276,6 +280,7 @@ impl App {
             view,
             scene,
             scene_dirty: false,
+            vg_tinted: Vec::new(),
             layout: Layout::ThreeD,
             plan: None,
             sheet: None,
@@ -309,6 +314,7 @@ impl App {
             want_dialog: None,
             tool: None,
             section_cut: None,
+            custom_sheet: None,
             jobs: Vec::new(),
             play: None,
             sheet_kind: None,
@@ -1946,6 +1952,32 @@ impl App {
         self.invalidate_plan();
     }
 
+    /// ビューの VG 上書き・フィルタを 3D のシーンへ反映する(カテゴリ色とフィルタの色)
+    fn apply_view_ext(&mut self) {
+        for (i, c) in self.scene.categories.iter().enumerate() {
+            self.scene.category_colors[i] = self.view.ext.color_for(c, daidalos_view::category_color(c));
+        }
+        for (i, old) in self.vg_tinted.drain(..) {
+            if let Some(it) = self.scene.items.get_mut(i) {
+                it.tint = old;
+            }
+        }
+        let tints = self.view.sync_filters(&self.doc);
+        if tints.is_empty() {
+            return;
+        }
+        let map: std::collections::HashMap<_, _> = tints.into_iter().collect();
+        for (i, it) in self.scene.items.iter_mut().enumerate() {
+            if let Some(o) = map.get(&it.id) {
+                let base = it
+                    .tint
+                    .unwrap_or_else(|| daidalos_view::category_color(&self.scene.categories[it.category as usize]));
+                self.vg_tinted.push((i, it.tint));
+                it.tint = Some(o.apply_color(base));
+            }
+        }
+    }
+
     fn patch_play_tint(&mut self) {
         let Some(day) = self.play else { return };
         let active = daidalos_construct::play_state(&self.doc, day).active;
@@ -2116,6 +2148,35 @@ impl App {
         }
     }
 
+    /// ビュー定義の図面(ワールド m、`scale` で組む)。平面系・断面だけ。立面・3D・凡例は `None`
+    pub fn view_drawing(&mut self, def: &daidalos_view::ViewDef, scale: u32) -> Option<Drawing> {
+        let mut vs = ViewState::default();
+        vs.apply_def(def);
+        vs.ext.scale = Some(scale);
+        vs.section = def.ext.crop_box().or(def.section);
+        let level = def.kind.elevation().unwrap_or(self.plan_level);
+        match def.kind {
+            ViewKind::Plan { .. } | ViewKind::Ceiling { .. } | ViewKind::Detail { .. } => Some(plan_standard_of(
+                &self.doc,
+                &self.geom,
+                &vs,
+                &self.workspace,
+                (false, level, None),
+                &mut self.plan_index,
+                None,
+                0.0,
+            )),
+            ViewKind::Section { a, b } => Some(daidalos_arch::section_drawing(
+                &self.doc,
+                &self.geom,
+                a,
+                b,
+                scale as f64,
+            )),
+            _ => None,
+        }
+    }
+
     /// 書き換え用の文書(平面図の生成を待ってから)
     pub fn doc_mut(&mut self) -> &mut Document {
         dm(&mut self.doc, &mut self.plan_job)
@@ -2149,6 +2210,7 @@ impl App {
         if self.plan.is_none() {
             self.plan_seen = None;
             let special = match self.section_cut {
+                _ if self.custom_sheet.is_some() => self.custom_sheet.clone(),
                 Some((a, b)) => Some(daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE)),
                 None if self.workspace == "civil"
                     && !self.sheet_kind.as_deref().is_some_and(|k| k.starts_with("civil:"))
@@ -2287,6 +2349,7 @@ impl App {
                 self.view.camera.fit(&self.scene.bounds, self.aspect3d());
             }
         }
+        self.apply_view_ext();
         self.ensure_plan();
         // 作図ツールのプレビューは平面図の複製に足して描く(保存する図面は汚さない)
         let preview = self
@@ -2562,6 +2625,7 @@ fn plan_standard_of(
     clip: Option<[[f64; 2]; 2]>,
     ppm: f64,
 ) -> Drawing {
+    let scale = view.ext.scale.map_or(SCALE, |s| s as f64);
     // 構造の伏図は最も高いレベル(屋根)で切る
     let cut = if frame {
         doc.query::<(&Kind, &daidalos_core::components::Elevation)>()
@@ -2607,29 +2671,31 @@ fn plan_standard_of(
             sc.spawn(move || {
                 let ids = daidalos_mep::plan_ids(ix, level, clip);
                 let scope = daidalos_mep::PlanScope { ids: &ids, clip, ppm };
-                daidalos_mep::plan_items_in(doc, SCALE, view, level, Some(&scope))
+                daidalos_mep::plan_items_in(doc, scale, view, level, Some(&scope))
             })
         });
-        let d = daidalos_view::plan::plan_with(doc, geom, view, cut, SCALE, &opts);
+        let d = daidalos_view::plan::plan_with(doc, geom, view, cut, scale, &opts);
         (d, job.map(|j| j.join().expect("設備図")))
     });
     // ドメインの重ね描き: 下(室・保守エリア)と上(建具・動線・DES の色)
-    let (a_under, a_over) = daidalos_arch::plan_items(doc, SCALE, plan_level);
+    let (a_under, a_over) = daidalos_arch::plan_items(doc, scale, plan_level);
     // 保守エリアや動線は工場の図。意匠の平面図では住宅設備の保守エリアが重なって赤一色になるので出さない
     let (f_under, f_over) = if workspace == "arch" {
         Default::default()
     } else {
-        daidalos_factory::plan_items(doc, SCALE)
+        daidalos_factory::plan_items(doc, scale)
     };
     d.items.splice(0..0, a_under.into_iter().chain(f_under));
     d.items.extend(a_over.into_iter().chain(f_over));
-    d.items.extend(daidalos_struct::plan_items(doc, SCALE).1);
+    d.items.extend(daidalos_struct::plan_items(doc, scale).1);
     match workspace {
-        "pc" => d.items.extend(daidalos_pointcloud::plan_items(doc, SCALE)),
-        "mep" if mep.is_none() => d.items.extend(daidalos_mep::plan_items_for(doc, SCALE, view, level)),
-        "construct" => d.items.extend(daidalos_construct::plan_items(doc, SCALE, play)),
+        "pc" => d.items.extend(daidalos_pointcloud::plan_items(doc, scale)),
+        "mep" if mep.is_none() => d.items.extend(daidalos_mep::plan_items_for(doc, scale, view, level)),
+        "construct" => d.items.extend(daidalos_construct::plan_items(doc, scale, play)),
         _ => {}
     }
     d.items.extend(mep.into_iter().flatten());
+    let tints = daidalos_view::eval_filters(doc, &view.ext).1;
+    daidalos_view::recolor_drawing(&mut d, doc, view, &tints);
     if big && ppm > 0.0 { d.lod(ppm, PLAN_BUDGET) } else { d }
 }
