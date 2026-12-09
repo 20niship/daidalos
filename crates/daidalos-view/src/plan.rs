@@ -252,7 +252,7 @@ pub fn plan_with(
         return Drawing::default();
     }
     let mm = scale / 1000.0;
-    let z = elevation + CUT_HEIGHT;
+    let z = elevation + view.ext.view_range.map_or(CUT_HEIGHT, |r| r.cut);
     let cut = Cut::Horizontal { z };
     let ink = crate::rgb(INK);
     let mut d = Drawing::default();

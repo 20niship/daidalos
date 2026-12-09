@@ -65,17 +65,27 @@ fn tree_ui(
     cur: &str,
     sel: &[ElementId],
     clicked: &mut Option<ElementId>,
+    vx: &mut crate::views_ui::TreeCx,
 ) {
     for n in nodes {
-        let (r, resp) = st::row(ui, 20.0, Sense::click());
+        let sense = if n.vref.is_some() {
+            Sense::click_and_drag()
+        } else {
+            Sense::click()
+        };
+        let (r, resp) = st::row(ui, 20.0, sense);
+        if let Some(vr) = n.vref {
+            vx.row(&resp, vr);
+        }
         let id = ui.scope_id().with(("tree", depth, &n.label));
         let leaf = n.children.is_empty();
-        let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(id, depth == 0));
+        let mut open = vx.searching || ui.data_mut(|d| *d.get_persisted_mut_or(id, depth == 0));
         if resp.clicked() && !leaf {
             open = !open;
             ui.data_mut(|d| d.insert_persisted(id, open));
         }
-        let is_cur = leaf && (n.label == cur || n.id.is_some_and(|i| sel.contains(&i)));
+        let is_cur =
+            leaf && (n.vref.map_or(n.label == cur, |v| vx.is_current(v)) || n.id.is_some_and(|i| sel.contains(&i)));
         if resp.clicked() && n.id.is_some() {
             *clicked = n.id;
         }
@@ -106,7 +116,7 @@ fn tree_ui(
         let s = st::fit(p, &label, &f, r.right() - x - 6.0);
         text(p, pos2(x, cy), Align2::LEFT_CENTER, s, f, t.ink.color());
         if open && !leaf {
-            tree_ui(ui, t, &n.children, depth + 1, cur, sel, clicked);
+            tree_ui(ui, t, &n.children, depth + 1, cur, sel, clicked, vx);
         }
     }
 }
@@ -229,6 +239,12 @@ impl Shell {
                     let sel = self.app.view.selection.clone();
                     let mut clicked = None;
                     let mut acts = Vec::new();
+                    let mut vx = self.tree_cx();
+                    let nodes = if vx.searching {
+                        std::rc::Rc::new(tree::prune(&nodes, &self.vu.query))
+                    } else {
+                        nodes
+                    };
                     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         if self.ws_id == "factory" {
                             self.declui(ui, t, &daidalos_factory::catalog_panel(), &mut acts);
@@ -244,8 +260,10 @@ impl Shell {
                             self.declui(ui, t, &j, &mut acts);
                         }
                         ui.add_space(3.0);
-                        tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked);
+                        self.browser_search(ui);
+                        tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked, &mut vx);
                     });
+                    self.tree_done(vx);
                     if let Some(id) = clicked {
                         self.app.view.click(Some(id), false);
                     }
@@ -728,7 +746,10 @@ impl Shell {
                 .show(&mut body_ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     match &model {
-                        None => self.inspector_idle(ui, t),
+                        None => {
+                            self.view_properties(ui, t);
+                            self.inspector_idle(ui, t)
+                        }
                         Some(m) => {
                             apply = self.inspector_model(ui, t, m);
                             can_apply = apply.is_some();

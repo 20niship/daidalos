@@ -129,6 +129,10 @@ pub struct Cull {
     bg: wgpu::BindGroup,
     /// `stage` に写した数を `Renderer::wait` で読む
     pub pending: bool,
+    /// 要素の色(VG の上書きを掛け直すために CPU 側にも持つ)
+    items_buf: wgpu::Buffer,
+    items: Vec<GItem>,
+    colored: bool,
 }
 
 /// `Cull::stats` の結果
@@ -223,7 +227,7 @@ impl Cull {
             })
         };
         use wgpu::BufferUsages as U;
-        let items_buf = init("items", bytemuck::cast_slice(&items), U::STORAGE);
+        let items_buf = init("items", bytemuck::cast_slice(&items), U::STORAGE | U::COPY_DST);
         let slots_buf = init("slots", bytemuck::cast_slice(&slots), U::STORAGE);
         let vis = empty("vis", n as u64 * 4, U::STORAGE | U::COPY_DST);
         let counts = empty("counts", (ns as u64 + 3) * 4, U::STORAGE | U::COPY_DST | U::COPY_SRC);
@@ -256,6 +260,9 @@ impl Cull {
             ],
         });
         Some(Cull {
+            items_buf,
+            items,
+            colored: false,
             rev: scene.rev,
             n: n as u32,
             ns: ns as u32,
@@ -306,10 +313,26 @@ impl Cull {
                 vis[i] = h;
             }
         }
+        for id in &view.filter_hidden {
+            if let Some(i) = find(*id) {
+                vis[i] |= 1;
+            }
+        }
         for id in &view.selection {
             if let Some(i) = find(*id) {
                 vis[i] |= 2;
             }
+        }
+        // VG・フィルタの色の上書き(シーンのカテゴリ色と tint はフレームごとにビューアが書き換える)
+        let colored = view.ext.has_color_overrides();
+        if colored || self.colored {
+            for (g, it) in self.items.iter_mut().zip(&scene.items) {
+                g.color = it
+                    .tint
+                    .map_or_else(|| crate::linear(scene.base_color(it)), crate::linear);
+            }
+            queue.write_buffer(&self.items_buf, 0, bytemuck::cast_slice(&self.items));
+            self.colored = colored;
         }
         queue.write_buffer(&self.vis, 0, bytemuck::cast_slice(&vis));
     }
@@ -361,5 +384,10 @@ fn vis_key(v: &ViewState) -> u64 {
     v.hidden_categories.hash(&mut h);
     v.hidden_levels.hash(&mut h);
     v.hidden_systems.hash(&mut h);
+    v.filter_hidden.hash(&mut h);
+    v.ext.detail.hash(&mut h);
+    if v.ext.has_color_overrides() {
+        format!("{:?}{:?}", v.ext.vg, v.ext.filters).hash(&mut h);
+    }
     h.finish()
 }

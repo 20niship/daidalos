@@ -34,6 +34,10 @@ pub(crate) struct DocTab {
     pub name: String,
     pub def: ViewDef,
     pub layout: ViewLayout,
+    /// 保存済みのビュー要素(あれば)
+    pub vid: Option<daidalos_core::ElementId>,
+    /// シートを開いているタブ
+    pub sheet: Option<daidalos_core::ElementId>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -111,7 +115,7 @@ pub(crate) struct Shell {
     pub oplog_seen: usize,
     pub events: Receiver<Event>,
     pub cursor: Option<[f64; 2]>,
-    pub detail: usize,
+    pub vu: crate::views_ui::ViewsUi,
     pub sun: bool,
     pub py_code: String,
     /// アプリ内の Python コンソール(最初の実行で CPython を起動する)
@@ -136,6 +140,17 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_struct::COMMANDS.contains(&id)
         || daidalos_qto::COMMANDS.contains(&id)
         || id == "struct.view"
+        || matches!(
+            id,
+            "view.new"
+                | "view.vg"
+                | "view.filters"
+                | "view.templates"
+                | "view.sheet"
+                | "view.pdf"
+                | "view.tile"
+                | "view.closeinactive"
+        )
         || daidalos_civil::COMMANDS.contains(&id)
         || daidalos_pointcloud::COMMANDS.contains(&id)
         || daidalos_construct::COMMANDS.contains(&id)
@@ -215,6 +230,8 @@ impl Shell {
                 name: first.view.clone(),
                 def,
                 layout: first.layout,
+                vid: None,
+                sheet: None,
             }],
             tab: 0,
             bottom: Bottom::Log,
@@ -227,7 +244,7 @@ impl Shell {
             oplog_seen: 0,
             events,
             cursor: None,
-            detail: 1,
+            vu: Default::default(),
             sun: false,
             py_code: crate::panels::PY_SAMPLES[0].1.into(),
             py: daidalos_py::Console::new(),
@@ -361,7 +378,8 @@ impl Shell {
             .registry()
             .get(id)
             .map_or((id.to_string(), String::new()), |c| (c.title.clone(), c.plugin.clone()));
-        if let Some(msg) = self.run_python_command(id) {
+        if self.run_view_command(id) {
+        } else if let Some(msg) = self.run_python_command(id) {
             self.app.status = msg;
         } else if !implemented(id)
             && self
@@ -651,6 +669,8 @@ impl eframe::App for Shell {
             }))
             .show(ui, |ui| prof("center", || self.center(ui, &t)));
         self.palette_window(&ctx, &t);
+        self.views_dialogs(&ctx, &t);
+        self.sheet_dialogs(&ctx);
         self.file_menu_ui(&ctx);
         if let Some(mut d) = self.dialog.take() {
             let mut open = true;

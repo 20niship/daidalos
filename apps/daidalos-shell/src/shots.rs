@@ -226,6 +226,27 @@ impl Shell {
                 }
                 _ => {}
             }
+            if matches!(
+                verb,
+                "vnew"
+                    | "vopen"
+                    | "vdup"
+                    | "vdel"
+                    | "vvg"
+                    | "vprop"
+                    | "vfilter"
+                    | "vtpl"
+                    | "vapply"
+                    | "vsheet"
+                    | "vsheetopen"
+                    | "vplace"
+                    | "vpdf"
+            ) {
+                if let Err(e) = self.view_script(verb, rest) {
+                    eprintln!("{line}: {e}");
+                }
+                continue;
+            }
             match line.strip_prefix("cmd ") {
                 // コマンドはシェルの経路(ログ・下ペインの切替)を通す
                 Some(rest) => {

@@ -33,7 +33,12 @@ fn page(d: &Drawing) -> (String, f64, f64) {
     let (w, h) = ((hi[0] - lo[0]).max(1e-9), (hi[1] - lo[1]).max(1e-9));
     let k = (LONG - 2.0 * MARGIN) / w.max(h);
     let (pw, ph) = (w * k + 2.0 * MARGIN, h * k + 2.0 * MARGIN);
-    let p = |q: [f64; 2]| format!("{:.2} {:.2}", (q[0] - lo[0]) * k + MARGIN, (q[1] - lo[1]) * k + MARGIN);
+    (content(d, lo, k, MARGIN), pw, ph)
+}
+
+/// 図面の座標 `lo` を原点に `k` 倍して `m` pt 内側に置いた内容ストリーム
+fn content(d: &Drawing, lo: [f64; 2], k: f64, m: f64) -> String {
+    let p = |q: [f64; 2]| format!("{:.2} {:.2}", (q[0] - lo[0]) * k + m, (q[1] - lo[1]) * k + m);
     let mut o = String::new();
     for it in &d.items {
         match &it.shape {
@@ -59,11 +64,7 @@ fn page(d: &Drawing) -> (String, f64, f64) {
                 }
             }
             Shape::Circle { c, r, width } => {
-                let (cx, cy, rr) = (
-                    (c[0] - lo[0]) * k + MARGIN,
-                    (c[1] - lo[1]) * k + MARGIN,
-                    (r * k).max(0.5),
-                );
+                let (cx, cy, rr) = ((c[0] - lo[0]) * k + m, (c[1] - lo[1]) * k + m, (r * k).max(0.5));
                 let kk = 0.5523 * rr;
                 let _ = writeln!(o, "{} RG {:.2} w", rgb(it.color), (width * k).max(0.25));
                 let _ = writeln!(
@@ -102,7 +103,7 @@ fn page(d: &Drawing) -> (String, f64, f64) {
                     continue;
                 }
                 let fs = (size * k).max(1.0);
-                let (mut x, y) = ((at[0] - lo[0]) * k + MARGIN, (at[1] - lo[1]) * k + MARGIN - fs * 0.35);
+                let (mut x, y) = ((at[0] - lo[0]) * k + m, (at[1] - lo[1]) * k + m - fs * 0.35);
                 if *anchor == Anchor::Center {
                     x -= text_width(text, fs) / 2.0;
                 }
@@ -115,16 +116,36 @@ fn page(d: &Drawing) -> (String, f64, f64) {
             }
         }
     }
-    (o, pw, ph)
+    o
 }
 
 /// `(題名, 図面)` を 1 ページずつの PDF にする
 pub fn drawings_to_pdf(pages: &[(String, Drawing)]) -> Vec<u8> {
+    let pages: Vec<(String, String, f64, f64)> = pages
+        .iter()
+        .map(|(t, d)| {
+            let (c, w, h) = page(d);
+            (t.clone(), c, w, h)
+        })
+        .collect();
+    write_pdf(&pages)
+}
+
+/// 用紙 mm の座標で作ったシート(原点は左下)を、実寸(1 mm = 72/25.4 pt)の用紙サイズのページにする
+pub fn sheets_to_pdf(pages: &[(String, Drawing, [f64; 2])]) -> Vec<u8> {
+    let k = 72.0 / 25.4;
+    let pages: Vec<(String, String, f64, f64)> = pages
+        .iter()
+        .map(|(t, d, mm)| (t.clone(), content(d, [0.0, 0.0], k, 0.0), mm[0] * k, mm[1] * k))
+        .collect();
+    write_pdf(&pages)
+}
+
+fn write_pdf(pages: &[(String, String, f64, f64)]) -> Vec<u8> {
     // オブジェクト: 1 = Catalog、2 = Pages、3 = Type0 フォント、4 = CIDFont、5 = 記述子、6 以降 = ページと内容
     let mut objs: Vec<String> = vec![String::new(); 5];
     let mut kids = Vec::new();
-    for (title, d) in pages {
-        let (content, w, h) = page(d);
+    for (title, content, w, h) in pages {
         let n = objs.len() + 1;
         objs.push(format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.1} {h:.1}] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",

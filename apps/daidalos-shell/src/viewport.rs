@@ -1,7 +1,7 @@
 //! 中央の領域: ドキュメントタブ、ビューポート(縦ツール・ナビゲーションキューブ・座標)、ビューバー。
 
 use daidalos_view::{Style, ViewKind};
-use daidalos_viewer::{Button, Input, Layout as ViewLayout, SCALE};
+use daidalos_viewer::{Button, Input, SCALE};
 use egui::{Align2, Event, Key, Pos2, Rect, Sense, Shape, Stroke, Ui, load::SizedTexture, pos2, vec2};
 
 use crate::app::{DocTab, Shell};
@@ -35,25 +35,20 @@ fn key_name(k: Key, ctrl: bool, shift: bool) -> Option<String> {
     ))
 }
 
-fn kind_of(l: ViewLayout) -> ViewKind {
-    match l {
-        ViewLayout::ThreeD => ViewKind::ThreeD,
-        ViewLayout::Plan | ViewLayout::Split | ViewLayout::Frame => ViewKind::Plan { elevation: 0.0 },
-    }
-}
-
 impl Shell {
     /// 開いているタブの今の見え方を保存する
-    fn save_tab(&mut self) {
-        let def = self.app.view.to_def(kind_of(self.app.layout), SCALE as u32);
+    pub(crate) fn save_tab(&mut self) {
         let layout = self.app.layout;
+        let plan_level = self.app.plan_level;
         if let Some(t) = self.tabs.get_mut(self.tab) {
+            let kind = crate::views_ui::kind_for(&t.def.kind, layout, plan_level);
+            let def = self.app.view.to_def(kind, SCALE as u32);
             t.def = def;
             t.layout = layout;
         }
     }
 
-    fn switch_tab(&mut self, i: usize) {
+    pub(crate) fn switch_tab(&mut self, i: usize) {
         if i == self.tab || i >= self.tabs.len() {
             return;
         }
@@ -62,7 +57,20 @@ impl Shell {
         let (def, layout) = (self.tabs[i].def.clone(), self.tabs[i].layout);
         self.app.view.apply_def(&def);
         self.app.set_layout(layout);
+        if let Some(e) = def.kind.elevation() {
+            self.app.plan_level = e;
+        }
+        self.app.section_cut = match def.kind {
+            ViewKind::Section { a, b } => Some((a, b)),
+            _ => None,
+        };
         self.app.plan = None;
+        if self.app.custom_sheet.take().is_some() || self.tabs[i].sheet.is_some() {
+            self.app.sheet = None;
+        }
+        if let Some(s) = self.tabs[i].sheet {
+            self.refresh_sheet(s);
+        }
     }
 
     /// 今のビューを複製して新しいタブで開く
@@ -73,6 +81,8 @@ impl Shell {
             name: format!("{} ({})", t.name, self.tabs.len() + 1),
             def: t.def.clone(),
             layout: t.layout,
+            vid: None,
+            sheet: None,
         };
         self.tabs.push(tab);
         let n = self.tabs.len() - 1;
@@ -83,7 +93,7 @@ impl Shell {
         self.open_tab();
     }
 
-    fn close_tab(&mut self, i: usize) {
+    pub(crate) fn close_tab(&mut self, i: usize) {
         if self.tabs.len() <= 1 || i >= self.tabs.len() {
             return;
         }
@@ -120,6 +130,8 @@ impl Shell {
     fn doc_tabs(&mut self, ui: &mut Ui, t: &Theme) {
         let mut pick = None;
         let mut close = None;
+        let mut close_others = None;
+        let mut dup = None;
         let mut open = false;
         let (r, _) = st::row(ui, st::H_TAB, Sense::hover());
         let p = ui.painter().clone();
@@ -136,6 +148,20 @@ impl Shell {
                 st::top_bar(&p, tr, t.accent.color());
             }
             let resp = ui.interact(tr, ui.scope_id().with(("doctab", i)), Sense::click());
+            resp.context_menu(|ui| {
+                if ui.button("閉じる").clicked() {
+                    close = Some(i);
+                    ui.close();
+                }
+                if ui.button("他のタブをすべて閉じる").clicked() {
+                    close_others = Some(i);
+                    ui.close();
+                }
+                if ui.button("複製").clicked() {
+                    dup = Some(i);
+                    ui.close();
+                }
+            });
             let cy = tr.center().y + 1.0;
             text(
                 &p,
@@ -170,7 +196,20 @@ impl Shell {
         }
         icons::draw(&p, "plus", pr.center(), 13.0, t.mute.color());
         open |= resp.clicked();
-        if let Some(i) = close {
+        if let Some(i) = close_others {
+            self.switch_tab(i);
+            let keep = self.tab;
+            let mut j = self.tabs.len();
+            while j > 0 {
+                j -= 1;
+                if j != keep && self.tabs.len() > 1 {
+                    self.close_tab(j);
+                }
+            }
+        } else if let Some(i) = dup {
+            self.switch_tab(i);
+            open = true;
+        } else if let Some(i) = close {
             self.close_tab(i);
         } else if let Some(i) = pick {
             self.switch_tab(i);
@@ -183,10 +222,11 @@ impl Shell {
     /// `.vcb`: 24px のビューバー。縮尺・詳細度・表示スタイル・日照・断面・一時非表示・座標
     fn view_bar(&mut self, ui: &mut Ui, t: &Theme, bar: Rect) {
         let mut cmd: Option<&'static str> = None;
+        let mut redo = false;
         let p = ui.painter().clone();
         p.rect_filled(bar, 0.0, t.panel2.color());
         st::hline(&p, bar, bar.top() + 0.5, t.line.color());
-        let scale = format!("縮尺 1 : {}", SCALE as u32);
+        let scale = format!("縮尺 1 : {}", self.app.view.ext.scale.unwrap_or(SCALE as u32));
         let sw = text_w(&p, &scale, body(st::F_SM));
         text(
             &p,
@@ -215,21 +255,15 @@ impl Shell {
         cui.spacing_mut().interact_size.y = 20.0;
         cui.spacing_mut().button_padding = vec2(6.0, 0.0);
         let (dr, _) = cui.allocate_exact_size(vec2(56.0, 20.0), Sense::hover());
-        st::dropdown(
-            &mut cui,
-            t,
-            "detail",
-            dr,
-            ["粗い", "中", "詳細"][self.detail],
-            |ui| {
-                for (i, n) in ["粗い", "中", "詳細"].into_iter().enumerate() {
-                    if st::menu_item(ui, t, n, self.detail == i) {
-                        self.detail = i;
-                        egui::Popup::close_all(ui.ctx());
-                    }
+        st::dropdown(&mut cui, t, "detail", dr, self.app.view.ext.detail.label(), |ui| {
+            for d in daidalos_view::Detail::ALL {
+                if st::menu_item(ui, t, d.label(), self.app.view.ext.detail == d) {
+                    self.app.view.ext.detail = d;
+                    redo = true;
+                    egui::Popup::close_all(ui.ctx());
                 }
-            },
-        );
+            }
+        });
         let (sr, _) = cui.allocate_exact_size(vec2(124.0, 20.0), Sense::hover());
         st::dropdown(&mut cui, t, "style", sr, self.app.view.style.label(), |ui| {
             for s in Style::ALL {
@@ -278,6 +312,9 @@ impl Shell {
         );
         if let Some(c) = cmd {
             self.run(c);
+        }
+        if redo {
+            self.persist_view();
         }
     }
 
