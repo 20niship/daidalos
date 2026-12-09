@@ -272,6 +272,10 @@ pub enum ToolKind {
     Opening(String),
     /// 修正ツール(`core.move`・`core.copy`・`core.rotate`・`core.mirror`・`core.array`・`arch.offset`・`arch.align`・`arch.trim`)
     Modify(String),
+    /// `arch.grid`: 2 点クリックで通り芯(本数・間隔はオプションバーで一括作成)
+    Grid,
+    /// `arch.level`: クリックするたびに階高ぶん上のレベルを作る(階高・層数はオプションバー)
+    Level,
 }
 
 impl App {
@@ -1053,9 +1057,9 @@ impl App {
     fn dynamic_input(&mut self, k: &str) -> bool {
         let Some(t) = &mut self.tool else { return false };
         let start = match t.kind {
-            ToolKind::Wall | ToolKind::Modify(_) => t.from,
+            ToolKind::Wall | ToolKind::Grid | ToolKind::Modify(_) => t.from,
             ToolKind::Pick(_) => t.pts.last().copied(),
-            ToolKind::Place(_) | ToolKind::Opening(_) => None,
+            ToolKind::Place(_) | ToolKind::Opening(_) | ToolKind::Level => None,
         };
         let Some(from) = start else { return false };
         let f = t.field;
@@ -1097,6 +1101,8 @@ impl App {
             ToolKind::Pick(_) => None,
             ToolKind::Opening(k) if k == "Door" => Some("arch.door"),
             ToolKind::Opening(_) => Some("arch.opening"),
+            ToolKind::Grid => Some("arch.grid"),
+            ToolKind::Level => Some("arch.level"),
             ToolKind::Modify(id) => modify::TOOLS.iter().find(|t| t.0 == id).map(|t| t.0),
         }
     }
@@ -1111,6 +1117,8 @@ impl App {
             ToolKind::Place(c) => format!("配置 | {c}"),
             ToolKind::Opening(k) => format!("配置 | {}", if k == "Door" { "ドア" } else { "窓" }),
             ToolKind::Modify(id) => format!("修正 | {}", modify::label(id)),
+            ToolKind::Grid => "配置 | 通り芯".to_string(),
+            ToolKind::Level => "配置 | レベル".to_string(),
         };
         Some((
             name,
@@ -1433,7 +1441,10 @@ impl App {
         let (w, from, wall) = (
             self.world_at(p),
             t.pts.last().copied().or(t.from),
-            matches!(t.kind, ToolKind::Wall | ToolKind::Pick(_) | ToolKind::Modify(_)),
+            matches!(
+                t.kind,
+                ToolKind::Wall | ToolKind::Grid | ToolKind::Pick(_) | ToolKind::Modify(_)
+            ),
         );
         if let ToolKind::Opening(k) = &t.kind {
             let op = w.and_then(|w| self.opening_hover(w, k));
@@ -1511,6 +1522,26 @@ impl App {
                 }
             }
             ToolKind::Modify(id) => self.modify_click(&id, w),
+            ToolKind::Level => {
+                self.command_args("arch.level", serde_json::Value::Object(self.tool_opts.clone()));
+            }
+            ToolKind::Grid => {
+                let s = self.snap_at(w, t.from);
+                match t.from {
+                    None => {
+                        self.tool.as_mut().expect("ある").from = Some(s.point);
+                        self.status = "通り芯: 終点をクリック(本数・間隔はオプションバー)".into();
+                    }
+                    Some(a) => {
+                        let mut args = self.tool_opts.clone();
+                        for (k, v) in [("x0", a[0]), ("y0", a[1]), ("x1", s.point[0]), ("y1", s.point[1])] {
+                            args.insert(k.into(), serde_json::json!(v));
+                        }
+                        self.command_args("arch.grid", serde_json::Value::Object(args));
+                        self.tool.as_mut().expect("ある").from = None;
+                    }
+                }
+            }
             ToolKind::Place(c) => {
                 let mut args = self.tool_opts.clone();
                 for (k, v) in [("x", w[0]), ("y", w[1])] {
@@ -1617,7 +1648,7 @@ impl App {
             if let Some(&a) = t.pts.last() {
                 d.line(None, col, a, h.point, 0.5 * mm);
             }
-            if let (ToolKind::Wall | ToolKind::Modify(_), Some(a)) = (&t.kind, t.from) {
+            if let (ToolKind::Wall | ToolKind::Grid | ToolKind::Modify(_), Some(a)) = (&t.kind, t.from) {
                 d.line(None, col, a, h.point, 0.5 * mm);
                 d.text(
                     col,
@@ -2004,6 +2035,8 @@ impl App {
         }
         let tool = match id {
             "arch.wall" if !has("x1") => Some(ToolKind::Wall),
+            "arch.grid" if !has("x1") => Some(ToolKind::Grid),
+            "arch.level" if !has("z") && !has("name") => Some(ToolKind::Level),
             "arch.door" | "arch.opening" if !has("host") && !has("offset") => {
                 let d = if id == "arch.door" { "Door" } else { "Window" };
                 Some(ToolKind::Opening(
@@ -2022,6 +2055,10 @@ impl App {
                 ToolKind::Pick(_) => unreachable!("Pick は start_pick から始める"),
                 ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc・右クリックで終了)".into(),
                 ToolKind::Modify(_) => unreachable!("modify_start で始める"),
+                ToolKind::Grid => "通り芯: 始点をクリック(Esc・右クリックで終了)".into(),
+                ToolKind::Level => {
+                    "レベル: クリックで 1 つ上のレベルを作る(階高・層数はオプションバー、Esc で終了)".into()
+                }
                 ToolKind::Opening(k) => format!("{k}: 壁にカーソルを合わせてクリックで配置(Esc・右クリックで終了)"),
                 ToolKind::Place(c) => format!("設備 {c}: 平面図をクリックして配置(Esc で終了)"),
             };

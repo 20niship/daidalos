@@ -549,3 +549,29 @@ fn offset_and_trim_tools_work_by_clicks() {
     let w = wall_pts(&a);
     assert_eq!((w[0].1, w[1].0), ([5.0, 0.0], [5.0, 0.0]), "{}", a.status);
 }
+
+#[test]
+fn grid_and_level_tools_make_numbered_elements() {
+    let mut a = app();
+    let n0 = daidalos_arch::levels(&a.doc).len();
+    let g0 = daidalos_arch::grid_lines(&a.doc).len();
+    a.set_layout(daidalos_viewer::Layout::Plan);
+    a.tool_opts.insert("count".into(), serde_json::json!(3));
+    a.tool_opts.insert("spacing".into(), serde_json::json!(6.0));
+    a.command_args("arch.grid", serde_json::json!({}));
+    a.run_line("wclick 0 -1").unwrap();
+    a.run_line("wclick 0 7").unwrap(); // 縦線 → X1・X2・X3
+    assert_eq!(daidalos_arch::grid_lines(&a.doc).len(), g0 + 3, "{}", a.status);
+    a.event(Input::Key("Esc".into()));
+    a.tool_opts.clear();
+    a.tool_opts.insert("height".into(), serde_json::json!(2.8));
+    a.tool_opts.insert("count".into(), serde_json::json!(2));
+    a.command_args("arch.level", serde_json::json!({}));
+    a.run_line("wclick 1 1").unwrap();
+    let ls = daidalos_arch::levels(&a.doc);
+    assert_eq!(
+        ls.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(),
+        ["1FL", "2FL", "3FL"]
+    );
+    assert!((ls[2].2 - 5.6).abs() < 1e-9);
+}

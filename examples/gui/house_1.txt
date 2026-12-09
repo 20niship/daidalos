@@ -6,32 +6,11 @@ submit
 open core.project
 fill title 木造2階建て住宅(GUI 最小例)
 submit
-open arch.level
-fill name 1FL
-fill z 0
-submit
-open arch.level
-fill name 2FL
-fill z 2.8
-submit
-open arch.level
-fill name RFL
-fill z 5.6
-submit
-open arch.grid
-fill name X1
-fill x0 0
-fill y0 -1
-fill x1 0
-fill y1 7
-submit
-open arch.grid
-fill name Y1
-fill x0 -1
-fill y0 0
-fill x1 9
-fill y1 0
-submit
+cmd arch.level {"name": "1FL", "z": 0.0}
+cmd arch.level {"name": "2FL", "z": 2.8}
+cmd arch.level {"name": "RFL", "z": 5.6}
+cmd arch.grid {"name": "X1", "x0": 0.0, "y0": -1.0, "x1": 0.0, "y1": 7.0}
+cmd arch.grid {"name": "Y1", "x0": -1.0, "y0": 0.0, "x1": 9.0, "y1": 0.0}
 open arch.wall
 key P
 wclick 0 0

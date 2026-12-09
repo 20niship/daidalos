@@ -391,40 +391,82 @@ impl Arch {
         msg(m, id)
     }
 
+    /// レベル。`name`・`z` を省略すると最上階の上に `height`(既定 3 m)で `count` 層まとめて作る(名前は `nFL`)
     fn level(&self, cx: &mut Exec) -> R {
-        let (Some(name), Some(z)) = (text(cx, "name"), num(cx, "z")) else {
-            return fail("name と z(m)が必要です");
-        };
-        if levels(cx.doc()).iter().any(|l| l.1 == name) {
-            return fail(format!("レベル {name} はすでにあります"));
+        let count = num(cx, "count").map_or(1, |c| c.max(1.0) as usize);
+        let ls = levels(cx.doc());
+        let top = ls.last().map_or(0.0, |l| l.2);
+        let h = num(cx, "height").unwrap_or(3.0);
+        let mut last = None;
+        for i in 0..count {
+            let n = ls.len() + i;
+            let name = match (&text(cx, "name"), i) {
+                (Some(t), 0) => t.clone(),
+                _ => format!("{}FL", n + 1),
+            };
+            let z = match (num(cx, "z"), i) {
+                (Some(z), 0) => z,
+                (Some(z), _) => z + h * i as f64,
+                (None, _) => top + h * (i + 1) as f64,
+            };
+            if by_name(cx.doc(), &name).is_some() {
+                return fail(format!("レベル {name} はすでにあります"));
+            }
+            let id = cx.create(Some(Kind::Level), &name, "レベル", None)?;
+            cx.set(id, Elevation(z))?;
+            last = Some((id, name, z));
         }
-        let id = cx.create(Some(Kind::Level), &name, "レベル", None)?;
-        cx.set(id, Elevation(z))?;
-        msg(format!("レベル {name} を作成(高さ {z:.3} m)"), id)
+        let (id, name, z) = last.expect("1 つはある");
+        msg(format!("レベル {name} を作成(高さ {z:.3} m、{count} 層)"), id)
     }
 
+    /// 通り芯。`name` を省略すると縦線は X<n>、横線は Y<n> と番号を振る。`count`・`spacing` で平行に一括作成する
     fn grid(&self, cx: &mut Exec) -> R {
-        let (Some(name), Some(x0), Some(y0), Some(x1), Some(y1)) = (
-            text(cx, "name"),
-            num(cx, "x0"),
-            num(cx, "y0"),
-            num(cx, "x1"),
-            num(cx, "y1"),
-        ) else {
-            return fail("name・x0・y0・x1・y1 が必要です");
+        let (Some(x0), Some(y0), Some(x1), Some(y1)) = (num(cx, "x0"), num(cx, "y0"), num(cx, "x1"), num(cx, "y1"))
+        else {
+            return fail("x0・y0・x1・y1 が必要です");
         };
-        if by_name(cx.doc(), &name).is_some() {
-            return fail(format!("{name} はすでにあります"));
+        let vertical = (x1 - x0).abs() < (y1 - y0).abs();
+        let prefix = if vertical { "X" } else { "Y" };
+        let count = num(cx, "count").map_or(1, |c| c.max(1.0) as usize);
+        let spacing = num(cx, "spacing").unwrap_or(0.0);
+        let mut next = cx
+            .doc()
+            .query::<(&Kind, &Name)>()
+            .iter()
+            .filter(|(k, n)| **k == Kind::Grid && n.0.starts_with(prefix))
+            .count()
+            + 1;
+        let mut last = None;
+        for i in 0..count {
+            let name = match (&text(cx, "name"), i) {
+                (Some(t), 0) => t.clone(),
+                _ => {
+                    while by_name(cx.doc(), &format!("{prefix}{next}")).is_some() {
+                        next += 1;
+                    }
+                    let n = format!("{prefix}{next}");
+                    next += 1;
+                    n
+                }
+            };
+            if by_name(cx.doc(), &name).is_some() {
+                return fail(format!("{name} はすでにあります"));
+            }
+            let off = spacing * i as f64;
+            let (dx, dy) = if vertical { (off, 0.0) } else { (0.0, off) };
+            let id = cx.create(Some(Kind::Grid), &name, "通り芯", None)?;
+            cx.set(
+                id,
+                GridLine {
+                    start: [x0 + dx, y0 + dy],
+                    end: [x1 + dx, y1 + dy],
+                },
+            )?;
+            last = Some((id, name));
         }
-        let id = cx.create(Some(Kind::Grid), &name, "通り芯", None)?;
-        cx.set(
-            id,
-            GridLine {
-                start: [x0, y0],
-                end: [x1, y1],
-            },
-        )?;
-        msg(format!("通り芯 {name} を作成"), id)
+        let (id, name) = last.expect("1 つはある");
+        msg(format!("通り芯 {name} まで {count} 本を作成"), id)
     }
 
     /// 直階段。`from`〜`to` のレベルの高さ差を段数で割って蹴上げを決める

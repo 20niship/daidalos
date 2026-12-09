@@ -711,6 +711,7 @@ title = "レベル"
 yomi = "れべる"
 group = "作成"
 workspaces = ["arch"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "name"
@@ -721,7 +722,25 @@ title = "名前"
 name = "z"
 type = "number"
 title = "高さ"
-description = "m"
+description = "m。省略すると最上階の上に階高ぶん積む"
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "階高"
+description = "m。z を省略したときの積み上げ量"
+default = 3.0
+minimum = 0.1
+option = true
+
+[[contributes.commands.args]]
+name = "count"
+type = "integer"
+title = "層数"
+description = "一括で作る数"
+default = 1
+minimum = 1
+option = true
 
 [[contributes.commands]]
 id = "arch.grid"
@@ -729,6 +748,7 @@ title = "通り芯"
 yomi = "とおりしん"
 group = "作成"
 workspaces = ["arch"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "name"
@@ -754,6 +774,23 @@ title = "終点 x"
 name = "y1"
 type = "number"
 title = "終点 y"
+
+[[contributes.commands.args]]
+name = "count"
+type = "integer"
+title = "本数"
+description = "平行に一括で作る数"
+default = 1
+minimum = 1
+option = true
+
+[[contributes.commands.args]]
+name = "spacing"
+type = "number"
+title = "間隔"
+description = "m。一括作成の通り芯どうしの間隔"
+default = 6.0
+option = true
 
 [[contributes.commands]]
 id = "arch.stair"
