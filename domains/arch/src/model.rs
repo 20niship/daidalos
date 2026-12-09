@@ -274,6 +274,8 @@ pub fn register(doc: &mut Document) {
         ])),
         doc.register::<OpeningDef>(c("Opening")),
         doc.register::<crate::dim::DimDef>(c("Dim")),
+        doc.register::<crate::note::NoteDef>(c("Note")),
+        doc.register::<crate::schedule::ScheduleDef>(c("FieldSchedule")),
         doc.register::<Finish>(c("Finish")),
         doc.register::<RoomDef>(c("Room")),
         doc.register::<RoomMetrics>(c("RoomMetrics").unit(daidalos_units::Unit::M)),

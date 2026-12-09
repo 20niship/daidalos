@@ -421,6 +421,7 @@ impl Shell {
         if matches!(
             id,
             "arch.schedule"
+                | "arch.fschedule"
                 | "plant.validate"
                 | "arch.room"
                 | "fac.des"

@@ -1344,6 +1344,7 @@ dependencies = [
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-elec",
+ "daidalos-geom",
  "daidalos-io",
  "daidalos-mep",
  "daidalos-testkit",

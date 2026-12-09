@@ -164,7 +164,12 @@ fn dim_items(over: &mut Drawing, doc: &Document, id: ElementId, d: &crate::dim::
             over.line(Some(id), BLUE, at(b, 0.3 * o.signum()), at(b, e), w);
             over.line(Some(id), BLUE, at(a, o), at(b, o), w);
             let u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-            for q in [at(a, o), at(b, o)] {
+            let mut ticks = vec![at(a, o), at(b, o)];
+            if d.kind == "aligned" && p.len() == 3 {
+                let t = (p[1][0] - a[0]) * u[0] + (p[1][1] - a[1]) * u[1];
+                ticks.push(at([a[0] + u[0] * t, a[1] + u[1] * t], o));
+            }
+            for q in ticks {
                 let t = [(u[0] + u[1]) * tick / 2.0, (u[1] - u[0]) * tick / 2.0];
                 over.line(
                     Some(id),
@@ -237,6 +242,31 @@ pub fn plan_items(doc: &Document, scale: f64, elevation: f64) -> (Vec<Item>, Vec
     }
     for (id, d) in doc.query::<(&ElementId, &crate::dim::DimDef)>().iter() {
         dim_items(&mut over, doc, *id, d, mm);
+    }
+    for (id, n) in doc.query::<(&ElementId, &crate::note::NoteDef)>().iter() {
+        let t = crate::note::label(doc, n);
+        if n.leader != n.at {
+            over.line(Some(*id), INK, n.leader, n.at, 0.15 * mm);
+            over.circle(Some(*id), INK, n.leader, 0.6 * mm, 0.15 * mm);
+        }
+        match n.kind.as_str() {
+            "text" => over.text(INK, n.at, 3.0 * mm, &t, Anchor::Left),
+            // タグ・キーノートは記号(六角形・菱形に見立てた箱)で囲む
+            _ => {
+                let h = 1.8 * mm;
+                let w = (t.chars().count() as f64 * 1.3 * mm).max(2.4 * mm) + 1.0 * mm;
+                let r = [
+                    [n.at[0] - w / 2.0, n.at[1] - h],
+                    [n.at[0] + w / 2.0, n.at[1] - h],
+                    [n.at[0] + w / 2.0, n.at[1] + h],
+                    [n.at[0] - w / 2.0, n.at[1] + h],
+                ];
+                for i in 0..4 {
+                    over.line(Some(*id), INK, r[i], r[(i + 1) % 4], 0.2 * mm);
+                }
+                over.text(INK, [n.at[0], n.at[1] - 0.9 * mm], 2.6 * mm, &t, Anchor::Center);
+            }
+        }
     }
     for (id, o) in doc.query::<(&ElementId, &OpeningDef)>().iter() {
         let Some(w) = doc.get::<WallDef>(o.host) else { continue };
@@ -340,6 +370,62 @@ pub fn section_drawing(doc: &Document, geom: &Geom, a: P, b: P, scale: f64) -> D
     d
 }
 
+/// 立面図・アクソメ図(`section` の箱の外の要素は描かない): 要素の外接箱を `vd`(見る側を向く単位ベクトル)の向きから見て、見える 3 面を奥から塗る。
+/// 横軸は見る人の右、縦軸は上。屋根の勾配や開口は出ない(外形のみ)
+pub fn box_drawing(
+    doc: &Document,
+    vd: [f64; 3],
+    scale: f64,
+    title: &str,
+    section: Option<daidalos_geom::Aabb>,
+) -> Drawing {
+    let mm = scale / 1000.0;
+    let n = vd.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-9);
+    let vd = [vd[0] / n, vd[1] / n, vd[2] / n];
+    let h = vd[0].hypot(vd[1]).max(1e-9);
+    let r = [-vd[1] / h, vd[0] / h, 0.0];
+    let u = [
+        vd[1] * r[2] - vd[2] * r[1],
+        vd[2] * r[0] - vd[0] * r[2],
+        vd[0] * r[1] - vd[1] * r[0],
+    ];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let mut boxes: Vec<(f64, ElementId, daidalos_geom::Aabb)> = doc
+        .query::<(&ElementId, &daidalos_geom::Geometry)>()
+        .iter()
+        .filter(|(_, g)| !g.bounds.is_empty() && section.is_none_or(|s| s.intersects(&g.bounds)))
+        .map(|(i, g)| (dot(g.bounds.center(), vd), *i, g.bounds))
+        .collect();
+    boxes.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut d = Drawing::default();
+    let white = [1.0, 1.0, 1.0, 1.0];
+    let proj = |p: [f64; 3]| [dot(p, r), dot(p, u)];
+    for (_, id, b) in boxes {
+        let (lo, hi) = (b.min, b.max);
+        let c = |i: usize, x: bool| if x { hi[i] } else { lo[i] };
+        // 軸ごとに、見る側を向く面(法線 ±e_i・vd > 0)
+        for i in 0..3 {
+            let pos = vd[i] > 0.0;
+            if vd[i].abs() < 1e-9 {
+                continue;
+            }
+            let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+            let mut ring = Vec::new();
+            for (a, bb) in [(false, false), (true, false), (true, true), (false, true)] {
+                let mut q = [0.0; 3];
+                q[i] = c(i, pos);
+                q[j] = c(j, a);
+                q[k] = c(k, bb);
+                ring.push(proj(q));
+            }
+            d.fill(Some(id), white, vec![ring.clone()]);
+            d.outline(Some(id), INK, &[ring], 0.3 * mm);
+        }
+    }
+    d.text(INK, [0.0, -4.0 * mm], 5.0 * mm, title, Anchor::Left);
+    d
+}
+
 /// 宣言的 UI のパネル(意匠): 概要・室の一覧・建具表
 pub fn panel(doc: &Document) -> Value {
     let rs = rooms(doc);
@@ -363,5 +449,11 @@ pub fn panel(doc: &Document) -> Value {
         json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows,
         "edit": {"command": "arch.edit", "args": [null, null, "dim", null], "select": select}}]}),
     );
+    for (_, name, def) in crate::schedule::all(doc) {
+        let (cols, rows, _) = crate::schedule::table(doc, &def);
+        ch.push(
+            json!({"type": "section", "title": name, "children": [{"type": "table", "columns": cols, "rows": rows}]}),
+        );
+    }
     json!({"type": "section", "title": "意匠", "children": ch})
 }

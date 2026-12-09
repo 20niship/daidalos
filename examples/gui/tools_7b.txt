@@ -1,0 +1,16 @@
+# 立面図・アクソメ図・集計表・凡例を 1 枚のシートに置く
+new arch
+cmd arch.wall {"x0":0,"y0":0,"x1":8,"y1":0,"snap":false}
+cmd arch.wall {"x0":8,"y0":0,"x1":8,"y1":6,"snap":false}
+cmd arch.wall {"x0":8,"y0":6,"x1":0,"y1":6,"snap":false}
+cmd arch.wall {"x0":0,"y0":6,"x1":0,"y1":0,"snap":false}
+cmd arch.door {"host":"壁 1","offset":2}
+cmd arch.fschedule {"category":"Wall","fields":"name,length,thickness","totals":"length","name":"壁表"}
+vnew 立面図 南立面 0
+vnew 3D アクソメ 0
+vsheet A-201 立面・アクソメ A3 横
+vplace 南立面 立面・アクソメ
+vplace アクソメ 立面・アクソメ
+cmd arch.sheettable {"sheet":"立面・アクソメ","schedule":"壁表","x0":30,"y0":120}
+cmd arch.sheettable {"sheet":"立面・アクソメ","legend":true,"x0":120,"y0":120}
+vsheetopen 立面・アクソメ

@@ -138,7 +138,13 @@ pub fn arch_browser(doc: &Document) -> Vec<Node> {
     let mut out = vec![node("レベル", levels)];
     out.extend(view_nodes(doc));
     out.push(sheet_nodes(doc));
-    out.push(node("集計", vec![node("建具表", vec![])]));
+    let mut sch = vec![node("建具表", vec![])];
+    sch.extend(
+        daidalos_arch::schedule::all(doc)
+            .into_iter()
+            .map(|(i, n, _)| leaf(n, i)),
+    );
+    out.push(node("集計", sch));
     out.push(node(
         "壁タイプ",
         doc.query::<(&ElementId, &Kind, &Name)>()

@@ -2,6 +2,7 @@
 //! 日影は建物の形(壁)から表示のたびに計算する(結果は形と敷地のハッシュでキャッシュ)ので、建物が変わると自動で再計算される。
 
 pub mod ads;
+mod ads_book;
 mod ads_cmd;
 mod ads_view;
 mod cmd;
@@ -22,6 +23,29 @@ use daidalos_core::{ComponentInfo, Document, ElementId};
 use serde::{Deserialize, Serialize};
 
 pub const PLUGIN: &str = "dd.env";
+
+/// 形状(3D のアイソメ表示)の入力になる component
+pub const GEOM_INPUTS: [&str; 2] = ["Block", "Lot"];
+
+/// 建物ブロックは柱(下面〜上面)、敷地は薄い板。中空ブロックは形を作らない
+pub fn spec(doc: &Document, id: ElementId) -> Option<daidalos_geom::Spec> {
+    if let Some(b) = doc.get::<ads::Block>(id) {
+        let (base, top) = (b.base, b.height());
+        return (!b.hollow && b.poly.len() >= 3 && top > base).then(|| daidalos_geom::Spec::Slab {
+            outline: b.poly.clone(),
+            holes: vec![],
+            top,
+            thickness: top - base,
+        });
+    }
+    let l = doc.get::<ads::Lot>(id)?;
+    (l.boundary.len() >= 3).then(|| daidalos_geom::Spec::Slab {
+        outline: l.boundary.clone(),
+        holes: vec![],
+        top: 0.0,
+        thickness: 0.05,
+    })
+}
 
 /// 敷地と日影規制の設定。`plane_h` と `limit5`・`limit10` が 0 なら用途地域の既定を使う
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -44,6 +68,9 @@ pub struct Site {
     pub clearness: f64,
     #[serde(default)]
     pub weather: String,
+    /// 日照条件(赤緯・時刻法・計算時間範囲)
+    #[serde(default)]
+    pub sun: sun::SunCond,
 }
 
 fn clearness() -> f64 {
@@ -77,6 +104,7 @@ pub fn site_or_default(doc: &Document) -> Site {
         s.lat = l.lat;
         s.lon = l.lon;
         s.zone = l.zone.clone();
+        s.sun = l.sun;
         if l.boundary.len() >= 3 {
             s.boundary = l.boundary.iter().map(|p| ads::to_true(*p, l.north)).collect();
         }
@@ -97,6 +125,7 @@ fn site_base(doc: &Document) -> Site {
         tilt: 0.0,
         clearness: CLEARNESS,
         weather: String::new(),
+        sun: sun::SunCond::default(),
     })
 }
 
@@ -117,14 +146,15 @@ pub fn analysis(doc: &Document) -> Option<(Site, Building, std::sync::Arc<Iso>)>
         },
     };
     let s = site_or_default(doc);
-    let key = format!("{s:?}{bs:?}");
+    let zones = ads::shade_zones(doc, &s);
+    let key = format!("{s:?}{bs:?}{zones:?}");
     let mut c = CACHE.lock().expect("lock");
     if let Some((k, iso)) = c.as_ref()
         && *k == key
     {
         return Some((s, b, iso.clone()));
     }
-    let iso = Arc::new(shadow::isochrone_multi(&s, &b, &bs, 2.0));
+    let iso = Arc::new(shadow::isochrone_zoned(&s, &b, &bs, &zones, 2.0));
     *c = Some((key, iso.clone()));
     Some((s, b, iso))
 }

@@ -109,6 +109,12 @@ pub struct TableEdit {
     /// 行ごとに引数へ足す値(例: `{"name": "W"}`)。要素を選ばずに行の対象を示すときに使う
     #[serde(default)]
     pub row_args: Vec<serde_json::Value>,
+    /// 列ごとの選択肢(空でない列はプルダウンで選ぶ)
+    #[serde(default)]
+    pub choices: Vec<Vec<String>>,
+    /// 行ごとの選択肢(空でない行はその行の編集できる列をプルダウンにする。列の選択肢より優先)
+    #[serde(default)]
+    pub row_choices: Vec<Vec<String>>,
 }
 
 pub fn parse(json: &str) -> Result<Node, serde_json::Error> {
@@ -265,6 +271,46 @@ pub fn show(ui: &mut Ui, n: &Node, st: &mut State, skin: &Skin, out: &mut Vec<Ac
                     if let (Some(e), Some(arg)) = (edit.as_ref(), col_arg) {
                         let cell = egui::Rect::from_min_size(egui::pos2(x + 2.0, r.top() + 1.0), vec2(cw - 4.0, 18.0));
                         let key = format!("{:x}:{ri}:{i}", ui.scope_id().value());
+                        let opts = e
+                            .row_choices
+                            .get(ri)
+                            .filter(|o| !o.is_empty())
+                            .or_else(|| e.choices.get(i).filter(|o| !o.is_empty()));
+                        if let Some(opts) = opts {
+                            let mut pick: Option<String> = None;
+                            let cell = egui::Rect::from_min_size(cell.min, vec2(cw - 4.0, 18.0));
+                            ui.put(cell, |ui: &mut egui::Ui| {
+                                egui::ComboBox::from_id_salt(&key)
+                                    .selected_text(c.as_str())
+                                    .width(cw - 12.0)
+                                    .show_ui(ui, |ui| {
+                                        for o in opts {
+                                            if ui.selectable_label(o == c, o).clicked() && o != c {
+                                                pick = Some(o.clone());
+                                            }
+                                        }
+                                    })
+                                    .response
+                            });
+                            if let Some(v) = pick {
+                                out.push(Action::TableEdit {
+                                    command: e.command.clone(),
+                                    args: {
+                                        let mut a = e
+                                            .row_args
+                                            .get(ri)
+                                            .cloned()
+                                            .filter(|v| v.is_object())
+                                            .unwrap_or_else(|| serde_json::json!({}));
+                                        a[arg.as_str()] = serde_json::json!(v);
+                                        a
+                                    },
+                                    select: e.select.get(ri).cloned().unwrap_or_default(),
+                                });
+                            }
+                            x += cw;
+                            continue;
+                        }
                         let mut buf = st.get(&key).cloned().unwrap_or_else(|| c.clone());
                         let resp = ui.put(
                             cell,
