@@ -166,3 +166,16 @@ fn schedule_and_legend_go_on_a_sheet() {
     assert_eq!(s[0].2.tables.len(), 2);
     assert_eq!(s[0].2.tables[0].rows.len(), 3, "見出し + 2 壁");
 }
+
+#[test]
+fn elevation_and_axonometric_have_drawings() {
+    use daidalos_view::{ViewDef, ViewKind};
+    let mut a = l_shape();
+    let mut d = ViewDef {
+        kind: ViewKind::Elevation { azimuth: 0.0 },
+        ..ViewDef::default()
+    };
+    assert!(!a.view_drawing(&d, 100).unwrap().items.is_empty());
+    d.kind = ViewKind::ThreeD;
+    assert!(!a.view_drawing(&d, 100).unwrap().items.is_empty());
+}

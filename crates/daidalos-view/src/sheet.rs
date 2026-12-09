@@ -158,7 +158,7 @@ pub fn add_viewport(doc: &mut Document, sheet: ElementId, view: ElementId, scale
     let n = s.viewports.len() as f64;
     s.viewports.push(Viewport {
         view,
-        at: [w / 2.0 + n * 15.0, h / 2.0 + 15.0 - n * 15.0],
+        at: [w * (0.3 + 0.35 * (n % 2.0)), h * 0.62 - (n / 2.0).floor() * h * 0.3],
         scale,
         title,
     });

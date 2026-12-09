@@ -73,7 +73,13 @@ impl Shell {
             Some(d) if !d.items.is_empty() => {
                 let (a, b) = d.bounds();
                 // 100 分の 1 で組んだ図面の大きさ(用紙 mm)から、ワールドの大きさ(m)へ
-                sheet::fit_scale([(b[0] - a[0]).max(0.1), (b[1] - a[1]).max(0.1)], s.size())
+                // 2 枚目以降は用紙の半分に収める(重ならないように)
+                let k = if s.viewports.is_empty() { 1.0 } else { 0.45 };
+                let [pw, ph] = s.size();
+                sheet::fit_scale(
+                    [(b[0] - a[0]).max(0.1), (b[1] - a[1]).max(0.1)],
+                    [pw * k, ph * k.max(0.6)],
+                )
             }
             _ => 100,
         };

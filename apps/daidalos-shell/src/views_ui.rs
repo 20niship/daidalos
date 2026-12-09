@@ -572,7 +572,7 @@ impl Shell {
             "vnew" => {
                 let kind = NEW_KINDS
                     .iter()
-                    .position(|k| Some(*k) == words.first().copied())
+                    .position(|k| words.first().is_some_and(|w| k.starts_with(w)))
                     .ok_or("種類が不明")?;
                 let level = words.get(2).and_then(|l| l.parse().ok()).unwrap_or(0);
                 self.create_new_view(&NewDlg {
@@ -654,6 +654,7 @@ impl Shell {
                     .ok_or("シートがありません")?
                     .0;
                 self.open_sheet(id);
+                self.refresh_sheet(id);
             }
             "vplace" => {
                 let (v, s) = rest.split_once(' ').ok_or("vplace ビュー名 シート名")?;
