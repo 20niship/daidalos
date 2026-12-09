@@ -3043,6 +3043,7 @@ fn plan_standard_of(
     d.items.splice(0..0, a_under.into_iter().chain(f_under));
     d.items.extend(a_over.into_iter().chain(f_over));
     d.items.extend(daidalos_struct::plan_items(doc, scale).1);
+    d.items.extend(daidalos_io::link::plan_items(doc, scale));
     match workspace {
         "pc" => d.items.extend(daidalos_pointcloud::plan_items(doc, scale)),
         "mep" if mep.is_none() => d.items.extend(daidalos_mep::plan_items_for(doc, scale, view, level)),

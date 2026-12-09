@@ -12,7 +12,13 @@ use daidalos_view::ViewState;
 use serde_json::{Value, json};
 
 /// 実装しているコマンド
-pub const COMMANDS: [&str; 10] = [
+pub const COMMANDS: [&str; 16] = [
+    "io.link",
+    "io.link.reload",
+    "io.link.unload",
+    "io.link.remove",
+    "io.link.path",
+    "io.coords",
     "io.drawings",
     "io.ifc",
     "io.ifc.import",
@@ -51,13 +57,54 @@ fn write(path: &Path, bytes: impl AsRef<[u8]>) -> Result<(), String> {
 }
 
 pub fn write_ifc(doc: &Document, geom: &Geom, path: &Path) -> Result<String, String> {
-    let (text, rep) = crate::export::export_ifc(doc, &geom.library, &|d, i| geom.spec(d, i), "daidalos");
+    write_ifc_with(doc, geom, path, &Default::default())
+}
+
+pub fn write_ifc_with(
+    doc: &Document,
+    geom: &Geom,
+    path: &Path,
+    opts: &crate::export::ExportOpts,
+) -> Result<String, String> {
+    let mut opts = opts.clone();
+    opts.geo = crate::link::georef(doc).map(|(_, g)| (g.epsg, g.crs_name, g.survey, g.base, g.true_north));
+    let (text, rep) = crate::export::export_ifc_with(doc, &geom.library, &|d, i| geom.spec(d, i), "daidalos", &opts);
     write(path, &text)?;
     let n: usize = rep.classes.values().sum();
-    Ok(format!(
-        "IFC 4.3 を書き出しました: {n} エンティティ(要素) → {}",
-        path.display()
-    ))
+    let mut m = format!("IFC 4.3 を書き出しました: {n} エンティティ(要素) → {}", path.display());
+    if matches!(opts.coord_base.as_str(), "base" | "survey") && opts.geo.is_none() {
+        m += "。座標系が未設定なので IfcMapConversion は書きませんでした(座標系・基準点で設定)";
+    }
+    if !rep.skipped.is_empty() {
+        m += &format!("。書かなかった要素 {} 件", rep.skipped.len());
+    }
+    Ok(m)
+}
+
+/// `io.ifc` の設定(mvd・coord_base・pset_map = `IFCCOLUMN=Pset_X,IFCBEAM=Pset_Y`)
+fn ifc_opts(args: &Value) -> crate::export::ExportOpts {
+    crate::export::ExportOpts {
+        mvd: arg_str(args, "mvd").into(),
+        coord_base: arg_str(args, "coord_base").into(),
+        pset_map: arg_str(args, "pset_map")
+            .split(',')
+            .filter_map(|r| r.split_once('='))
+            .map(|(c, p)| (c.trim().to_ascii_uppercase(), p.trim().to_string()))
+            .filter(|(c, p)| !c.is_empty() && !p.is_empty())
+            .collect(),
+        geo: None,
+    }
+}
+
+/// `io.dxf` のレイヤ対応表(`カテゴリ=レイヤ名:色番号,…`。色番号は省略可)
+pub fn layer_map(s: &str) -> Vec<(String, String, u8)> {
+    s.split(',')
+        .filter_map(|r| r.split_once('='))
+        .map(|(c, l)| {
+            let (l, n) = l.split_once(':').unwrap_or((l, "0"));
+            (c.trim().into(), l.trim().into(), n.trim().parse().unwrap_or(0))
+        })
+        .collect()
 }
 
 pub fn write_glb(doc: &Document, geom: &Geom, path: &Path) -> Result<String, String> {
@@ -72,8 +119,19 @@ pub fn write_glb(doc: &Document, geom: &Geom, path: &Path) -> Result<String, Str
 }
 
 pub fn write_dxf(doc: &Document, geom: &Geom, elevation: f64, scale: f64, path: &Path) -> Result<String, String> {
+    write_dxf_with(doc, geom, elevation, scale, path, &[])
+}
+
+pub fn write_dxf_with(
+    doc: &Document,
+    geom: &Geom,
+    elevation: f64,
+    scale: f64,
+    path: &Path,
+    map: &crate::dxf::LayerMap,
+) -> Result<String, String> {
     let d = daidalos_view::plan::plan(doc, geom, &ViewState::default(), elevation, scale);
-    write(path, crate::dxf::drawing_to_dxf(&d, doc, scale))?;
+    write(path, crate::dxf::drawing_to_dxf_with(&d, doc, scale, map))?;
     Ok(format!(
         "DXF を書き出しました: 図形 {} → {}",
         d.items.len(),
@@ -201,16 +259,17 @@ impl Io {
         let step = |v: f32| job.map_or(Ok(()), |j| j.progress(v).map_err(|e| e.to_string()));
         step(0.05)?;
         let msg = match command {
-            "io.ifc" => write_ifc(doc, &geom, &out_path(args, "daidalos.ifc"))?,
+            "io.ifc" => write_ifc_with(doc, &geom, &out_path(args, "daidalos.ifc"), &ifc_opts(args))?,
             "io.gltf" => write_glb(doc, &geom, &out_path(args, "daidalos.glb"))?,
             "io.dxf" => {
                 let num = |k: &str, d: f64| args.get(k).and_then(Value::as_f64).unwrap_or(d);
-                write_dxf(
+                write_dxf_with(
                     doc,
                     &geom,
                     num("elevation", 0.0),
                     num("scale", 200.0),
                     &out_path(args, "daidalos.dxf"),
+                    &layer_map(arg_str(args, "layers")),
                 )?
             }
             "io.drawings" => {
@@ -277,6 +336,9 @@ impl Handler for Io {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> Result<Value, CommandError> {
         if !COMMANDS.contains(&command) {
             return Err(CommandError::NotImplemented(command.into()));
+        }
+        if command.starts_with("io.link") || command == "io.coords" {
+            return crate::link_cmd::call(command, cx);
         }
         self.run(command, cx.doc(), cx.args(), None)
             .map_err(CommandError::Failed)

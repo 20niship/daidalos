@@ -131,11 +131,28 @@ impl W {
 
 /// 図面を DXF にする。`scale` は縮尺の分母(線の太さを紙の mm に直すのに使う)。座標は m(`$INSUNITS` = 6)
 pub fn drawing_to_dxf(d: &Drawing, doc: &Document, scale: f64) -> String {
-    let layer_of = |id| layer_of(doc, id);
-    let mut layers: BTreeMap<String, [f32; 4]> = BTreeMap::new();
-    layers.insert(ANNOTATION.into(), daidalos_view::rgb(daidalos_view::plan::INK));
+    drawing_to_dxf_with(d, doc, scale, &[])
+}
+
+/// レイヤ対応表(カテゴリ → レイヤ名・色番号)。`rows` は (カテゴリ, レイヤ名, ACI 色番号 0 = 図形の色)
+pub type LayerMap = [(String, String, u8)];
+
+/// 対応表つきの書き出し。表にないカテゴリは既定のレイヤ名
+pub fn drawing_to_dxf_with(d: &Drawing, doc: &Document, scale: f64, map: &LayerMap) -> String {
+    // (レイヤ名, 指定の色番号)
+    let layer_info = |id: Option<daidalos_core::ElementId>| -> (String, Option<u8>) {
+        let cat = id.and_then(|i| doc.get::<Category>(i)).map(|c| c.0.as_str());
+        match map.iter().find(|(c, l, _)| Some(c.as_str()) == cat && !l.is_empty()) {
+            Some((_, l, n)) => (l.clone(), (*n > 0).then_some(*n)),
+            None => (layer_of(doc, id), None),
+        }
+    };
+    let layer_of = |id| layer_info(id).0;
+    let mut layers: BTreeMap<String, u8> = BTreeMap::new();
+    layers.insert(ANNOTATION.into(), aci(daidalos_view::rgb(daidalos_view::plan::INK)));
     for it in &d.items {
-        layers.entry(layer_of(it.id)).or_insert(it.color);
+        let (l, n) = layer_info(it.id);
+        layers.entry(l).or_insert(n.unwrap_or_else(|| aci(it.color)));
     }
     let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
     let mut grow = |p: [f64; 2]| {
@@ -224,7 +241,7 @@ pub fn drawing_to_dxf(d: &Drawing, doc: &Document, scale: f64) -> String {
         w.record("LAYER", "AcDbLayerTableRecord", &lay);
         w.t(2, name);
         w.t(70, 0);
-        w.t(62, aci(*c));
+        w.t(62, *c);
         w.t(6, "CONTINUOUS");
     }
     w.t(0, "ENDTAB");
@@ -282,7 +299,7 @@ pub fn drawing_to_dxf(d: &Drawing, doc: &Document, scale: f64) -> String {
     w.section("ENTITIES");
     for it in &d.items {
         let layer = layer_of(it.id);
-        let c = aci(it.color);
+        let c = layer_info(it.id).1.unwrap_or_else(|| aci(it.color));
         let head = |w: &mut W, ty: &str| {
             let h = w.h();
             w.t(0, ty);
