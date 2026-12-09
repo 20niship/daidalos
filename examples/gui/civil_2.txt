@@ -1,0 +1,12 @@
+# Layout Tools: 平面図をクリックして PI を足し、線形を作る(civil.align.pi ツール)。続けて地盤線から縦断・コリドー
+new road
+cmd civil.tin {"demo": "valley", "name": "現況地盤"}
+cmd civil.align.pi
+wclick 20 60
+wclick 170 200
+wclick 330 110
+wclick 440 170
+key Escape
+cmd civil.profile.ground {"step": 100}
+cmd civil.corridor {}
+select 本線

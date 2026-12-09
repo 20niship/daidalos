@@ -2590,6 +2590,13 @@ impl App {
             };
             match special {
                 Some(d) => {
+                    // 土木: 地形だけの図から縦断・横断・マスカーブが加わって図が広がったら、全体が収まるように掛け直す
+                    if self.workspace == "civil"
+                        && let Some((lo, hi)) = self.plan_bounds
+                        && d.bounds().1[0] - d.bounds().0[0] > 1.3 * (hi[0] - lo[0])
+                    {
+                        self.sheet = None;
+                    }
                     (self.plan_meta, self.plan_bounds, self.plan_clippable, self.plan_old) = (None, None, false, None);
                     self.plan = Some(d);
                 }

@@ -41,8 +41,48 @@ fn poly(d: &mut Drawing, c: [f32; 4], pts: &[[f64; 2]], w: f64) {
     }
 }
 
+/// 縦断・コリドーがまだない間の平面図: 地形(段彩・等高線)と、あれば線形(測点・主要点・IP)
+fn partial_sheet(doc: &daidalos_core::Document) -> Option<Vec<Item>> {
+    let ground = crate::ground(doc).map(|g| crate::tin::Surface::new(&g.1));
+    let built = crate::alignment(doc).and_then(|a| crate::align::build(&a.1).ok().map(|b| (a.1, b)));
+    let (lo, hi) = match (&ground, &built) {
+        (Some(g), _) => g.bounds(),
+        (None, Some((a, _))) => a.ips.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(l, h), p| {
+            ([l[0].min(p.x), l[1].min(p.y)], [h[0].max(p.x), h[1].max(p.y)])
+        }),
+        _ => return None,
+    };
+    let u = ((hi[0] - lo[0]).max(hi[1] - lo[1]) / 60.0).max(0.5);
+    let mut d = Drawing::default();
+    if let Some(g) = &ground {
+        terrain(&mut d, g, u);
+    }
+    if let Some((a, b)) = &built {
+        poly(&mut d, ALIGN, &b.polyline(2.0), 0.3 * u);
+        for (k, s) in b.stations().into_iter().enumerate() {
+            d.line(None, ink(), b.point_at(s, -2.5 * u), b.point_at(s, 2.5 * u), 0.1 * u);
+            if k % 5 == 0 {
+                d.text(ink(), b.point_at(s, 5.0 * u), 1.1 * u, &b.label(s), Anchor::Center);
+            }
+        }
+        for k in &b.keys {
+            d.circle(None, ALIGN, k.p, 0.5 * u, 0.15 * u);
+            d.text(ALIGN, b.point_at(k.s, 9.0 * u), 1.1 * u, &k.name, Anchor::Center);
+        }
+        for (i, ip) in a.ips.iter().enumerate() {
+            d.text(MUTE, [ip.x, ip.y + 2.0 * u], 1.0 * u, &format!("IP{i}"), Anchor::Center);
+        }
+    }
+    for it in &mut d.items {
+        if let daidalos_view::Shape::Text { size, .. } = &mut it.shape {
+            *size *= 1.5;
+        }
+    }
+    Some(d.items)
+}
+
 pub fn sheet(doc: &daidalos_core::Document) -> Option<Vec<Item>> {
-    let r = road(doc)?;
+    let Some(r) = road(doc) else { return partial_sheet(doc) };
     let mut d = Drawing::default();
     let (lo, hi) = r.ground.bounds();
     let w = hi[0] - lo[0];
@@ -64,11 +104,11 @@ pub fn sheet(doc: &daidalos_core::Document) -> Option<Vec<Item>> {
     Some(d.items)
 }
 
-fn plan(d: &mut Drawing, r: &Road, u: f64, lo: [f64; 2], hi: [f64; 2]) {
-    let (z0, z1) = r.ground.z_range();
-    // 段彩(三角形ごと)
-    for t in &r.ground.tin.triangles {
-        let p = t.map(|i| r.ground.tin.points[i as usize]);
+/// 地形の段彩(三角形ごと)と等高線(1 m ごと、5 m ごとに太く)
+fn terrain(d: &mut Drawing, g: &crate::tin::Surface, u: f64) {
+    let (z0, z1) = g.z_range();
+    for t in &g.tin.triangles {
+        let p = t.map(|i| g.tin.points[i as usize]);
         let z = (p[0][2] + p[1][2] + p[2][2]) / 3.0;
         d.fill(
             None,
@@ -76,7 +116,7 @@ fn plan(d: &mut Drawing, r: &Road, u: f64, lo: [f64; 2], hi: [f64; 2]) {
             vec![p.iter().map(|q| [q[0], q[1]]).collect()],
         );
     }
-    for (z, a, b) in contours(&r.ground.tin, 1.0) {
+    for (z, a, b) in contours(&g.tin, 1.0) {
         let idx = (z.round() as i64) % 5 == 0;
         d.line(
             None,
@@ -90,6 +130,10 @@ fn plan(d: &mut Drawing, r: &Road, u: f64, lo: [f64; 2], hi: [f64; 2]) {
             if idx { 0.14 * u } else { 0.06 * u },
         );
     }
+}
+
+fn plan(d: &mut Drawing, r: &Road, u: f64, lo: [f64; 2], hi: [f64; 2]) {
+    terrain(d, &r.ground, u);
     // 切土・盛土の範囲(法尻の間)
     let strip = |side: usize| -> Vec<[f64; 2]> {
         r.sections

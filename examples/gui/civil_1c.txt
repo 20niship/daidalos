@@ -1,0 +1,6 @@
+# (3/3) コリドーを作り、アセンブリ(車道幅)を書き換え、サンプルラインを移し、土量を出す
+cmd civil.corridor {}
+cmd civil.assembly {"name": "lane", "value": 3.5}
+cmd civil.sample {"at": 200}
+cmd civil.volume {}
+select コリドー
