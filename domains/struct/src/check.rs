@@ -46,8 +46,8 @@ pub fn check_member(f: &Frame, mi: usize, res: &MemberResult) -> Check {
         n_short: 0.0,
     };
     let mut worst = 0.0;
-    for (ci, cr) in res.cases.iter().enumerate() {
-        let short = ci > 0;
+    for cr in &res.cases {
+        let short = !cr.name.starts_with("長期");
         let k = if short { 1.5 } else { 1.0 };
         let out = to_out(cr);
         let st = stations(&f.model.members[mi], l, &out, q, 20);

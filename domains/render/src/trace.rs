@@ -260,6 +260,8 @@ pub struct Sky {
     pub horizon: V3,
     pub zenith: V3,
     pub exposure: f32,
+    /// 背景の単色(カメラから直接見える空だけを置き換える。照明には影響しない)
+    pub bg: Option<V3>,
 }
 
 impl Sky {
@@ -310,6 +312,9 @@ fn radiance(sc: &Scene, sky: &Sky, mut o: V3, mut d: V3, r: &mut Rng) -> V3 {
         let Some(h) = sc.intersect(o, d, 1e5) else {
             // 空(1 回目以外は太陽の円盤を含めない: 直接光で数えている)
             let mut l = sky.radiance(d);
+            if let (0, Some(c)) = (bounce, sky.bg) {
+                return c;
+            }
             if bounce == 0 && sky.sun_e > 0.0 && dot(d, sky.sun) > 0.9998 {
                 l = add(l, [sky.sun_e * 400.0; 3]);
             }
@@ -460,6 +465,7 @@ mod tests {
             horizon: [0.8; 3],
             zenith: [0.3, 0.5, 0.9],
             exposure: 1.0,
+            bg: None,
         };
         let cam = Camera {
             pos: [0.0, -12.0, 8.0],

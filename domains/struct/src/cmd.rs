@@ -46,6 +46,12 @@ pub struct View {
     pub show: String,
     /// ビューのカラーマップ設定(シェルが `ViewExt.result` から入れる。なければ既定)
     pub scale: Option<daidalos_view::ColorScale>,
+    /// 3D に変形図を重ねる
+    pub deform: bool,
+    /// 変形図の倍率(0 = 自動)
+    pub deform_scale: f64,
+    /// 変形図を往復させる(アニメーション)
+    pub anim: bool,
 }
 
 impl Default for View {
@@ -55,6 +61,9 @@ impl Default for View {
             grid: "YB".into(),
             show: "検定比".into(),
             scale: None,
+            deform: false,
+            deform_scale: 0.0,
+            anim: false,
         }
     }
 }
@@ -189,10 +198,11 @@ impl Handler for Struct {
             "struct.view" => {
                 let mut v = self.view.lock().expect("lock");
                 if let Some(c) = text(cx.args(), "case") {
-                    v.case = CASES
+                    let names = case_names(cx.doc());
+                    v.case = names
                         .iter()
                         .position(|n| *n == c)
-                        .or_else(|| c.parse().ok().filter(|i| *i < CASES.len()))
+                        .or_else(|| c.parse().ok().filter(|i| *i < names.len()))
                         .ok_or_else(|| CommandError::Failed(format!("荷重ケース {c} がありません")))?;
                 }
                 if let Some(m) = text(cx.args(), "show") {
@@ -201,26 +211,52 @@ impl Handler for Struct {
                     }
                     v.show = m;
                 }
+                if let Some(b) = cx.args().get("deform").and_then(Value::as_bool) {
+                    v.deform = b;
+                }
+                if let Some(b) = cx.args().get("anim").and_then(Value::as_bool) {
+                    v.anim = b;
+                }
+                if let Some(x) = num(cx.args(), "deform_scale") {
+                    v.deform_scale = x.max(0.0);
+                }
                 if let Some(g) = text(cx.args(), "grid") {
                     v.grid = g;
                 }
-                Ok(json!(format!("表示: {} / {} 通り", CASES[v.case], v.grid)))
+                Ok(json!(format!(
+                    "表示: {} / {} 通り",
+                    case_names(cx.doc()).get(v.case).cloned().unwrap_or_default(),
+                    v.grid
+                )))
             }
             _ => Err(CommandError::NotImplemented(command.into())),
         }
     }
 }
 
-/// `combo`: [[G, P, K] × 3 ケース]
-fn combo_arg(a: &Value) -> Option<[[f64; 3]; 3]> {
-    let rows = a.get("combo")?.as_array()?;
-    let mut out = [[0.0; 3]; 3];
-    for (r, row) in out.iter_mut().zip(rows) {
-        for (c, v) in r.iter_mut().zip(row.as_array()?) {
-            *c = v.as_f64()?;
-        }
+/// `combo`: [[G, P, K], ...](名前は自動)か [{"name", "g", "p", "k"}, ...]。`preset` はプリセット名。どれもなければ既定
+fn combo_arg(a: &Value) -> Option<Combo> {
+    if let Some(p) = a.get("preset").and_then(Value::as_str) {
+        return preset(p);
     }
-    (rows.len() == 3).then_some(out)
+    let rows = a.get("combo")?.as_array()?;
+    let mut out = Combo::new();
+    for (i, row) in rows.iter().enumerate() {
+        if let Some(o) = row.as_object() {
+            let f = |k: &str| o.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+            let name = o
+                .get("name")
+                .and_then(Value::as_str)
+                .map_or_else(|| format!("ケース{}", i + 1), String::from);
+            out.push((name, [f("g"), f("p"), f("k")]));
+            continue;
+        }
+        let v: Vec<f64> = row.as_array()?.iter().filter_map(Value::as_f64).collect();
+        let [g, p, k] = v[..] else { return None };
+        let name = if k == 0.0 { "長期" } else { "短期" };
+        out.push((format!("{name} {g}G+{p}P{k:+}K"), [g, p, k]));
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 fn seismic_args(a: &Value) -> Seismic {
@@ -237,15 +273,16 @@ fn seismic_args(a: &Value) -> Seismic {
 pub fn frame_changes(doc: &Document, args: &Value, progress: &dyn Fn(f32)) -> Result<(String, ChangeSet), String> {
     let fr = build(doc, flag(args, "pin_base"))?;
     progress(0.1);
-    let (out, stories) = analyze(&fr, &seismic_args(args))?;
+    let seismic = seismic_args(args);
+    let (out, stories) = analyze(&fr, &seismic)?;
     progress(0.8);
     let mut cs = ChangeSet::new("骨組解析");
     for (mi, m) in fr.mem.iter().enumerate() {
         let cases = out
             .iter()
-            .zip(CASES)
-            .map(|(o, name)| CaseRes {
-                name: name.into(),
+            .zip(&seismic.combo)
+            .map(|(o, (name, _))| CaseRes {
+                name: name.clone(),
                 f: o.members[mi].f.to_vec(),
                 u: o.members[mi].u.to_vec(),
             })
@@ -256,9 +293,10 @@ pub fn frame_changes(doc: &Document, args: &Value, progress: &dyn Fn(f32)) -> Re
     let w = stories.first().map_or(0.0, |s| s.w);
     let ci = stories.first().map_or(0.0, |s| s.ci);
     let msg = format!(
-        "骨組解析: {} 部材・{} 節点・3 ケース。地震力 Ci={ci:.3}、ΣW={:.0} kN、ベースシア {:.0} kN",
+        "骨組解析: {} 部材・{} 節点・{} ケース。地震力 Ci={ci:.3}、ΣW={:.0} kN、ベースシア {:.0} kN",
         fr.mem.len(),
         fr.model.nodes.len(),
+        seismic.combo.len(),
         w / 1e3,
         q / 1e3
     );

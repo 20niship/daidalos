@@ -11,6 +11,7 @@ mod icons;
 pub mod inspector;
 mod io_ui;
 pub mod layout;
+mod material_ui;
 pub mod palette;
 mod panels;
 mod render_ui;

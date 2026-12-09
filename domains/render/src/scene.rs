@@ -121,12 +121,19 @@ pub fn sky_of(s: &RenderSettings) -> Sky {
         ),
     };
     let dim = if up { 1.0 } else { 0.04 };
+    // 照明: 太陽のみ = 空の明るさを落とす / 人工 = 太陽なしの均一な環境光
+    let (sun_e, dim, horizon, zenith) = match s.lighting.as_str() {
+        "太陽のみ" => (if up { e } else { 0.0 }, dim * 0.15, horizon, zenith),
+        "人工" => (0.0, 1.0, [0.8; 3], [0.7; 3]),
+        _ => (if up { e } else { 0.0 }, dim, horizon, zenith),
+    };
     Sky {
         sun,
-        sun_e: if up { e } else { 0.0 },
+        sun_e,
         horizon: horizon.map(|v: f32| v * dim),
         zenith: zenith.map(|v: f32| v * dim),
         exposure: s.exposure as f32,
+        bg: (s.background == "単色").then_some([0.85; 3]),
     }
 }
 

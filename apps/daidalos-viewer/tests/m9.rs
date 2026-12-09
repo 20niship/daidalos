@@ -182,3 +182,35 @@ fn 組合せ係数の編集で結果が変わり_変位と_m図の色分けと�
             .any(|t| t == "独自 [X]")
     );
 }
+
+#[test]
+fn ケース数と名前を増やし_プリセットで組合せを入れ_変形図の線が倍率で伸びる() {
+    let mut app = App::factory2((1000, 700));
+    app.workspace = "struct".into();
+    app.set_layout(Layout::Frame);
+    app.run_line(r#"cmd struct.frame {"combo": [{"name": "長期 固定のみ", "g": 1, "p": 0, "k": 0}, {"name": "短期 地震", "g": 1, "p": 1, "k": 1}, {"name": "短期 逆", "g": 1, "p": 1, "k": -1}, {"name": "特別", "g": 1.25, "p": 1.5, "k": 0}]}"#)
+        .unwrap();
+    wait(&mut app);
+    app.run_line("cmd struct.check").unwrap();
+    assert_eq!(daidalos_struct::case_names(&app.doc).len(), 4);
+    assert_eq!(daidalos_struct::case_names(&app.doc)[3], "特別");
+    // 名前でケースを選べる
+    app.run_line(r#"cmd struct.view {"case": "特別"}"#).unwrap();
+    assert_eq!(app.struct_view.lock().unwrap().case, 3);
+    // プリセット(標準 + 終局)は 4 ケース
+    app.run_line(r#"cmd struct.frame {"preset": "標準+終局(1.25G+1.5P)"}"#)
+        .unwrap();
+    wait(&mut app);
+    assert_eq!(
+        daidalos_struct::case_names(&app.doc).last().unwrap(),
+        "短期 終局 1.25G+1.5P"
+    );
+    // 変形図: 倍率を上げると、無変形の骨組より線の端が動く量が増える
+    let len = |k: f64| {
+        let (l, _) = daidalos_struct::deformed(&app.doc, 1, k, None);
+        assert!(l.len() > 100, "{}", l.len());
+        l.iter().map(|(a, b, _)| (a[2] - b[2]).abs()).sum::<f64>()
+    };
+    assert!((len(200.0) - len(0.0)).abs() > 1e-3);
+    assert!(daidalos_struct::auto_deform_scale(&app.doc, 1) >= 1.0);
+}

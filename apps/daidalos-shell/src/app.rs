@@ -117,6 +117,7 @@ pub(crate) struct Shell {
     pub cursor: Option<[f64; 2]>,
     pub vu: crate::views_ui::ViewsUi,
     pub ru: crate::render_ui::RenderUi,
+    pub mat: crate::material_ui::MaterialUi,
     /// 取り込み・書き出し・リンク管理などの画面
     pub io: crate::io_ui::IoUi,
     pub py_code: String,
@@ -251,6 +252,7 @@ impl Shell {
             cursor: None,
             vu: Default::default(),
             ru: Default::default(),
+            mat: Default::default(),
             io: Default::default(),
             py_code: crate::panels::PY_SAMPLES[0].1.into(),
             py: daidalos_py::Console::new(),

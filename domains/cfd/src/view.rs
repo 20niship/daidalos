@@ -118,9 +118,9 @@ pub fn sheet(doc: &Document, _kind: &str) -> Option<Vec<Item>> {
     let cell = dom.cell;
     let n: [usize; 2] = [0, 1].map(|k| (((dom.max[k] - dom.min[k]) / cell).round() as usize).max(1));
     let speed_mode = dom.quantity == "speed";
-    let mut vmax = 1.0;
-    let mut vmin = 0.0;
     let k = res.as_ref().map(|r| layer(r, dom.slice_z));
+    // 共通のカラーマップ(turbo)。範囲は下で値から決める
+    let mut cs = daidalos_view::ColorScale::default();
     if let (Some(r), Some(k)) = (&res, k) {
         let vals: Vec<f64> = (0..r.n[0] * r.n[1])
             .map(|c| r.idx(c % r.n[0], c / r.n[0], k))
@@ -133,7 +133,9 @@ pub fn sheet(doc: &Document, _kind: &str) -> Option<Vec<Item>> {
                 }
             })
             .collect();
+        let (vmin, vmax);
         if speed_mode {
+            vmin = 0.0;
             let mut s = vals.clone();
             s.sort_by(f64::total_cmp);
             // 噴流の根元の外れ値で全体が暗くならないように、上位 0.5 % は切る
@@ -145,6 +147,13 @@ pub fn sheet(doc: &Document, _kind: &str) -> Option<Vec<Item>> {
             vmin = lo.floor();
             vmax = (hi.ceil()).max(vmin + 1.0);
         }
+        cs = daidalos_view::ColorScale::new(
+            daidalos_view::Palette::Turbo,
+            vmin,
+            vmax,
+            if speed_mode { "|U|" } else { "T" },
+            if speed_mode { "m/s" } else { "℃" },
+        );
         for iy in 0..r.n[1] {
             for ix in 0..r.n[0] {
                 let i = r.idx(ix, iy, k);
@@ -156,8 +165,9 @@ pub fn sheet(doc: &Document, _kind: &str) -> Option<Vec<Item>> {
                     } else {
                         r.temp[i] as f64
                     };
-                    let c = turbo(((v - vmin) / (vmax - vmin)) as f32);
-                    [c[0], c[1], c[2], 1.0]
+                    let mut c = cs.color(v);
+                    c[3] = 1.0;
+                    c
                 };
                 let (x0, y0) = (r.origin[0] + ix as f64 * cell, r.origin[1] + iy as f64 * cell);
                 cell_rect(
@@ -300,35 +310,7 @@ pub fn sheet(doc: &Document, _kind: &str) -> Option<Vec<Item>> {
     // カラーバー(右)
     let (bx, by0, bh) = (dom.max[0] + 3.0 * u, dom.min[1], dom.max[1] - dom.min[1]);
     if res.is_some() {
-        let seg = 40;
-        for s in 0..seg {
-            let c = turbo(s as f32 / (seg - 1) as f32);
-            cell_rect(
-                &mut d,
-                [c[0], c[1], c[2], 1.0],
-                bx,
-                by0 + bh * s as f64 / seg as f64,
-                bx + 1.4 * u,
-                by0 + bh * (s + 1) as f64 / seg as f64 + 0.01,
-            );
-        }
-        for t in 0..=5 {
-            let v = vmin + (vmax - vmin) * t as f64 / 5.0;
-            d.text(
-                ink,
-                [bx + 2.0 * u, by0 + bh * t as f64 / 5.0],
-                0.9 * u,
-                &format!("{v:.1}"),
-                Anchor::Left,
-            );
-        }
-        d.text(
-            ink,
-            [bx, by0 + bh + 1.4 * u],
-            1.0 * u,
-            if speed_mode { "|U| [m/s]" } else { "T [℃]" },
-            Anchor::Left,
-        );
+        cs.legend(&mut d, [bx, by0], [1.4 * u, bh], 0.9 * u);
     }
     // 表題
     let sub = res

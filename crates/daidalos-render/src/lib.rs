@@ -1057,6 +1057,14 @@ impl Renderer {
         if let Some(sun) = &f.view.sun {
             Self::sun_lines(f, sun, &mut out);
         }
+        for (a, b, c) in &f.view.lines3d {
+            for p in [a, b] {
+                out.push(LineVertex {
+                    pos: p.map(|v| v as f32),
+                    color: linear(*c),
+                });
+            }
+        }
         // 保守エリア: 外周と斜めのハッチで、床に半透明の領域を置いたように見せる
         let zc = linear([0.96, 0.62, 0.20, 0.8]);
         for ring in &f.scene.zones {

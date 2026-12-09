@@ -54,6 +54,9 @@ impl Style {
     }
 }
 
+/// 3D に重ねる色つきの線(端点 2 つと色)
+pub type Line3 = ([f64; 3], [f64; 3], [f32; 4]);
+
 /// 1 つのビューの見え方。選択は 3D と 2D で共有する
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewState {
@@ -78,6 +81,8 @@ pub struct ViewState {
     pub filter_hidden: BTreeSet<ElementId>,
     /// 日照の表示(太陽の向きで照らす・影の輪郭・サンパス)。保存しない。`None` は既定の照明
     pub sun: Option<SunView>,
+    /// 3D に重ねる色つきの線(変形図・流線など。端点 2 つと色)。保存しない
+    pub lines3d: Vec<Line3>,
 }
 
 /// 3D の日照表示。向きは東・北・上の単位ベクトル
