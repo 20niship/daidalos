@@ -10,7 +10,7 @@ activation = ["onWorkspace:render", "onCommand:rd.*"]
 
 [permissions]
 read = ["Kind", "Category", "Geometry", "Camera", "Appearance", "RenderSettings"]
-write = ["Camera", "Appearance", "RenderSettings", "RenderRecord"]
+write = ["Camera", "Appearance", "RenderSettings", "RenderRecord", "ViewDef"]
 net = false
 fs = ["$project/renders"]
 
@@ -26,6 +26,7 @@ title = "カメラを追加"
 yomi = "かめらをついか"
 group = "カメラ"
 workspaces = ["render"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "name"
@@ -56,6 +57,39 @@ name = "focal"
 type = "number"
 title = "焦点距離 mm"
 description = "35 mm 判"
+option = true
+
+[[contributes.commands.args]]
+name = "offset"
+type = "number"
+title = "視点の高さ m"
+description = "平面でクリックして作るときの目の高さ(既定 1.6)"
+option = true
+default = 1.6
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "視点 x"
+description = "平面クリックの視点(m)"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "視点 y"
+description = ""
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "目標 x"
+description = "平面クリックの目標点(m)"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "目標 y"
+description = ""
 
 [[contributes.commands]]
 id = "rd.material"
@@ -284,6 +318,78 @@ type = "string"
 title = "カメラ"
 description = ""
 
+# 画像・動画の統一の書き出し(範囲・解像度・fps・形式)
+[[contributes.commands]]
+id = "rd.export"
+title = "画像・動画を書き出し"
+yomi = "がぞう どうが をかきだし"
+group = "出力"
+workspaces = ["render"]
+
+[[contributes.commands.args]]
+name = "range"
+type = "string"
+title = "範囲"
+description = "画像は今のカメラの 1 枚、動画はカメラを回した連番"
+default = "画像"
+enum = ["画像", "動画"]
+
+[[contributes.commands.args]]
+name = "camera"
+type = "string"
+title = "カメラ"
+description = "省略すると使用中のカメラ"
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "幅 px"
+description = ""
+default = 1280.0
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ px"
+description = ""
+default = 720.0
+
+[[contributes.commands.args]]
+name = "spp"
+type = "number"
+title = "サンプル数"
+description = ""
+default = 16.0
+
+[[contributes.commands.args]]
+name = "format"
+type = "string"
+title = "形式"
+description = "画像の形式(動画は連番 PNG + mp4)"
+default = "png"
+enum = ["png", "exr"]
+
+[[contributes.commands.args]]
+name = "frames"
+type = "number"
+title = "枚数(動画)"
+description = ""
+default = 48.0
+
+[[contributes.commands.args]]
+name = "fps"
+type = "number"
+title = "fps(動画)"
+description = ""
+default = 24.0
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先"
+description = "画像はファイル、動画はフォルダ"
+format = "dir"
+
 [[contributes.commands]]
 id = "rd.usd"
 title = "USD で書き出し"
@@ -326,5 +432,15 @@ command = "rd.movie"
 at = "ribbon/render/出力"
 
 [[contributes.menus]]
+command = "rd.export"
+at = "ribbon/render/出力"
+
+[[contributes.menus]]
 command = "rd.usd"
 at = "ribbon/render/出力"
+
+# カメラ作成: 平面で視点 → 目標点の 2 クリック
+[[contributes.tools]]
+command = "rd.camera"
+points = 2
+args = ["x0", "y0", "x1", "y1"]

@@ -163,3 +163,44 @@ fn パストレーサは進捗つきで画像を作り_保存と_usd_が通る()
     assert!(dir.join("mv/frame_0003.png").exists());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn カメラは平面の_2_クリックで作れて_保存ビューにも出る() {
+    let mut app = ws("render");
+    app.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":8,"y1":0,"snap":false}"#)
+        .unwrap();
+    app.command_args("rd.camera", serde_json::json!({}));
+    assert_eq!(app.tool_command(), Some("rd.camera"));
+    app.run_line("wclick -4 -6").unwrap();
+    app.run_line("wclick 4 3").unwrap();
+    let cs = daidalos_rd::cameras(&app.doc);
+    assert_eq!(cs.len(), 1, "{}", app.status);
+    assert_eq!(cs[0].1.pos, [-4.0, -6.0, 1.6]);
+    assert_eq!(cs[0].1.target, [4.0, 3.0, 1.6]);
+    let n = app.doc.query::<&daidalos_view::ViewDef>().iter().count();
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn 統一の書き出しは画像と動画の連番を書く() {
+    let mut app = ws("render");
+    app.run_line(r#"cmd rd.camera {"kind": "外観", "name": "外観"}"#)
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("m13e-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let png = dir.join("x");
+    app.run_line(&format!(
+        r#"cmd rd.export {{"range":"画像","path":"{}","format":"png","width":64,"height":36,"spp":2}}"#,
+        png.display()
+    ))
+    .unwrap();
+    assert!(dir.join("x.png").exists());
+    let mv = dir.join("mv");
+    app.run_line(&format!(
+        r#"cmd rd.export {{"range":"動画","path":"{}","width":32,"height":18,"spp":1,"frames":3,"fps":12}}"#,
+        mv.display()
+    ))
+    .unwrap();
+    assert!(mv.join("frame_0003.png").exists());
+    std::fs::remove_dir_all(&dir).ok();
+}
