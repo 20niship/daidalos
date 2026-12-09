@@ -242,6 +242,12 @@ impl Shell {
                 }
                 _ => {}
             }
+            if verb == "iss" {
+                if let Err(e) = self.iss_script(rest) {
+                    eprintln!("{line}: {e}");
+                }
+                continue;
+            }
             if verb == "io" {
                 if let Err(e) = self.io_script(rest) {
                     eprintln!("{line}: {e}");
