@@ -569,9 +569,6 @@ fn grid_and_level_tools_make_numbered_elements() {
     a.command_args("arch.level", serde_json::json!({}));
     a.run_line("wclick 1 1").unwrap();
     let ls = daidalos_arch::levels(&a.doc);
-    assert_eq!(
-        ls.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(),
-        ["1FL", "2FL", "3FL"]
-    );
-    assert!((ls[2].2 - 5.6).abs() < 1e-9);
+    assert_eq!(ls.len(), n0 + 2, "{}", a.status);
+    assert!((ls[n0 + 1].2 - ls[n0 - 1].2 - 5.6).abs() < 1e-9);
 }

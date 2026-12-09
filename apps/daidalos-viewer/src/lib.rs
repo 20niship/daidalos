@@ -1523,7 +1523,13 @@ impl App {
             }
             ToolKind::Modify(id) => self.modify_click(&id, w),
             ToolKind::Level => {
-                self.command_args("arch.level", serde_json::Value::Object(self.tool_opts.clone()));
+                // 名前と高さを渡す(省略するとコマンドの呼び出しがまたツールを始めてしまう)。2 層目以降はコマンドが積む
+                let ls = daidalos_arch::levels(&self.doc);
+                let h = self.tool_opts.get("height").and_then(|v| v.as_f64()).unwrap_or(3.0);
+                let mut args = self.tool_opts.clone();
+                args.insert("name".into(), serde_json::json!(format!("{}FL", ls.len() + 1)));
+                args.insert("z".into(), serde_json::json!(ls.last().map_or(0.0, |l| l.2) + h));
+                self.command_args("arch.level", serde_json::Value::Object(args));
             }
             ToolKind::Grid => {
                 let s = self.snap_at(w, t.from);
