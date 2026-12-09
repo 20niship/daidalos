@@ -1,0 +1,11 @@
+# 取込・リンク・書出の GUI 手順(台本の `io` 行はダイアログのボタンと同じ関数を通る)。
+# 素材は /home/owner/Desktop/programs/daidalos-shots/io に room.ply(点群)・factory.ifc・factory.dxf を用意(factory2 から cmd io.ifc / io.dxf で作れる)。
+# a) 座標系・基準点 → IFC 取り込みダイアログを設定してプリセット保存(まだ実行しない)
+io open coords
+io set epsg 6677
+io set crs JGD2011 / 平面直角座標系 IX 系
+io set survey 1200 3400 5
+io set base 1210 3405 5
+io set north 0.5
+io apply
+io close

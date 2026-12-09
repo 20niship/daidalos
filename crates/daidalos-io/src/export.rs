@@ -23,6 +23,9 @@ pub struct Report {
     pub skipped: Vec<String>,
 }
 
+/// (EPSG, 名前, 測量点, 基準点, 真北の角度)
+pub type GeoInfo = (u32, String, [f64; 3], [f64; 3], f64);
+
 /// 書き出しの設定(IFC 書出ダイアログの内容)
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -35,7 +38,7 @@ pub struct ExportOpts {
     pub coord_base: String,
     /// 座標系があれば (EPSG, 名前, 測量点, 基準点, 真北の角度)
     #[serde(skip)]
-    pub geo: Option<(u32, String, [f64; 3], [f64; 3], f64)>,
+    pub geo: Option<GeoInfo>,
 }
 
 struct B {
@@ -531,6 +534,13 @@ pub fn export_ifc_with(
     ids.sort();
     let mut grids = Vec::new();
     for id in ids {
+        // リンクの形状・リンク自身・座標系は書き出さない(リンク先のファイルが正)
+        if doc.get::<crate::link::LinkOf>(id).is_some()
+            || doc.get::<crate::link::Link>(id).is_some()
+            || doc.get::<crate::link::GeoRef>(id).is_some()
+        {
+            continue;
+        }
         let Some(kind) = doc.get::<Kind>(id).copied() else {
             b.report.skipped.push(format!("{id}: Kind がありません"));
             continue;

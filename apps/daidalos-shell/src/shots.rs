@@ -226,6 +226,12 @@ impl Shell {
                 }
                 _ => {}
             }
+            if verb == "io" {
+                if let Err(e) = self.io_script(rest) {
+                    eprintln!("{line}: {e}");
+                }
+                continue;
+            }
             if matches!(
                 verb,
                 "vnew"

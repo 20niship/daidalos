@@ -440,6 +440,14 @@ title = "リンクの名前"
 description = "リンクした要素の名前(ファイル名)"
 default = ""
 
+[[contributes.commands.args]]
+name = "base"
+format = "dir"
+type = "string"
+title = "相対パスの基準フォルダ"
+description = "GUI が渡す。省略可"
+default = ""
+
 [[contributes.commands]]
 id = "io.link.remove"
 title = "リンクを削除"
@@ -453,6 +461,14 @@ name = "name"
 type = "string"
 title = "リンクの名前"
 description = "リンクした要素の名前(ファイル名)"
+default = ""
+
+[[contributes.commands.args]]
+name = "base"
+format = "dir"
+type = "string"
+title = "相対パスの基準フォルダ"
+description = "GUI が渡す。省略可"
 default = ""
 
 [[contributes.commands]]
