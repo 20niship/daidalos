@@ -108,7 +108,7 @@ fn mock_plugins_all_registered() {
             w("Section", &["dd.civil", "dd.plant", "dd.struct", "acme.beam-opt"]),
             w("Size", &["dd.civil", "dd.mep", "dd.plant"]),
             w("System", &["dd.civil", "dd.elec", "dd.mep", "dd.plant"]),
-            w("Tint", &["dd.plant", "dd.pointcloud"]),
+            w("Tint", &["dd.plant", "dd.pointcloud", "dd.render"]),
             w(
                 "Transform",
                 &["dd.civil", "dd.elec", "dd.factory", "dd.mep", "dd.plant"]
