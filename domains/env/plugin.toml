@@ -306,6 +306,36 @@ title = "敷地境界"
 description = "x,y;x,y;…(3 点以上)"
 
 [[contributes.commands.args]]
+name = "method"
+type = "string"
+title = "天空率の取扱方式"
+description = "JCBA方式・東京方式(測定点の並べ方と計2 の小数処理)"
+
+[[contributes.commands.args]]
+name = "decl"
+type = "number"
+title = "赤緯 °"
+description = "冬至 -23.43、春秋分 0、夏至 23.43"
+
+[[contributes.commands.args]]
+name = "time_method"
+type = "string"
+title = "時刻法"
+description = "真太陽時・日本標準時(経度補正)"
+
+[[contributes.commands.args]]
+name = "t0"
+type = "number"
+title = "日影の計算開始 時"
+description = "既定 8"
+
+[[contributes.commands.args]]
+name = "t1"
+type = "number"
+title = "日影の計算終了 時"
+description = "既定 16"
+
+[[contributes.commands.args]]
 name = "field"
 type = "string"
 title = "項目(表のセル編集用)"
@@ -621,3 +651,116 @@ at = "ribbon/env/建物"
 [[contributes.menus]]
 command = "env.block.delete"
 at = "ribbon/env/建物"
+
+[[contributes.commands]]
+id = "env.lot.divide"
+title = "分割線を引く / 消す"
+yomi = "ぶんかつせん"
+group = "与条件"
+workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "通る点 1 の x m"
+description = ""
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "通る点 1 の y m"
+description = ""
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "通る点 2 の x m"
+description = ""
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "通る点 2 の y m"
+description = ""
+
+[[contributes.commands.args]]
+name = "delete"
+type = "number"
+title = "消す分割線の番号"
+description = "指定すると 2 点の代わりにその分割線を消す(1 始まり)"
+
+[[contributes.commands]]
+id = "env.lot.region"
+title = "領域の用途地域・地盤面"
+yomi = "りょういきのようとちいき"
+group = "与条件"
+workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "region"
+type = "number"
+title = "領域の番号"
+description = "1 始まり(領域の表の No)"
+required = true
+
+[[contributes.commands.args]]
+name = "zone"
+type = "string"
+title = "用途地域"
+description = "第一種低層住居専用地域 など"
+
+[[contributes.commands.args]]
+name = "ground"
+type = "number"
+title = "地盤面高 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "field"
+type = "string"
+title = "項目(表のセル編集用)"
+description = ""
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値(表のセル編集用)"
+description = ""
+
+[[contributes.commands]]
+id = "env.ads.book"
+title = "申請図書を PDF に出力"
+yomi = "しんせいずしょ"
+group = "天空率"
+workspaces = ["env"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "出力先の PDF"
+description = "配置図・天空率算定表・三斜求積図・日影図・天空図"
+required = true
+
+[[contributes.commands.args]]
+name = "dxf"
+type = "string"
+title = "配置図の DXF(省略可)"
+description = ""
+
+[[contributes.tools]]
+command = "env.lot.divide"
+points = 2
+args = ["x0", "y0", "x1", "y1"]
+
+[[contributes.menus]]
+command = "env.lot.divide"
+at = "ribbon/env/与条件"
+
+[[contributes.menus]]
+command = "env.lot.region"
+at = "ribbon/env/与条件"
+
+[[contributes.menus]]
+command = "env.ads.book"
+at = "ribbon/env/出力"

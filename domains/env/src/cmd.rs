@@ -10,11 +10,14 @@ use serde_json::{Value, json};
 use crate::shadow::{self, P2};
 use crate::{Site, site, site_or_default, solar, view};
 
-pub const COMMANDS: [&str; 16] = [
+pub const COMMANDS: [&str; 19] = [
     "env.lot.point",
     "env.lot.set",
     "env.lot.edge",
     "env.lot.chamfer",
+    "env.lot.divide",
+    "env.lot.region",
+    "env.ads.book",
     "env.lot.clear",
     "env.lot.dxf",
     "env.block.rect",
@@ -135,7 +138,7 @@ impl Handler for Env {
                 std::fs::write(&path, &bytes).map_err(|e| CommandError::Failed(format!("{path}: {e}")))?;
                 Ok(json!({"message": format!("日影図を {path} に出力({} KB)", bytes.len() / 1024), "path": path}))
             }
-            c if c.starts_with("env.lot.") || c.starts_with("env.block.") || c == "env.skyrate" => {
+            c if c.starts_with("env.lot.") || c == "env.ads.book" || c.starts_with("env.block.") || c == "env.skyrate" => {
                 crate::ads_cmd::call(c, cx)
             }
             _ => Err(CommandError::NotImplemented(command.into())),

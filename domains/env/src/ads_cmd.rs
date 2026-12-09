@@ -119,6 +119,13 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
                     "lat" => l.lat = n(&v).ok_or_else(bad)?,
                     "lon" => l.lon = n(&v).ok_or_else(bad)?,
                     "zone" => l.zone = s(&v),
+                    "method" => {
+                        l.method = ads::Method::parse(&s(&v)).ok_or_else(|| CommandError::Failed("取扱方式は JCBA方式・東京方式".into()))?
+                    }
+                    "decl" => l.sun.decl_deg = n(&v).ok_or_else(bad)?,
+                    "time_method" => l.sun.standard_time = s(&v).contains("標準") || s(&v) == "standard",
+                    "t0" => l.sun.t0 = n(&v).ok_or_else(bad)?,
+                    "t1" => l.sun.t1 = n(&v).ok_or_else(bad)?,
                     "district" => l.district = s(&v),
                     "city" => {
                         let c = ads::CITIES.iter().find(|c| c.0 == s(&v)).ok_or_else(bad)?;
@@ -143,6 +150,9 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
             }
             if !(-90.0..=90.0).contains(&l.lat) || !(-180.0..=180.0).contains(&l.lon) {
                 return fail("緯度は ±90°、経度は ±180° の範囲です");
+            }
+            if !(-24.0..=24.0).contains(&l.sun.decl_deg) || !(l.sun.t0 >= 0.0 && l.sun.t0 < l.sun.t1 && l.sun.t1 <= 24.0) {
+                return fail("赤緯は ±24°、計算時間は 0 ≦ 開始 < 終了 ≦ 24 時の範囲です");
             }
             let msg = format!(
                 "与条件を更新: {} ・ 真北 {:.1}° ・ 地盤面 {:.2} m",
@@ -193,6 +203,54 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
             cx.set(id, l)?;
             view(msg)
         }
+        "env.lot.divide" => {
+            let (id, mut l) = the_lot(cx)?;
+            if let Some(i) = num(cx, "delete") {
+                let i = (i as usize).saturating_sub(1);
+                if i >= l.dividers.len() {
+                    return fail("その番号の分割線がありません");
+                }
+                l.dividers.remove(i);
+            } else {
+                let (Some(x0), Some(y0), Some(x1), Some(y1)) = (num(cx, "x0"), num(cx, "y0"), num(cx, "x1"), num(cx, "y1"))
+                else {
+                    return fail("x0, y0, x1, y1(分割線が通る 2 点 m)か delete(消す分割線の番号)が必要です");
+                };
+                if (x1 - x0).hypot(y1 - y0) < 0.01 {
+                    return fail("2 点が近すぎます");
+                }
+                if l.dividers.len() >= 20 {
+                    return fail("分割線は 20 本までです");
+                }
+                l.dividers.push([[x0, y0], [x1, y1]]);
+            }
+            let (nd, nr) = (l.dividers.len(), ads::zone_regions(&l).len());
+            cx.set(id, l)?;
+            view(format!("分割線 {nd} 本 → 領域 {nr}(領域の表で用途地域と地盤面を設定)"))
+        }
+        "env.lot.region" => {
+            let (id, mut l) = the_lot(cx)?;
+            let i = index(cx, "region", ads::zone_regions(&l).len())?;
+            let (mut zone, mut ground) = (text(cx, "zone"), num(cx, "ground"));
+            if let (Some(f), Some(v)) = (text(cx, "field"), cx.args().get("value")) {
+                match f.as_str() {
+                    "zone" => zone = v.as_str().map(String::from),
+                    "ground" => ground = v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())),
+                    _ => return fail(format!("{f} は直せません")),
+                }
+            }
+            if zone.is_none() && ground.is_none() {
+                return fail("zone(用途地域)か ground(地盤面高 m)が必要です");
+            }
+            ads::set_region(&mut l, i, zone, ground);
+            let (z, g) = ads::attr_at(&l, {
+                let c = &ads::zone_regions(&l)[i];
+                [c.iter().map(|p| p[0]).sum::<f64>() / c.len() as f64, c.iter().map(|p| p[1]).sum::<f64>() / c.len() as f64]
+            });
+            cx.set(id, l)?;
+            view(format!("領域 {}: {z}・地盤面 {g:.2} m", i + 1))
+        }
+        "env.ads.book" => crate::ads_book::call(cx),
         "env.lot.chamfer" => {
             let (id, mut l) = the_lot(cx)?;
             let c = num(cx, "length").unwrap_or(2.0);
@@ -319,12 +377,13 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
         }
         "env.skyrate" => {
             let Some((_, rows)) = ads::sky_all(cx.doc()) else {
-                return fail("道路の算定領域がありません(境界線条件で道路と幅員を設定してください)");
+                return fail("道路の算定領域がありません(境界線条件で道路(幅員)か隣地を設定してください)");
             };
             let bad = rows.iter().filter(|r| !r.ok()).count();
-            let min = rows.iter().map(|r| r.diff()).fold(f64::MAX, f64::min);
+            let min = rows.iter().map(|r| r.diff().min(r.diff2())).fold(f64::MAX, f64::min);
+            let by = |k: &str| rows.iter().filter(|r| r.kind == k).count();
             Ok(
-                json!({"message": format!("天空率 {} 点: {}(最小の差 {:+.2} %)", rows.len(), if bad == 0 { "すべて適合".to_string() } else { format!("{bad} 点が不適合") }, min * 100.0),
+                json!({"message": format!("天空率 {} 点(道路 {}・隣地 {}・北側 {}): {}(最小の差 {:+.2} %)", rows.len(), by("道路"), by("隣地"), by("北側"), if bad == 0 { "すべて適合".to_string() } else { format!("{bad} 点が不適合") }, min * 100.0),
                 "view": "env:skyrate", "points": rows.len(), "ng": bad, "min_diff": min, "ok": bad == 0}),
             )
         }

@@ -5,7 +5,6 @@ use daidalos_core::components::Kind;
 use daidalos_testkit::{Line, Size};
 
 use crate::Site;
-use crate::sun;
 
 pub type P2 = [f64; 2];
 
@@ -236,31 +235,24 @@ pub fn bbox(p: &[P2]) -> (P2, P2) {
     (lo, hi)
 }
 
-/// 冬至日の 8〜16 時の等時間日影。規制がない用途地域でも日影時間は求める(判定だけ対象外)
-pub fn isochrone(site: &Site, b: &Building, cell: f64) -> Iso {
-    isochrone_multi(site, b, std::slice::from_ref(b), cell)
+/// 日影規制領域 1 つ(真北上の座標の凸多角形)。`reg` が None なら規制なし。`dground` は平均地盤面との高低差 m
+#[derive(Clone, Debug, PartialEq)]
+pub struct ZoneCell {
+    pub poly: Vec<P2>,
+    pub reg: Option<Reg>,
+    pub dground: f64,
 }
 
-/// 複数の建物ブロックの等時間日影。`b` は全体の外形(凸包・最高の高さ)で、日影はブロックごとの影の和
-pub fn isochrone_multi(site: &Site, b: &Building, bs: &[Building], cell: f64) -> Iso {
-    let reg = effective(site).unwrap_or(Reg {
-        plane: 4.0,
-        l5: 4.0,
-        l10: 2.5,
-        min_h: 0.0,
-    });
-    let target = regulation(&site.zone).is_some() && b.height > reg.min_h;
-    let poly = site_polygon(site, b);
-    let (lo, hi) = bbox(&poly);
-    let origin = [lo[0] - MARGIN, lo[1] - MARGIN];
-    let nx = ((hi[0] - lo[0] + 2.0 * MARGIN) / cell).ceil() as usize;
-    let ny = ((hi[1] - lo[1] + 2.0 * MARGIN) / cell).ceil() as usize;
-    let n = ((T1 - T0) * 60.0 / STEP_MIN).round() as usize;
+/// 日照条件の時間範囲で、測定面 `plane` の上の日影時間(h)を格子ごとに数える
+fn hours_grid(site: &Site, bs: &[Building], plane: f64, origin: P2, n: [usize; 2], cell: f64) -> Vec<f32> {
+    let [nx, ny] = n;
+    let c = site.sun;
+    let steps = ((c.t1 - c.t0).max(0.0) * 60.0 / STEP_MIN).round() as usize;
     let mut hours = vec![0f32; nx * ny];
-    for s in 0..n {
-        let t = T0 + (s as f64 + 0.5) * STEP_MIN / 60.0;
-        let sun = sun::direction(site.lat, sun::WINTER_SOLSTICE_DECL, t);
-        let shs: Vec<Vec<P2>> = bs.iter().filter_map(|x| shadow_polygon(x, reg.plane, sun)).collect();
+    for s in 0..steps {
+        let t = c.t0 + (s as f64 + 0.5) * STEP_MIN / 60.0;
+        let sun = c.dir(site.lat, site.lon, t);
+        let shs: Vec<Vec<P2>> = bs.iter().filter_map(|x| shadow_polygon(x, plane, sun)).collect();
         if shs.is_empty() {
             continue;
         }
@@ -280,35 +272,113 @@ pub fn isochrone_multi(site: &Site, b: &Building, bs: &[Building], cell: f64) ->
             }
         }
     }
+    hours
+}
+
+/// 冬至日の 8〜16 時の等時間日影。規制がない用途地域でも日影時間は求める(判定だけ対象外)
+pub fn isochrone(site: &Site, b: &Building, cell: f64) -> Iso {
+    isochrone_multi(site, b, std::slice::from_ref(b), cell)
+}
+
+/// 複数の建物ブロックの等時間日影。`b` は全体の外形(凸包・最高の高さ)で、日影はブロックごとの影の和
+pub fn isochrone_multi(site: &Site, b: &Building, bs: &[Building], cell: f64) -> Iso {
+    isochrone_zoned(site, b, bs, &[], cell)
+}
+
+/// 日影規制領域 `zones`(空なら敷地の用途地域だけ)ごとに、測定面の高さ・規制時間を変えた等時間日影。
+/// 判定は領域ごとの規制で行い、規制に最も近い(超過が最大の)格子を `max5`・`max10` と `reg` に残す
+pub fn isochrone_zoned(site: &Site, b: &Building, bs: &[Building], zones: &[ZoneCell], cell: f64) -> Iso {
+    let base = effective(site).unwrap_or(Reg {
+        plane: 4.0,
+        l5: 4.0,
+        l10: 2.5,
+        min_h: 0.0,
+    });
+    let base_target = regulation(&site.zone).is_some() && b.height > base.min_h;
+    let poly = site_polygon(site, b);
+    let (lo, hi) = bbox(&poly);
+    let origin = [lo[0] - MARGIN, lo[1] - MARGIN];
+    let nx = ((hi[0] - lo[0] + 2.0 * MARGIN) / cell).ceil() as usize;
+    let ny = ((hi[1] - lo[1] + 2.0 * MARGIN) / cell).ceil() as usize;
+    // 格子ごとの (領域の規制 or 敷地の既定, 規制の対象か, 測定面)
+    let at = |p: P2| -> (Reg, bool, f64) {
+        match zones.iter().find(|z| inside(&z.poly, p)) {
+            Some(z) => match z.reg {
+                Some(r) => (r, b.height > r.min_h, r.plane + z.dground),
+                None => (base, false, base.plane + z.dground),
+            },
+            None => (base, base_target, base.plane),
+        }
+    };
+    let n = nx * ny;
+    let info: Vec<(Reg, bool, f64)> = (0..n)
+        .map(|i| at([origin[0] + ((i % nx) as f64 + 0.5) * cell, origin[1] + ((i / nx) as f64 + 0.5) * cell]))
+        .collect();
+    // 測定面の高さごとに日影時間の格子を作り、格子ごとに自分の測定面のものを取る
+    let mut planes: Vec<f64> = Vec::new();
+    for (_, _, pl) in &info {
+        if !planes.iter().any(|q| (q - pl).abs() < 1e-9) {
+            planes.push(*pl);
+        }
+    }
+    let grids: Vec<Vec<f32>> = planes
+        .iter()
+        .map(|pl| hours_grid(site, bs, *pl, origin, [nx, ny], cell))
+        .collect();
+    let hours: Vec<f32> = (0..n)
+        .map(|i| {
+            let k = planes.iter().position(|q| (q - info[i].2).abs() < 1e-9).unwrap_or(0);
+            grids[k][i]
+        })
+        .collect();
+    let target = if zones.is_empty() {
+        base_target
+    } else {
+        info.iter().any(|x| x.1)
+    };
     let mut iso = Iso {
         origin,
         nx,
         ny,
         cell,
         hours,
-        reg,
+        reg: base,
         target,
         max5: 0.0,
         max10: 0.0,
     };
+    // (最大の日影時間, 規制時間, 超過の最大) 判定対象の格子だけを比べる。対象がなければ全格子の最大
+    let (mut w5, mut w10) = ((0.0f64, base.l5, f64::MIN), (0.0f64, base.l10, f64::MIN));
+    let (mut a5, mut a10) = (0.0f64, 0.0f64);
     for iy in 0..ny {
         for ix in 0..nx {
             let d = dist_outside(&poly, iso.centre(ix, iy));
             let h = iso.at(ix, iy);
-            if d > 10.0 {
-                iso.max10 = iso.max10.max(h);
+            let (r, judged, _) = info[iy * nx + ix];
+            let (all, w, lim) = if d > 10.0 {
+                (&mut a10, &mut w10, r.l10)
             } else if d > 5.0 {
-                iso.max5 = iso.max5.max(h);
+                (&mut a5, &mut w5, r.l5)
+            } else {
+                continue;
+            };
+            *all = all.max(h);
+            if judged && h - lim > w.2 {
+                *w = (h, lim, h - lim);
             }
         }
     }
+    iso.max5 = if w5.2 > f64::MIN { w5.0 } else { a5 };
+    iso.max10 = if w10.2 > f64::MIN { w10.0 } else { a10 };
+    iso.reg.l5 = w5.1;
+    iso.reg.l10 = w10.1;
     iso
 }
 
 /// 時刻ごとの日影の外形(真太陽時 `hour`)
 pub fn shadow_at(site: &Site, b: &Building, hour: f64) -> Option<Vec<P2>> {
     let reg = effective(site).map_or(4.0, |r| r.plane);
-    shadow_polygon(b, reg, sun::direction(site.lat, sun::WINTER_SOLSTICE_DECL, hour))
+    shadow_polygon(b, reg, site.sun.dir(site.lat, site.lon, hour))
 }
 
 /// 光線 `p + t d`(t ≥ 0)が、凸多角形の柱(高さ 0〜h)に当たるか(Cyrus–Beck)
@@ -365,6 +435,7 @@ pub fn sky_samples<'a>(b: &'a Building, p: [f64; 3]) -> impl Iterator<Item = (f6
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sun;
 
     fn rect() -> Building {
         Building {
@@ -426,5 +497,45 @@ mod tests {
         assert!(near < far - 0.1 && near > 0.3, "{near}");
         let inside = sky_ratio(&rect(), [0.0, 0.0, 1.5]);
         assert!(inside < 0.01, "{inside}");
+    }
+
+    fn world(reg: Option<Reg>, dground: f64) -> Vec<ZoneCell> {
+        vec![ZoneCell {
+            poly: vec![[-500.0, -500.0], [500.0, -500.0], [500.0, 500.0], [-500.0, 500.0]],
+            reg,
+            dground,
+        }]
+    }
+
+    #[test]
+    fn 日照条件の時間範囲を狭めると日影時間は短くなる() {
+        let full = isochrone(&site(), &rect(), 2.0);
+        let mut s = site();
+        s.sun.t0 = 10.0;
+        s.sun.t1 = 14.0;
+        let part = isochrone(&s, &rect(), 2.0);
+        assert!(full.max5 > 4.0 && part.max5 <= 4.0 + 1e-3, "{} {}", full.max5, part.max5);
+    }
+
+    #[test]
+    fn 日影規制領域は領域ごとの規制で判定し_規制のない領域は対象外() {
+        let b = rect();
+        // 全域が規制なし → 判定の対象がない
+        let iso = isochrone_zoned(&site(), &b, std::slice::from_ref(&b), &world(None, 0.0), 2.0);
+        assert!(!iso.target && iso.ok5());
+        // 全域が第一種低層住居専用(測定面 1.5 m、5 m ライン 3 h)→ 12 m は対象(7 m 超)で超過
+        let low = regulation("第一種低層住居専用地域");
+        let iso = isochrone_zoned(&site(), &b, std::slice::from_ref(&b), &world(low, 0.0), 2.0);
+        assert!(iso.target && !iso.ok5());
+        assert_eq!(iso.reg.l5, 3.0);
+    }
+
+    #[test]
+    fn 領域の地盤面が高いと測定面が上がり_日影は短くなる() {
+        let b = rect();
+        let r = regulation("準工業地域");
+        let flat = isochrone_zoned(&site(), &b, std::slice::from_ref(&b), &world(r, 0.0), 2.0);
+        let high = isochrone_zoned(&site(), &b, std::slice::from_ref(&b), &world(r, 3.0), 2.0);
+        assert!(high.max5 < flat.max5, "{} {}", high.max5, flat.max5);
     }
 }
