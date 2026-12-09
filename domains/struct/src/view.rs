@@ -231,6 +231,9 @@ pub fn elevation(doc: &Document, view: &View, scale: f64) -> Drawing {
             if m.kind == Kind::Column { 1.6 } else { 1.2 } * mm,
         );
     }
+    if doc.query::<&Check>().iter().next().is_some() {
+        daidalos_view::ColorScale::ratio().legend(&mut d, [xmin - 9.0, zmin + 1.0], [1.0, 8.0], 2.2 * mm);
+    }
     let red = [0.85, 0.2, 0.2, 1.0];
     for (i, st, ms, axis) in &diag {
         let m = &fr.mem[*i];

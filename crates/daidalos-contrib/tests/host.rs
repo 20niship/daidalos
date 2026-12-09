@@ -60,7 +60,7 @@ fn mock_plugins_all_registered() {
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
     // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)+ M14 の dd.plant 6 + dd.rc 6 + qto.rules・core.project + plant.ifc_link・mep.fittings
-    assert_eq!(h.registry().len(), 233);
+    assert_eq!(h.registry().len(), 235);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -320,8 +320,8 @@ fn disabling_removes_contributions() {
     let mut h = Host::load(&roots());
     let n = h.registry().len();
     h.set_enabled("dd.struct", false).unwrap();
-    // dd.struct の 11 と、依存する acme.beam-opt の 2 つが消える
-    assert_eq!(h.registry().len(), n - 14);
+    // dd.struct の 13 と、依存する acme.beam-opt の 2 つが消える
+    assert_eq!(h.registry().len(), n - 16);
     assert!(h.registry().get("struct.beam").is_none());
     assert!(h.registry().get("acme.beam-opt.run").is_none());
     assert_eq!(
@@ -520,7 +520,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 222);
-    assert_eq!(h.registry().len(), 233 + 1000);
+    assert_eq!(h.registry().len(), 235 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");
