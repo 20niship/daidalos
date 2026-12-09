@@ -67,6 +67,11 @@ fn insert(nodes: &mut Vec<Build>, at: usize, p: ([f64; 3], [u8; 3])) {
 
 /// 点群を八分木のファイルに書く。戻り値は節点数
 pub fn write(c: &Cloud, path: &str) -> Result<usize, String> {
+    write_with(c, path, &mut |_| true)
+}
+
+/// 進捗(0〜1)を `prog` に知らせながら書く。`prog` が偽を返したら中止して `Err("キャンセルしました")`
+pub fn write_with(c: &Cloud, path: &str, prog: &mut dyn FnMut(f32) -> bool) -> Result<usize, String> {
     let (lo, hi) = c.bounds();
     let size = (0..3).map(|k| hi[k] - lo[k]).fold(1e-6, f64::max) * 1.0001;
     let mut nodes = vec![Build {
@@ -82,7 +87,11 @@ pub fn write(c: &Cloud, path: &str) -> Result<usize, String> {
         cells: HashSet::new(),
         kids: [None; 8],
     }];
+    let step = (c.pts.len() / 50).max(1);
     for (i, p) in c.pts.iter().enumerate() {
+        if i % step == 0 && !prog(i as f32 / c.pts.len() as f32 * 0.9) {
+            return Err("キャンセルしました".into());
+        }
         insert(&mut nodes, 0, (*p, c.rgb.get(i).copied().unwrap_or([180, 180, 190])));
     }
     let mut off = 0u64;

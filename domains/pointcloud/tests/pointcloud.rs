@@ -137,3 +137,42 @@ fn 表示設定は色モード_標高クリップ_領域で平面図の点を変
         .is_err()
     );
 }
+
+#[test]
+fn 百万点超の変換は数秒で終わり_キャンセルでき_再利用される() {
+    let dir = std::env::temp_dir().join("dd_pc_big");
+    let _ = std::fs::create_dir_all(&dir);
+    let mut c = Cloud::default();
+    let n = 1_200_000usize;
+    for i in 0..n {
+        let t = i as f64;
+        c.pts.push([
+            (t * 0.618).fract() * 50.0,
+            (t * 0.414).fract() * 50.0,
+            (t * 0.732).fract() * 5.0,
+        ]);
+        c.rgb.push([(i % 256) as u8, 100, 100]);
+    }
+    let las = dir.join("big.las");
+    io::write_las(&c, las.to_str().unwrap()).unwrap();
+    let p = las.to_str().unwrap();
+    // キャンセル
+    let mut k = 0;
+    let r = prepare(p, &mut |_| {
+        k += 1;
+        k < 3
+    });
+    assert!(r.is_err());
+    // 本番(時間を測る)と、再利用
+    let t = std::time::Instant::now();
+    let (r, rgb) = prepare(p, &mut |_| true).unwrap();
+    let first = t.elapsed();
+    assert_eq!(r.count, n as u64);
+    assert!(rgb);
+    let t = std::time::Instant::now();
+    prepare(p, &mut |_| true).unwrap();
+    let second = t.elapsed();
+    eprintln!("1.2M 点: 初回 {first:?} / 再利用 {second:?}");
+    assert!(first < std::time::Duration::from_secs(30));
+    assert!(second < first / 5 || second < std::time::Duration::from_millis(50));
+}

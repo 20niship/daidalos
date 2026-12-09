@@ -146,15 +146,66 @@ fn make_ref(c: &Cloud, source: &str, tol: f64) -> Result<PointCloud, CommandErro
     })
 }
 
+fn stamp(path: &str) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some((t, m.len()))
+}
+
+/// 読み込み + 八分木への変換(重い処理。別スレッドから呼べる)。同じファイルの変換結果が残っていれば再利用する。
+/// `prog` は進捗(0〜1)を受け、偽を返すとキャンセル。戻り値の bool は色の有無
+pub fn prepare(path: &str, prog: &mut dyn FnMut(f32) -> bool) -> Result<(PointCloud, bool), String> {
+    let stem = std::path::Path::new(path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("cloud");
+    let oct = pc_dir().join(format!("{stem}.ddoct")).to_string_lossy().to_string();
+    let meta = format!("{oct}.json");
+    let st = stamp(path);
+    if let Some(v) = std::fs::read(&meta)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<(PointCloud, bool, Option<(u64, u64)>)>(&b).ok())
+        && v.2 == st
+        && v.0.source == path
+        && std::path::Path::new(&oct).exists()
+    {
+        prog(1.0);
+        return Ok((v.0, v.1));
+    }
+    if !prog(0.02) {
+        return Err("キャンセルしました".into());
+    }
+    let c = io::read(path)?;
+    if c.pts.is_empty() {
+        return Err("点が 0 件です".into());
+    }
+    if !prog(0.1) {
+        return Err("キャンセルしました".into());
+    }
+    octree::write_with(&c, &oct, &mut |v| prog(0.1 + v * 0.9))?;
+    let (min, max) = c.bounds();
+    let r = PointCloud {
+        source: path.into(),
+        octree: oct,
+        count: c.pts.len() as u64,
+        min,
+        max,
+        tol: 0.02,
+        heat: false,
+        display: Default::default(),
+    };
+    let rgb = !c.rgb.is_empty();
+    if let Ok(b) = serde_json::to_vec(&(&r, rgb, st)) {
+        let _ = std::fs::write(&meta, b);
+    }
+    Ok((r, rgb))
+}
+
 fn import(cx: &mut Exec) -> R {
     let Some(path) = text(cx, "path") else {
         return fail("path が必要です(ply・las)");
     };
-    let c = io::read(&path).map_err(CommandError::Failed)?;
-    if c.pts.is_empty() {
-        return fail("点が 0 件です");
-    }
-    let r = make_ref(&c, &path, 0.02)?;
+    let (r, rgb) = prepare(&path, &mut |_| true).map_err(CommandError::Failed)?;
     let name = text(cx, "name").unwrap_or_else(|| {
         format!(
             "点群 {}",
@@ -166,15 +217,16 @@ fn import(cx: &mut Exec) -> R {
     });
     let msg = format!(
         "{name}: {} 点を読み込み、八分木へ変換(範囲 {:.1}×{:.1}×{:.1} m、色{})",
-        c.pts.len(),
+        r.count,
         r.max[0] - r.min[0],
         r.max[1] - r.min[1],
         r.max[2] - r.min[2],
-        if c.rgb.is_empty() { "なし" } else { "あり" }
+        if rgb { "あり" } else { "なし" }
     );
+    let n = r.count;
     let id = cx.create(None, &name, "点群", None)?;
     cx.set(id, r)?;
-    Ok(json!({"message": msg, "id": id.0, "count": c.pts.len()}))
+    Ok(json!({"message": msg, "id": id.0, "count": n}))
 }
 
 /// 表示設定(`name` の点群。省略すると最新)。指定した項目だけ変える。`clear_z`・`clear_region` で制限を外す

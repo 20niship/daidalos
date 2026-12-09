@@ -53,6 +53,8 @@ pub struct IssuesUi {
     pub comment: String,
     pub path: String,
     pub msg: String,
+    /// 文書へ最後に保存した(または文書から読んだ)課題の JSON
+    pub stored: String,
 }
 
 pub fn dist3(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -297,7 +299,25 @@ impl Shell {
         draw(&self.iss.pts, false, egui::Color32::from_rgb(20, 150, 230), None, 0.0);
     }
 
+    /// 課題をプロジェクトの文書(.dai)と同期する。文書が変わっていれば(開く・Undo)読み直し、編集があれば(入力中でなければ)保存する
+    fn iss_sync(&mut self, ctx: &Context) {
+        let d = serde_json::to_string(&daidalos_io::bcf::stored_issues(&self.app.doc)).unwrap_or_default();
+        if d != self.iss.stored {
+            self.iss.issues = daidalos_io::bcf::stored_issues(&self.app.doc);
+            self.iss.sel = self.iss.sel.min(self.iss.issues.len().saturating_sub(1));
+            self.iss.stored = d;
+            return;
+        }
+        let cur = serde_json::to_string(&self.iss.issues).unwrap_or_default();
+        if cur != self.iss.stored && ctx.memory(|m| m.focused().is_none()) {
+            self.iss.stored = cur.clone();
+            self.run_args("io.issues.store", serde_json::json!({"json": cur}));
+            // 保存の通知で状態欄を上書きしない
+        }
+    }
+
     pub fn iss_dialogs(&mut self, ctx: &Context) {
+        self.iss_sync(ctx);
         if self.iss.measure {
             let mut open = true;
             egui::Window::new("計測")
@@ -543,6 +563,12 @@ impl Shell {
                 self.iss.path = arg.into();
             }
             v => return Err(format!("iss の動詞: {v}")),
+        }
+        // 台本では描画を待たずに保存する
+        let cur = serde_json::to_string(&self.iss.issues).unwrap_or_default();
+        if cur != self.iss.stored {
+            self.iss.stored = cur.clone();
+            self.run_args("io.issues.store", serde_json::json!({"json": cur}));
         }
         Ok(())
     }

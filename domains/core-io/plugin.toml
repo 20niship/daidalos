@@ -10,7 +10,7 @@ activation = ["onCommand:io.*", "onOpen:*.ifc", "onOpen:*.step"]
 
 [permissions]
 read = []
-write = ["Link", "LinkOf", "LinkLines", "ImportedMesh", "GeoRef"]
+write = ["Link", "LinkOf", "LinkLines", "ImportedMesh", "GeoRef", "IssueBook"]
 net = false
 fs = ["$user/import", "$user/export"]
 
@@ -583,6 +583,19 @@ yomi = "りんくをかんり"
 group = "交換"
 workspaces = ["*"]
 undo = false
+
+[[contributes.commands]]
+id = "io.issues.store"
+title = "課題をプロジェクトへ保存"
+yomi = "かだいをほぞん"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "json"
+type = "string"
+title = "課題(JSON)"
 
 [[contributes.commands]]
 id = "io.measure"

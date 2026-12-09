@@ -9,7 +9,7 @@ pub mod octree;
 pub mod synthetic;
 mod view;
 
-pub use cmd::{COMMANDS, Pointcloud, heat_color, pc_dir};
+pub use cmd::{COMMANDS, Pointcloud, heat_color, pc_dir, prepare};
 pub use view::{panel, plan_items};
 
 use daidalos_core::bevy_ecs::component::Component;

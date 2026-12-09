@@ -540,6 +540,20 @@ fn links_load_unload_reload_and_undo() {
     .unwrap();
     let g = link::georef(&doc).unwrap().1;
     assert_eq!((g.epsg, g.survey[0], g.base[1]), (6671, 100.0, 5.0));
+    // 課題の保存(.dai に入る component)。Undo で戻る
+    let iss = vec![daidalos_io::bcf::Issue {
+        title: "保存する課題".into(),
+        ..Default::default()
+    }];
+    run(
+        &mut doc,
+        "io.issues.store",
+        json!({"json": serde_json::to_string(&iss).unwrap()}),
+    )
+    .unwrap();
+    assert_eq!(daidalos_io::bcf::stored_issues(&doc), iss);
+    assert!(doc.undo());
+    assert!(daidalos_io::bcf::stored_issues(&doc).is_empty());
     // 削除し、Undo で戻る
     run(&mut doc, "io.link.remove", json!({"name": "l.dxf"})).unwrap();
     assert_eq!(doc.query::<&link::LinkLines>().iter().count(), 0);

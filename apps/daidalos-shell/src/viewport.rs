@@ -411,7 +411,7 @@ impl Shell {
                 }
                 if let Input::Down(Button::Left, x, y) = i
                     && self.iss.measure
-                    && let Some(w) = self.app.world_at([x, y]).or_else(|| self.world_at(x, y))
+                    && let Some(w) = self.world_at(x, y)
                 {
                     self.measure_click(w);
                     continue;
@@ -501,7 +501,7 @@ impl Shell {
             );
         }
         r2.and_then(inside)?;
-        self.app.sheet.map(|s| viewgeom::plan_point(&s, SCALE, x, y))
+        self.app.sheet.map(|s| viewgeom::plan_point(&s, x, y))
     }
 
     /// 右端の縦ツール(`.navbar`: 全体表示・選択にズーム・ズーム ±)

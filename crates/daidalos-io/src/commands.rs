@@ -12,7 +12,8 @@ use daidalos_view::ViewState;
 use serde_json::{Value, json};
 
 /// 実装しているコマンド
-pub const COMMANDS: [&str; 16] = [
+pub const COMMANDS: [&str; 17] = [
+    "io.issues.store",
     "io.link",
     "io.link.reload",
     "io.link.unload",
@@ -337,7 +338,7 @@ impl Handler for Io {
         if !COMMANDS.contains(&command) {
             return Err(CommandError::NotImplemented(command.into()));
         }
-        if command.starts_with("io.link") || command == "io.coords" {
+        if command.starts_with("io.link") || command == "io.coords" || command == "io.issues.store" {
             return crate::link_cmd::call(command, cx);
         }
         self.run(command, cx.doc(), cx.args(), None)
