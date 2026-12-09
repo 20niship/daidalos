@@ -1,5 +1,5 @@
 # 構造: 荷重ケースを4つに増やして解析 → 3D に変形図(倍率つき・荷重ケース選択)を重ねる
-# DAIDALOS_SHOTS_STEPS=new:factory,ws:struct,run:examples/gui/render_5.txt,dlg:cmap
+# DAIDALOS_SHOTS_STEPS=new:factory,ws:struct,run:examples/gui/render_5.txt,layout:3d,dlg:cmap
 cmd struct.frame {"preset": "標準+終局(1.25G+1.5P)"}
 waitjob
 cmd struct.check

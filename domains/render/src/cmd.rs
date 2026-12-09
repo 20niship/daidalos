@@ -345,10 +345,23 @@ impl Render {
         )?;
         let (sid, mut s) = ensure_settings(cx)?;
         s.active = name.clone();
-        cx.set(sid, s)?;
+        cx.set(sid, s.clone())?;
         // ビュー一覧(プロジェクトブラウザ)に出る保存ビューも作る
         let vid = cx.create(None, &name, "ビュー", None)?;
-        cx.set(vid, camera_view(pos, target, focal))?;
+        let mut vw = camera_view(pos, target, focal);
+        // 保存ビューにレンダー設定(解像度・日時・照明・背景・露出)を持たせる
+        let r = &mut vw.ext.render;
+        r.width = s.width as u32;
+        r.height = s.height as u32;
+        r.exposure = s.exposure;
+        (r.month, r.day, r.hour, r.lat, r.lon) = (s.month, s.day, s.hour, s.lat, s.lon);
+        if !s.lighting.is_empty() {
+            r.lighting = s.lighting.clone();
+        }
+        if !s.background.is_empty() {
+            r.background = s.background.clone();
+        }
+        cx.set(vid, vw)?;
         Ok(json!({"message": format!("カメラ {name}({focal:.0} mm)を追加"), "view": "rd:render", "id": id.0}))
     }
 
