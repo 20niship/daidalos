@@ -84,6 +84,7 @@ acadrust = "0.6.9"
 rvt = "0.27.0"
 cfb = "0.16.0"
 # OS のファイルダイアログ(XDG ポータル。GTK に依存しない)
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 

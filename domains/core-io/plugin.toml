@@ -584,6 +584,30 @@ group = "交換"
 workspaces = ["*"]
 undo = false
 
+[[contributes.commands]]
+id = "io.measure"
+title = "計測(距離・角度・面積)"
+yomi = "けいそく"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
+id = "io.issues"
+title = "課題(Issues / BCF)"
+yomi = "かだい"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.menus]]
+command = "io.measure"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.issues"
+at = "ribbon/*/交換"
+
 [[contributes.menus]]
 command = "io.ifc"
 at = "ribbon/*/交換"
