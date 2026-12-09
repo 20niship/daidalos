@@ -13,7 +13,7 @@ fn esc(s: &str) -> String {
 }
 
 /// 2 本の接線(点と向き)の交点
-fn cross(p: [f64; 2], a: f64, q: [f64; 2], b: f64) -> [f64; 2] {
+pub(crate) fn cross(p: [f64; 2], a: f64, q: [f64; 2], b: f64) -> [f64; 2] {
     let (d1, d2) = ([a.cos(), a.sin()], [b.cos(), b.sin()]);
     let det = d1[0] * -d2[1] + d1[1] * d2[0];
     if det.abs() < 1e-9 {

@@ -3,7 +3,9 @@
 
 pub mod align;
 mod cmd;
+mod item;
 pub mod landxml;
+mod layout;
 mod qty;
 pub mod section;
 pub mod sheets;
@@ -13,6 +15,7 @@ mod view;
 pub mod works;
 
 pub use cmd::{COMMANDS, Civil, civil};
+pub use item::item_view;
 pub use sheets::{KINDS as SHEET_KINDS, build as sheet_of};
 pub use view::{panel, sheet};
 pub use works::{Bridge, Culvert, Lamp, RetWall};
@@ -122,7 +125,7 @@ pub fn register(doc: &mut Document) {
 }
 
 /// 一番新しい(ID が最大の)要素の値。同じ名前で作り直すと新しいほうが効く
-fn latest<T: daidalos_core::Data + Clone>(doc: &Document) -> Option<(ElementId, T)> {
+pub(crate) fn latest<T: daidalos_core::Data + Clone>(doc: &Document) -> Option<(ElementId, T)> {
     doc.query::<(&ElementId, &T)>()
         .iter()
         .max_by_key(|x| *x.0)

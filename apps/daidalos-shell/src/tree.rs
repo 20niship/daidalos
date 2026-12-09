@@ -13,6 +13,10 @@ pub struct Node {
     pub id: Option<ElementId>,
     /// ビュー・ビューテンプレートの要素(ダブルクリック・右クリック・ドラッグの対象)
     pub vref: Option<VRef>,
+    /// クリックで実行するコマンド(`ID` か `ID {JSON}`)。Prospector のサンプルラインなど
+    pub cmd: Option<String>,
+    /// 右クリックメニュー(表示名, コマンド)
+    pub menu: Vec<(String, String)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,16 +82,18 @@ fn view_nodes(doc: &Document) -> Vec<Node> {
     out
 }
 
-fn node(label: impl Into<String>, children: Vec<Node>) -> Node {
+pub(crate) fn node(label: impl Into<String>, children: Vec<Node>) -> Node {
     Node {
         label: label.into(),
         children,
         id: None,
         vref: None,
+        cmd: None,
+        menu: vec![],
     }
 }
 
-fn leaf(label: impl Into<String>, id: ElementId) -> Node {
+pub(crate) fn leaf(label: impl Into<String>, id: ElementId) -> Node {
     Node {
         id: Some(id),
         ..node(label, vec![])
