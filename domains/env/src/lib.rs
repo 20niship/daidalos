@@ -1,6 +1,9 @@
 //! 環境 `dd.env`: 太陽位置、冬至の日影図・等時間日影図と規制の判定、天空率、日射量と太陽光の設置可能量、省エネ(BEI)の入力集計、日影図の PDF。
 //! 日影は建物の形(壁)から表示のたびに計算する(結果は形と敷地のハッシュでキャッシュ)ので、建物が変わると自動で再計算される。
 
+pub mod ads;
+mod ads_cmd;
+mod ads_view;
 mod cmd;
 pub mod pdf;
 mod shadow;
@@ -50,6 +53,12 @@ fn clearness() -> f64 {
 pub fn register(doc: &mut Document) {
     doc.register::<Site>(ComponentInfo::new("Site", PLUGIN))
         .expect("環境の component は重複しない");
+    doc.register::<ads::Lot>(ComponentInfo::new("Lot", PLUGIN))
+        .expect("重複しない");
+    doc.register::<ads::Block>(ComponentInfo::new("Block", PLUGIN))
+        .expect("重複しない");
+    doc.register::<ads::Trace>(ComponentInfo::new("Trace", PLUGIN))
+        .expect("重複しない");
 }
 
 /// 敷地の要素(なければ None)
@@ -62,6 +71,20 @@ pub fn site(doc: &Document) -> Option<(ElementId, Site)> {
 
 /// 敷地の設定(なければ東京の準工業地域の既定)
 pub fn site_or_default(doc: &Document) -> Site {
+    let mut s = site_base(doc);
+    // 与条件(Lot)があれば、緯度経度・用途地域・敷地境界(真北上の座標)はそちらを使う
+    if let Some((_, l)) = ads::lot(doc) {
+        s.lat = l.lat;
+        s.lon = l.lon;
+        s.zone = l.zone.clone();
+        if l.boundary.len() >= 3 {
+            s.boundary = l.boundary.iter().map(|p| ads::to_true(*p, l.north)).collect();
+        }
+    }
+    s
+}
+
+fn site_base(doc: &Document) -> Site {
     site(doc).map(|s| s.1).unwrap_or(Site {
         lat: 35.68,
         lon: 139.77,
@@ -81,16 +104,27 @@ pub fn site_or_default(doc: &Document) -> Site {
 pub fn analysis(doc: &Document) -> Option<(Site, Building, std::sync::Arc<Iso>)> {
     use std::sync::{Arc, Mutex};
     static CACHE: Mutex<Option<(String, Arc<Iso>)>> = Mutex::new(None);
-    let b = building(doc)?;
+    let mut bs = ads::shade_buildings(doc);
+    let b = match bs.len() {
+        0 => {
+            let b = building(doc)?;
+            bs.push(b.clone());
+            b
+        }
+        _ => Building {
+            hull: shadow::hull(bs.iter().flat_map(|x| x.hull.clone()).collect()),
+            height: bs.iter().map(|x| x.height).fold(0.0, f64::max),
+        },
+    };
     let s = site_or_default(doc);
-    let key = format!("{s:?}{b:?}");
+    let key = format!("{s:?}{bs:?}");
     let mut c = CACHE.lock().expect("lock");
     if let Some((k, iso)) = c.as_ref()
         && *k == key
     {
         return Some((s, b, iso.clone()));
     }
-    let iso = Arc::new(isochrone(&s, &b, 2.0));
+    let iso = Arc::new(shadow::isochrone_multi(&s, &b, &bs, 2.0));
     *c = Some((key, iso.clone()));
     Some((s, b, iso))
 }

@@ -2135,9 +2135,13 @@ impl App {
                             || k.starts_with("plant:")
                     }) =>
                     {
-                        self.sheet_kind = v["view"].as_str().map(String::from);
+                        let kind = v["view"].as_str().map(String::from);
+                        // 同じ図のまま作図(敷地入力など)を続けるときは、表示位置を動かさない
+                        if self.sheet_kind != kind {
+                            self.sheet = None;
+                        }
+                        self.sheet_kind = kind;
                         self.invalidate_plan();
-                        self.sheet = None;
                     }
                     _ if v.get("view").and_then(|x| x.as_str()).is_some() => {
                         let k = v["view"].as_str().expect("確認済み");

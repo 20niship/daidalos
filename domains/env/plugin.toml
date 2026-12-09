@@ -10,7 +10,7 @@ activation = ["onWorkspace:env", "onCommand:env.*"]
 
 [permissions]
 read = ["Kind", "Line", "Size", "HvacLoad", "Circuit"]
-write = ["Site"]
+write = ["Site", "Lot", "Block", "Trace"]
 net = false
 fs = []
 
@@ -217,3 +217,407 @@ at = "ribbon/env/省エネ"
 [[contributes.menus]]
 command = "env.report"
 at = "ribbon/env/出力"
+
+[[contributes.commands]]
+id = "env.lot.point"
+title = "敷地を入力"
+yomi = "しきちをにゅうりょく"
+group = "与条件"
+workspaces = ["env"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "x0 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "y0 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "x1 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "y1 m"
+description = ""
+
+[[contributes.commands]]
+id = "env.lot.set"
+title = "与条件を設定"
+yomi = "よじょうけんをせってい"
+group = "与条件"
+workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "zone"
+type = "string"
+title = "用途地域"
+description = "第一種住居地域 など"
+
+[[contributes.commands.args]]
+name = "district"
+type = "string"
+title = "高度地区"
+description = "なし・第一種・第二種・第三種"
+
+[[contributes.commands.args]]
+name = "north"
+type = "number"
+title = "真北 °"
+description = "真北が図面の上から反時計回りに何度か"
+
+[[contributes.commands.args]]
+name = "ground"
+type = "number"
+title = "地盤面高 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "city"
+type = "string"
+title = "都市"
+description = "東京都・大阪府・愛知県・北海道・宮城県・福岡県・広島県・沖縄県。緯度経度が入る"
+
+[[contributes.commands.args]]
+name = "lat"
+type = "number"
+title = "北緯 °"
+description = ""
+
+[[contributes.commands.args]]
+name = "lon"
+type = "number"
+title = "東経 °"
+description = ""
+
+[[contributes.commands.args]]
+name = "boundary"
+type = "string"
+title = "敷地境界"
+description = "x,y;x,y;…(3 点以上)"
+
+[[contributes.commands.args]]
+name = "field"
+type = "string"
+title = "項目(表のセル編集用)"
+description = ""
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値(表のセル編集用)"
+description = ""
+
+[[contributes.commands]]
+id = "env.lot.edge"
+title = "境界線条件"
+yomi = "きょうかいせんじょうけん"
+group = "与条件"
+workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "edge"
+type = "number"
+title = "境界線の番号"
+description = "1 始まり"
+required = true
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種別"
+description = "道路・隣地・隅切"
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "道路幅員 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ m"
+description = ""
+
+[[contributes.commands.args]]
+name = "field"
+type = "string"
+title = "項目(表のセル編集用)"
+description = ""
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値(表のセル編集用)"
+description = ""
+
+[[contributes.commands]]
+id = "env.lot.chamfer"
+title = "隅切(みなし敷地)"
+yomi = "すみきり"
+group = "与条件"
+workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "vertex"
+type = "number"
+title = "頂点の番号"
+description = "省略すると道路が 2 辺続く角すべて"
+
+[[contributes.commands.args]]
+name = "length"
+type = "number"
+title = "隅切の長さ m"
+description = ""
+default = 2.0
+
+[[contributes.commands]]
+id = "env.lot.clear"
+title = "敷地・下図を消す"
+yomi = "しきちをけす"
+group = "与条件"
+workspaces = ["env"]
+
+[[contributes.commands]]
+id = "env.lot.dxf"
+title = "DXF を下図に取り込む"
+yomi = "でぃーえっくすをしたずに"
+group = "与条件"
+workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "DXF ファイル"
+description = ""
+required = true
+
+[[contributes.commands.args]]
+name = "unit"
+type = "number"
+title = "単位 → m"
+description = "mm の図面は 0.001"
+default = 1.0
+
+[[contributes.commands]]
+id = "env.block.rect"
+title = "ブロックを作図(矩形)"
+yomi = "ぶろっくをさくず"
+group = "建物"
+workspaces = ["env"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "x0 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "y0 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "x1 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "y1 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "floors"
+type = "number"
+title = "階数"
+description = ""
+option = true
+default = 3.0
+
+[[contributes.commands.args]]
+name = "floor_h"
+type = "number"
+title = "階高 m"
+description = ""
+option = true
+default = 3.0
+
+[[contributes.commands.args]]
+name = "top"
+type = "number"
+title = "絶対高 m(0 なら階数×階高)"
+description = ""
+option = true
+default = 0.0
+
+[[contributes.commands]]
+id = "env.block.set"
+title = "ブロックを編集"
+yomi = "ぶろっくをへんしゅう"
+group = "建物"
+workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "block"
+type = "number"
+title = "ブロックの番号"
+description = "1 始まり"
+required = true
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+description = "建物・中空"
+
+[[contributes.commands.args]]
+name = "floors"
+type = "number"
+title = "階数"
+description = ""
+
+[[contributes.commands.args]]
+name = "floor_h"
+type = "number"
+title = "階高 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "top"
+type = "number"
+title = "絶対高 m"
+description = ""
+
+[[contributes.commands.args]]
+name = "base"
+type = "number"
+title = "下面の高さ m"
+description = ""
+
+[[contributes.commands.args]]
+name = "slant"
+type = "string"
+title = "斜線の対象"
+description = "✔ か ✖"
+
+[[contributes.commands.args]]
+name = "shade"
+type = "string"
+title = "日影の対象"
+description = "✔ か ✖"
+
+[[contributes.commands.args]]
+name = "roof_slope"
+type = "number"
+title = "片流れの勾配"
+description = ""
+
+[[contributes.commands.args]]
+name = "roof_dir"
+type = "number"
+title = "昇る向き °"
+description = ""
+
+[[contributes.commands.args]]
+name = "field"
+type = "string"
+title = "項目(表のセル編集用)"
+description = ""
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値(表のセル編集用)"
+description = ""
+
+[[contributes.commands]]
+id = "env.block.delete"
+title = "ブロックを削除"
+yomi = "ぶろっくをさくじょ"
+group = "建物"
+workspaces = ["env"]
+
+[[contributes.commands.args]]
+name = "block"
+type = "number"
+title = "ブロックの番号"
+description = "1 始まり"
+required = true
+
+[[contributes.commands]]
+id = "env.skyrate"
+title = "天空率(一括計算)"
+yomi = "てんくうりつ いっかつけいさん"
+group = "天空率"
+workspaces = ["env"]
+
+[[contributes.tools]]
+command = "env.lot.point"
+points = 2
+args = ["x0", "y0", "x1", "y1"]
+chain = true
+
+[[contributes.tools]]
+command = "env.block.rect"
+points = 2
+args = ["x0", "y0", "x1", "y1"]
+
+[[contributes.snaps]]
+component = "Trace"
+start = "start"
+end = "end"
+
+[[contributes.menus]]
+command = "env.lot.point"
+at = "ribbon/env/与条件"
+
+[[contributes.menus]]
+command = "env.lot.dxf"
+at = "ribbon/env/与条件"
+
+[[contributes.menus]]
+command = "env.lot.chamfer"
+at = "ribbon/env/与条件"
+
+[[contributes.menus]]
+command = "env.block.rect"
+at = "ribbon/env/建物"
+
+[[contributes.menus]]
+command = "env.skyrate"
+at = "ribbon/env/天空率"
+
+[[contributes.menus]]
+command = "env.lot.set"
+at = "ribbon/env/与条件"
+
+[[contributes.menus]]
+command = "env.lot.edge"
+at = "ribbon/env/与条件"
+
+[[contributes.menus]]
+command = "env.lot.clear"
+at = "ribbon/env/与条件"
+
+[[contributes.menus]]
+command = "env.block.set"
+at = "ribbon/env/建物"
+
+[[contributes.menus]]
+command = "env.block.delete"
+at = "ribbon/env/建物"

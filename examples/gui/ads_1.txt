@@ -1,0 +1,20 @@
+# ADS 風の工程: 敷地入力(クリック) → 与条件 → 建物 → 日影 → 天空率の合否。環境ワークスペースで流す
+new empty
+cmd env.lot.point
+wclick 0 0
+wclick 12 0
+wclick 12 24
+wclick 0 24
+key Esc
+cmd env.lot.set {"zone":"第一種住居地域","north":0,"city":"東京都","ground":0}
+cmd env.lot.edge {"edge":1,"kind":"道路","width":6}
+cmd env.lot.edge {"edge":2,"kind":"隣地"}
+cmd env.block.rect
+wclick 1.5 2
+wclick 10.5 20
+key Esc
+cmd env.block.set {"block":1,"floors":3,"floor_h":3}
+cmd env.isochrone
+cmd env.skyrate
+cmd env.block.set {"block":1,"field":"top","value":"30"}
+cmd env.skyrate

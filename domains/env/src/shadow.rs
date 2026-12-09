@@ -238,6 +238,11 @@ pub fn bbox(p: &[P2]) -> (P2, P2) {
 
 /// 冬至日の 8〜16 時の等時間日影。規制がない用途地域でも日影時間は求める(判定だけ対象外)
 pub fn isochrone(site: &Site, b: &Building, cell: f64) -> Iso {
+    isochrone_multi(site, b, std::slice::from_ref(b), cell)
+}
+
+/// 複数の建物ブロックの等時間日影。`b` は全体の外形(凸包・最高の高さ)で、日影はブロックごとの影の和
+pub fn isochrone_multi(site: &Site, b: &Building, bs: &[Building], cell: f64) -> Iso {
     let reg = effective(site).unwrap_or(Reg {
         plane: 4.0,
         l5: 4.0,
@@ -255,10 +260,11 @@ pub fn isochrone(site: &Site, b: &Building, cell: f64) -> Iso {
     for s in 0..n {
         let t = T0 + (s as f64 + 0.5) * STEP_MIN / 60.0;
         let sun = sun::direction(site.lat, sun::WINTER_SOLSTICE_DECL, t);
-        let Some(sh) = shadow_polygon(b, reg.plane, sun) else {
+        let shs: Vec<Vec<P2>> = bs.iter().filter_map(|x| shadow_polygon(x, reg.plane, sun)).collect();
+        if shs.is_empty() {
             continue;
-        };
-        let (slo, shi) = bbox(&sh);
+        }
+        let (slo, shi) = bbox(&shs.concat());
         let ix = |v: f64, o: f64| (((v - o) / cell).floor().max(0.0)) as usize;
         let (x0, x1) = (ix(slo[0], origin[0]), (ix(shi[0], origin[0]) + 1).min(nx));
         let (y0, y1) = (ix(slo[1], origin[1]), (ix(shi[1], origin[1]) + 1).min(ny));
@@ -268,7 +274,7 @@ pub fn isochrone(site: &Site, b: &Building, cell: f64) -> Iso {
                     origin[0] + (ix as f64 + 0.5) * cell,
                     origin[1] + (iy as f64 + 0.5) * cell,
                 ];
-                if inside(&sh, p) {
+                if shs.iter().any(|sh| inside(sh, p)) {
                     hours[iy * nx + ix] += (STEP_MIN / 60.0) as f32;
                 }
             }
