@@ -128,3 +128,66 @@ fn dxf_の線分を下図にして_端点にスナップして敷地をトレー
         a.status
     );
 }
+
+#[test]
+fn 隣地と北側の斜線の天空率_日照条件_分割線_申請図書まで通る() {
+    let mut a = app();
+    site(&mut a);
+    // 第一種低層住居専用地域: 北側斜線(5 m + 1.25)が効き、隣地斜線は無い。南が道路、東・北・西が隣地
+    a.run_line(r#"cmd env.lot.set {"zone":"第一種低層住居専用地域","method":"東京方式"}"#)
+        .unwrap();
+    assert_eq!(lot(&a).method, daidalos_env::ads::Method::Tokyo);
+    a.command_args("env.block.rect", serde_json::json!({"floors": 2, "floor_h": 3.0}));
+    a.run_line("wclick 1 2").unwrap();
+    a.run_line("wclick 9 12").unwrap();
+    a.event(Input::Key("Esc".into()));
+    a.run_line("cmd env.skyrate").unwrap();
+    let (rs, rows) = daidalos_env::ads::sky_all(&a.doc).unwrap();
+    assert!(
+        rs.iter().any(|r| r.kind == daidalos_env::ads::SlantKind::North),
+        "北側斜線の領域"
+    );
+    assert!(rs.iter().all(|r| r.kind != daidalos_env::ads::SlantKind::Neighbor));
+    assert!(rows.iter().all(|r| r.ok()), "{rows:?}");
+    // 北の境界線ぎわまで 12 m の箱にすると北側斜線を超えて不適合
+    a.run_line(r#"cmd env.block.set {"block":1,"field":"top","value":"12"}"#)
+        .unwrap();
+    a.run_line(r#"cmd env.block.set {"block":1,"field":"roof_slope","value":"0"}"#)
+        .unwrap();
+    a.run_line("cmd env.block.rect {\"x0\":1,\"y0\":10,\"x1\":9,\"y1\":19.5,\"top\":12}")
+        .unwrap();
+    a.run_line("cmd env.skyrate").unwrap();
+    let (_, rows) = daidalos_env::ads::sky_all(&a.doc).unwrap();
+    assert!(rows.iter().any(|r| r.kind == "北側" && !r.ok()), "{rows:?}");
+    // 日照条件(赤緯・時刻法・時間範囲)と、分割線・領域の用途地域・地盤面
+    a.run_line(r#"cmd env.lot.set {"decl":0,"time_method":"日本標準時","t0":9,"t1":15}"#)
+        .unwrap();
+    let l = lot(&a);
+    assert!(l.sun.standard_time && l.sun.decl_deg == 0.0 && (l.sun.t0, l.sun.t1) == (9.0, 15.0));
+    assert!(a.run_line(r#"cmd env.lot.set {"t0":20}"#).is_err(), "範囲外は拒否");
+    a.run_line(r#"cmd env.lot.divide {"x0":5,"y0":0,"x1":5,"y1":1}"#)
+        .unwrap();
+    assert_eq!(daidalos_env::ads::zone_regions(&lot(&a)).len(), 2);
+    a.run_line(r#"cmd env.lot.region {"region":1,"zone":"商業地域","ground":1.0}"#)
+        .unwrap();
+    assert!(lot(&a).attrs.len() == 1);
+    // 領域ごとの日影規制が計算に入る
+    assert!(daidalos_env::analysis(&a.doc).is_some());
+    // 申請図書
+    let dir = std::env::temp_dir();
+    let (pdf, dxf) = (
+        dir.join(format!("ads-book-{}.pdf", std::process::id())),
+        dir.join(format!("ads-book-{}.dxf", std::process::id())),
+    );
+    a.run_line(&format!(
+        r#"cmd env.ads.book {{"path":"{}","dxf":"{}"}}"#,
+        pdf.display(),
+        dxf.display()
+    ))
+    .unwrap();
+    let bytes = std::fs::read(&pdf).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.starts_with("%PDF") && text.contains("/Count 6"), "ページ数");
+    assert!(std::fs::read_to_string(&dxf).unwrap().contains("LINE"));
+    let _ = (std::fs::remove_file(&pdf), std::fs::remove_file(&dxf));
+}

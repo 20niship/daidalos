@@ -55,6 +55,7 @@ pub fn wire(mut doc: Document) -> (Document, Dag, Geom) {
                 .or_else(|| daidalos_arch::spec(d, i))
                 .or_else(|| daidalos_rebar::spec(d, i))
                 .or_else(|| daidalos_plant::spec(d, i))
+                .or_else(|| daidalos_env::spec(d, i))
                 .or_else(|| daidalos_mep::spec(d, i))
                 .or_else(|| daidalos_factory::spec(d, i))
                 .or_else(|| daidalos_mech::spec(d, i))
@@ -73,6 +74,7 @@ pub fn wire(mut doc: Document) -> (Document, Dag, Geom) {
         .chain(&daidalos_rebar::GEOM_INPUTS)
         .chain(&daidalos_io::GEOM_INPUTS)
         .chain(&daidalos_mep::GEOM_INPUTS)
+        .chain(&daidalos_env::GEOM_INPUTS)
     {
         if !inputs.contains(i) {
             inputs.push(i);
