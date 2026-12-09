@@ -10,7 +10,7 @@ activation = ["onWorkspace:arch", "onCommand:arch.*"]
 
 [permissions]
 read = ["Kind", "Level", "Transform"]
-write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Dim", "Note", "FieldSchedule", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet"]
+write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Dim", "Note", "FieldSchedule", "Sheet", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet"]
 net = false
 fs = []
 
@@ -1677,3 +1677,42 @@ title = "室"
 [[contributes.workflows.steps]]
 command = "arch.schedule"
 title = "建具表"
+
+[[contributes.commands]]
+id = "arch.sheettable"
+title = "表をシートに置く"
+yomi = "ひょうをしーとにおく"
+group = "図面"
+workspaces = ["arch"]
+
+[[contributes.commands.args]]
+name = "sheet"
+type = "string"
+title = "シート名"
+
+[[contributes.commands.args]]
+name = "schedule"
+type = "string"
+title = "集計表名"
+
+[[contributes.commands.args]]
+name = "legend"
+type = "boolean"
+title = "凡例にする"
+default = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X (mm)"
+option = true
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y (mm)"
+option = true
+
+[[contributes.menus]]
+command = "arch.sheettable"
+at = "ribbon/arch/図面"

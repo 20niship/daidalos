@@ -14,11 +14,12 @@ use crate::room;
 use crate::snap::snap;
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 34] = [
+pub const COMMANDS: [&str; 35] = [
     "arch.fschedule",
     "arch.text",
     "arch.tag",
     "arch.keynote",
+    "arch.sheettable",
     "arch.dim",
     "arch.dimeq",
     "arch.dimlinear",
@@ -240,6 +241,7 @@ impl Handler for Arch {
                 let n: usize = rows.iter().filter_map(|r| r[3].parse::<usize>().ok()).sum();
                 Ok(json!({ "message": format!("建具表: {} 種類 {n} 箇所", rows.len()), "rows": rows }))
             }
+            "arch.sheettable" => self.sheettable(cx),
             "arch.text" | "arch.tag" | "arch.keynote" => self.note(cx, &command[5..]),
             "arch.edit" => self.edit(cx),
             "arch.fschedule" => self.fschedule(cx),
@@ -977,6 +979,45 @@ impl Arch {
         };
         cx.set(id, def)?;
         Ok(json!({ "message": format!("{name}: {} 行", rows.len()), "columns": cols, "rows": rows, "id": id.0 }))
+    }
+
+    /// 集計表(`schedule`)か凡例(`legend`=true: 壁タイプと建具符号)をシートの (x, y) に置く。置いた時点の写し
+    fn sheettable(&self, cx: &mut Exec) -> R {
+        use daidalos_view::sheet::{Sheet, SheetTable, sheets};
+        let Some(sname) = text(cx, "sheet") else {
+            return fail("sheet にシート名を渡してください");
+        };
+        let Some((sid, _, mut sh)) = sheets(cx.doc()).into_iter().find(|s| s.1 == sname) else {
+            return fail(format!("シート {sname} がありません"));
+        };
+        let (title, rows) = if flag(cx, "legend", false) {
+            let mut r = vec![vec!["符号".to_string(), "内容".to_string()]];
+            for (_, o) in cx.doc().query::<(&ElementId, &OpeningDef)>().iter() {
+                r.push(vec![o.mark.clone(), format!("{:?} {}x{}", o.kind, o.width, o.height)]);
+            }
+            r.dedup();
+            ("凡例".to_string(), r)
+        } else {
+            let Some(n) = text(cx, "schedule") else {
+                return fail("schedule に集計表名を渡すか legend を true にしてください");
+            };
+            let Some(d) = crate::schedule::all(cx.doc()).into_iter().find(|s| s.1 == n) else {
+                return fail(format!("集計表 {n} がありません"));
+            };
+            let (cols, mut rows, _) = crate::schedule::table(cx.doc(), &d.2);
+            rows.insert(0, cols);
+            (n, rows)
+        };
+        let at = [num(cx, "x0").unwrap_or(30.0), num(cx, "y0").unwrap_or(250.0)];
+        let n = rows.len();
+        sh.tables.push(SheetTable {
+            title: title.clone(),
+            at,
+            rows,
+        });
+        let _: &Sheet = &sh;
+        cx.set(sid, sh)?;
+        msg(format!("{title} を {sname} に置いた({n} 行)"), sid)
     }
 
     /// 文字・タグ・キーノートを置く。タグは一番近い壁・建具・室(1.5 m 以内)に付き、符号・名前に追従する

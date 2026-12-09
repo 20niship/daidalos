@@ -370,6 +370,62 @@ pub fn section_drawing(doc: &Document, geom: &Geom, a: P, b: P, scale: f64) -> D
     d
 }
 
+/// 立面図・アクソメ図(`section` の箱の外の要素は描かない): 要素の外接箱を `vd`(見る側を向く単位ベクトル)の向きから見て、見える 3 面を奥から塗る。
+/// 横軸は見る人の右、縦軸は上。屋根の勾配や開口は出ない(外形のみ)
+pub fn box_drawing(
+    doc: &Document,
+    vd: [f64; 3],
+    scale: f64,
+    title: &str,
+    section: Option<daidalos_geom::Aabb>,
+) -> Drawing {
+    let mm = scale / 1000.0;
+    let n = vd.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-9);
+    let vd = [vd[0] / n, vd[1] / n, vd[2] / n];
+    let h = vd[0].hypot(vd[1]).max(1e-9);
+    let r = [-vd[1] / h, vd[0] / h, 0.0];
+    let u = [
+        vd[1] * r[2] - vd[2] * r[1],
+        vd[2] * r[0] - vd[0] * r[2],
+        vd[0] * r[1] - vd[1] * r[0],
+    ];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let mut boxes: Vec<(f64, ElementId, daidalos_geom::Aabb)> = doc
+        .query::<(&ElementId, &daidalos_geom::Geometry)>()
+        .iter()
+        .filter(|(_, g)| !g.bounds.is_empty() && section.is_none_or(|s| s.intersects(&g.bounds)))
+        .map(|(i, g)| (dot(g.bounds.center(), vd), *i, g.bounds))
+        .collect();
+    boxes.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut d = Drawing::default();
+    let white = [1.0, 1.0, 1.0, 1.0];
+    let proj = |p: [f64; 3]| [dot(p, r), dot(p, u)];
+    for (_, id, b) in boxes {
+        let (lo, hi) = (b.min, b.max);
+        let c = |i: usize, x: bool| if x { hi[i] } else { lo[i] };
+        // 軸ごとに、見る側を向く面(法線 ±e_i・vd > 0)
+        for i in 0..3 {
+            let pos = vd[i] > 0.0;
+            if vd[i].abs() < 1e-9 {
+                continue;
+            }
+            let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+            let mut ring = Vec::new();
+            for (a, bb) in [(false, false), (true, false), (true, true), (false, true)] {
+                let mut q = [0.0; 3];
+                q[i] = c(i, pos);
+                q[j] = c(j, a);
+                q[k] = c(k, bb);
+                ring.push(proj(q));
+            }
+            d.fill(Some(id), white, vec![ring.clone()]);
+            d.outline(Some(id), INK, &[ring], 0.3 * mm);
+        }
+    }
+    d.text(INK, [0.0, -4.0 * mm], 5.0 * mm, title, Anchor::Left);
+    d
+}
+
 /// 宣言的 UI のパネル(意匠): 概要・室の一覧・建具表
 pub fn panel(doc: &Document) -> Value {
     let rs = rooms(doc);

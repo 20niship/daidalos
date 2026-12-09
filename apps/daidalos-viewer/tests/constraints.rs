@@ -146,3 +146,70 @@ fn schedule_note_and_tag() {
     );
     assert_eq!(a.doc.query::<&daidalos_arch::note::NoteDef>().iter().count(), 3);
 }
+
+#[test]
+fn schedule_and_legend_go_on_a_sheet() {
+    use daidalos_view::sheet::{Paper, Sheet, create_sheet, sheets};
+    let mut a = l_shape();
+    create_sheet(a.doc_mut(), "A-01", Sheet::new("A-01", Paper::A3, true));
+    a.command_args(
+        "arch.fschedule",
+        json!({"category":"Wall","fields":"name,length","name":"壁表"}),
+    );
+    a.command_args("arch.sheettable", json!({"sheet":"A-01","schedule":"壁表"}));
+    assert!(a.last_error.is_none(), "{:?}", a.last_error);
+    a.command_args(
+        "arch.sheettable",
+        json!({"sheet":"A-01","legend":true,"x0":200,"y0":250}),
+    );
+    let s = sheets(&a.doc);
+    assert_eq!(s[0].2.tables.len(), 2);
+    assert_eq!(s[0].2.tables[0].rows.len(), 3, "見出し + 2 壁");
+}
+
+#[test]
+fn elevation_and_axonometric_have_drawings() {
+    use daidalos_view::{ViewDef, ViewKind};
+    let mut a = l_shape();
+    let mut d = ViewDef {
+        kind: ViewKind::Elevation { azimuth: 0.0 },
+        ..ViewDef::default()
+    };
+    assert!(!a.view_drawing(&d, 100).unwrap().items.is_empty());
+    d.kind = ViewKind::ThreeD;
+    assert!(!a.view_drawing(&d, 100).unwrap().items.is_empty());
+}
+
+#[test]
+fn section_box_hides_outside_elements_from_elevation() {
+    use daidalos_view::{ViewDef, ViewKind};
+    let mut a = l_shape();
+    let all = a
+        .view_drawing(
+            &ViewDef {
+                kind: ViewKind::Elevation { azimuth: 0.0 },
+                ..ViewDef::default()
+            },
+            100,
+        )
+        .unwrap()
+        .items
+        .len();
+    let far = daidalos_geom::Aabb {
+        min: [100.0; 3],
+        max: [101.0; 3],
+    };
+    let none = a
+        .view_drawing(
+            &ViewDef {
+                kind: ViewKind::Elevation { azimuth: 0.0 },
+                section: Some(far),
+                ..ViewDef::default()
+            },
+            100,
+        )
+        .unwrap()
+        .items
+        .len();
+    assert!(none < all, "{none} < {all}");
+}
