@@ -14,8 +14,13 @@ use crate::room;
 use crate::snap::snap;
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 29] = [
+pub const COMMANDS: [&str; 34] = [
+    "arch.fschedule",
+    "arch.text",
+    "arch.tag",
+    "arch.keynote",
     "arch.dim",
+    "arch.dimeq",
     "arch.dimlinear",
     "arch.dimradius",
     "arch.dimangle",
@@ -235,8 +240,11 @@ impl Handler for Arch {
                 let n: usize = rows.iter().filter_map(|r| r[3].parse::<usize>().ok()).sum();
                 Ok(json!({ "message": format!("建具表: {} 種類 {n} 箇所", rows.len()), "rows": rows }))
             }
+            "arch.text" | "arch.tag" | "arch.keynote" => self.note(cx, &command[5..]),
             "arch.edit" => self.edit(cx),
+            "arch.fschedule" => self.fschedule(cx),
             "arch.dim" => self.dim(cx, None),
+            "arch.dimeq" => self.dim(cx, Some("eq")),
             "arch.dimlinear" => self.dim(cx, Some("linear")),
             "arch.dimradius" => self.dim(cx, Some("radius")),
             "arch.dimangle" => self.dim(cx, Some("angle")),
@@ -929,13 +937,104 @@ impl Arch {
         msg(msg_, id)
     }
 
+    /// 任意カテゴリの集計表を作る(同名なら更新)。表は結果パネルとプロジェクトブラウザに出る
+    fn fschedule(&self, cx: &mut Exec) -> R {
+        use crate::schedule::*;
+        let category = text(cx, "category").unwrap_or_else(|| "Wall".into());
+        if kind_of(&category).is_none() {
+            return fail(format!("カテゴリ {category} がありません"));
+        }
+        let list = |k: &str| -> Vec<String> {
+            text(cx, k)
+                .map(|s| {
+                    s.split([',', '、'])
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let mut fields = list("fields");
+        if fields.is_empty() {
+            fields = vec!["name".into()];
+        }
+        let avail = available_fields(cx.doc(), &category);
+        if let Some(bad) = fields.iter().find(|f| !avail.contains(f)) {
+            return fail(format!("フィールド {bad} はありません(選べる: {})", avail.join("・")));
+        }
+        let def = ScheduleDef {
+            sort: text(cx, "sort").unwrap_or_default(),
+            desc: flag(cx, "desc", false),
+            totals: list("totals"),
+            category: category.clone(),
+            fields,
+        };
+        let (cols, rows, _) = table(cx.doc(), &def);
+        let name = text(cx, "name").unwrap_or_else(|| format!("集計表: {category}"));
+        let id = match all(cx.doc()).into_iter().find(|s| s.1 == name) {
+            Some(s) => s.0,
+            None => cx.create(None, &name, "集計表", None)?,
+        };
+        cx.set(id, def)?;
+        Ok(json!({ "message": format!("{name}: {} 行", rows.len()), "columns": cols, "rows": rows, "id": id.0 }))
+    }
+
+    /// 文字・タグ・キーノートを置く。タグは一番近い壁・建具・室(1.5 m 以内)に付き、符号・名前に追従する
+    fn note(&self, cx: &mut Exec, kind: &str) -> R {
+        let (Some(x), Some(y)) = (num(cx, "x0"), num(cx, "y0")) else {
+            return fail("位置 x0・y0 が必要です");
+        };
+        let at = [x, y];
+        let (mut host, mut leader) = (-1, at);
+        let mut body = text(cx, "text").unwrap_or_default();
+        if kind == "tag" {
+            let Some((id, c)) = crate::note::nearest(cx.doc(), at, 1.5) else {
+                return fail("タグを付ける壁・建具・室が近くにありません");
+            };
+            (host, leader) = (id.0 as i64, c);
+        } else if kind == "keynote" {
+            if let Some(k) = text(cx, "key") {
+                body = format!("{k}: {body}");
+            }
+            if let (Some(lx), Some(ly)) = (num(cx, "lx"), num(cx, "ly")) {
+                leader = [lx, ly];
+            }
+        } else if body.is_empty() {
+            return fail("text に文字を渡してください");
+        }
+        let k = cx.doc().query::<&crate::note::NoteDef>().iter().count() + 1;
+        let label = match kind {
+            "tag" => "タグ",
+            "keynote" => "キーノート",
+            _ => "文字",
+        };
+        let id = cx.create(None, &format!("{label} {k}"), "注釈", None)?;
+        cx.set(
+            id,
+            crate::note::NoteDef {
+                kind: kind.into(),
+                at,
+                text: body,
+                host,
+                leader,
+            },
+        )?;
+        msg(format!("{label} {k} を配置"), id)
+    }
+
     /// 永続寸法を置く。点は壁の端点の近く(0.25 m)なら壁に結びつき、壁が動くと追従する
     fn dim(&self, cx: &mut Exec, kind: Option<&str>) -> R {
+        let eqmode = kind == Some("eq");
         let kind = kind
+            .filter(|k| *k != "eq")
             .map(String::from)
             .or_else(|| text(cx, "kind"))
             .unwrap_or_else(|| "aligned".into());
-        let n = if kind == "angle" { 3 } else { 2 };
+        let n = if kind == "angle" || eqmode || (kind == "aligned" && num(cx, "x2").is_some()) {
+            3
+        } else {
+            2
+        };
         let mut pts = Vec::new();
         for i in 0..n {
             let (Some(x), Some(y)) = (num(cx, &format!("x{i}")), num(cx, &format!("y{i}"))) else {
@@ -961,7 +1060,7 @@ impl Arch {
             ends,
             offset: num(cx, "offset").unwrap_or(0.8),
             lock: flag(cx, "lock", false),
-            eq: flag(cx, "eq", false),
+            eq: eqmode || flag(cx, "eq", false),
             value: 0.0,
             style: text(cx, "style").unwrap_or_else(|| "mm".into()),
             prefix: text(cx, "prefix").unwrap_or_default(),
@@ -1029,7 +1128,7 @@ impl Arch {
             let Some(mut d) = cx.doc().get::<crate::dim::DimDef>(id).cloned() else {
                 continue;
             };
-            if d.kind != "aligned" || d.hosts.len() < 2 || d.hosts[1] < 0 {
+            if d.kind != "aligned" || d.hosts.len() != 2 || d.hosts[1] < 0 {
                 return fail("壁の端点に結びついた整列寸法だけ値を直せます");
             }
             let p = d.points(cx.doc());

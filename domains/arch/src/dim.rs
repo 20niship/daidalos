@@ -59,8 +59,8 @@ impl DimDef {
                     .abs()
                     .to_degrees()
             }
-            ("linear", [a, b, ..]) => (b[0] - a[0]).abs().max((b[1] - a[1]).abs()),
-            (_, [a, b, ..]) => d(*a, *b),
+            ("linear", [a, .., b]) => (b[0] - a[0]).abs().max((b[1] - a[1]).abs()),
+            (_, [a, .., b]) => d(*a, *b),
             _ => 0.0,
         }
     }
@@ -150,11 +150,33 @@ pub fn solve(doc: &Document, before: &[(ElementId, WallDef)]) -> BTreeMap<Elemen
             }
         }
     }
+    // EQ: 3 点の整列寸法(両端 + 中間)は、中間の端点を両端の中点に置く
+    for (_, d) in doc.query::<(&ElementId, &DimDef)>().iter() {
+        if !d.eq || d.kind != "aligned" || d.hosts.len() != 3 || d.hosts[1] < 0 {
+            continue;
+        }
+        let pt = |i: usize, walls: &BTreeMap<ElementId, WallDef>| -> Option<P> {
+            let h = d.hosts[i];
+            if h < 0 {
+                Some(d.pts[i])
+            } else {
+                walls.get(&ElementId(h as u64)).map(|w| wall_pt(w, d.ends[i]))
+            }
+        };
+        let (Some(a), Some(b)) = (pt(0, &walls), pt(2, &walls)) else {
+            continue;
+        };
+        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        let id = ElementId(d.hosts[1] as u64);
+        if walls.get(&id).is_some_and(|w| !near(wall_pt(w, d.ends[1]), mid)) {
+            move_end(&mut walls, &mut changed, id, d.ends[1], mid);
+        }
+    }
     // ponytail: 反復は固定回数(循環するロックは収束しない)。拘束ソルバが要るなら daidalos-dag の導出へ移す
     for _ in 0..8 {
         let mut moved = false;
         for (_, d) in doc.query::<(&ElementId, &DimDef)>().iter() {
-            if !d.lock || d.kind != "aligned" || d.hosts.len() < 2 || d.hosts[0] < 0 || d.hosts[1] < 0 {
+            if !d.lock || d.kind != "aligned" || d.hosts.len() != 2 || d.hosts[0] < 0 || d.hosts[1] < 0 {
                 continue;
             }
             let (ia, ib) = (ElementId(d.hosts[0] as u64), ElementId(d.hosts[1] as u64));

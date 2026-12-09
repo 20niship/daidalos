@@ -4,8 +4,10 @@
 mod cmd;
 mod dim;
 mod model;
+pub mod note;
 mod rebar;
 mod room;
+pub mod schedule;
 mod snap;
 mod view;
 
