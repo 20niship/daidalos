@@ -2587,6 +2587,7 @@ impl App {
                     [a.sin(), a.cos(), 0.0],
                     scale as f64,
                     "立面図",
+                    vs.section,
                 ))
             }
             // 北東上から見たアクソメ(外形のみ)
@@ -2595,6 +2596,7 @@ impl App {
                 [0.5, 0.7, 0.55],
                 scale as f64,
                 "アクソメ図",
+                vs.section,
             )),
             _ => None,
         }

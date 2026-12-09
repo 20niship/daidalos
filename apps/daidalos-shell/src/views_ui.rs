@@ -668,7 +668,11 @@ impl Shell {
             }
             "vpdf" => {
                 let s = self.tabs[self.tab].sheet.ok_or("シートを開いていません")?;
-                let m = self.export_pdf(s, kv("all") == Some("1"), words.first().ok_or("出力先が必要")?)?;
+                let tile = kv("tile")
+                    .and_then(|t| t.split_once('x'))
+                    .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))
+                    .unwrap_or((1, 1));
+                let m = self.export_pdf(s, kv("all") == Some("1"), words.first().ok_or("出力先が必要")?, tile)?;
                 self.app.status = m;
             }
             "vtpl" => {

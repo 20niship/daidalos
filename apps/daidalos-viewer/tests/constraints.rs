@@ -179,3 +179,37 @@ fn elevation_and_axonometric_have_drawings() {
     d.kind = ViewKind::ThreeD;
     assert!(!a.view_drawing(&d, 100).unwrap().items.is_empty());
 }
+
+#[test]
+fn section_box_hides_outside_elements_from_elevation() {
+    use daidalos_view::{ViewDef, ViewKind};
+    let mut a = l_shape();
+    let all = a
+        .view_drawing(
+            &ViewDef {
+                kind: ViewKind::Elevation { azimuth: 0.0 },
+                ..ViewDef::default()
+            },
+            100,
+        )
+        .unwrap()
+        .items
+        .len();
+    let far = daidalos_geom::Aabb {
+        min: [100.0; 3],
+        max: [101.0; 3],
+    };
+    let none = a
+        .view_drawing(
+            &ViewDef {
+                kind: ViewKind::Elevation { azimuth: 0.0 },
+                section: Some(far),
+                ..ViewDef::default()
+            },
+            100,
+        )
+        .unwrap()
+        .items
+        .len();
+    assert!(none < all, "{none} < {all}");
+}

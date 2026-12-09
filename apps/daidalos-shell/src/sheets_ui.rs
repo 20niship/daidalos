@@ -91,7 +91,14 @@ impl Shell {
     }
 
     /// PDF(ベクタ)を書く。`all` なら全シート
-    pub fn export_pdf(&mut self, sheet_id: ElementId, all: bool, path: &str) -> Result<String, String> {
+    /// `path` が .png ならラスタ(150 dpi・文字なし・1 シート)、それ以外は PDF。`tile` は PDF を 横 x 縦 枚に分けて出す
+    pub fn export_pdf(
+        &mut self,
+        sheet_id: ElementId,
+        all: bool,
+        path: &str,
+        tile: (u32, u32),
+    ) -> Result<String, String> {
         let views = daidalos_view::views(&self.app.doc);
         let list: Vec<_> = sheet::sheets(&self.app.doc)
             .into_iter()
@@ -107,6 +114,30 @@ impl Shell {
                 (name.clone(), d, s.size())
             })
             .collect();
+        if path.ends_with(".png") {
+            let (_, d, size) = &pages[0];
+            let (w, h, px) = sheet::rasterize(d, *size, 150.0);
+            let f = std::fs::File::create(path).map_err(|e| format!("{path}: {e}"))?;
+            let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w, h);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()
+                .and_then(|mut w| w.write_image_data(&px))
+                .map_err(|e| format!("{path}: {e}"))?;
+            return Ok(format!("{}x{} 画素で {path} に出力(ラスタ・文字なし)", w, h));
+        }
+        let pages: Vec<_> = if tile == (1, 1) {
+            pages
+        } else {
+            pages
+                .iter()
+                .flat_map(|(n, d, size)| {
+                    sheet::tiles(d, *size, tile.0, tile.1)
+                        .into_iter()
+                        .map(move |(t, d, sz)| (format!("{n} {t}"), d, sz))
+                })
+                .collect()
+        };
         let bytes = daidalos_view::pdf::sheets_to_pdf(&pages);
         std::fs::write(path, bytes).map_err(|e| format!("{path}: {e}"))?;
         Ok(format!("{} 枚のシートを {path} に出力(ベクタ)", pages.len()))
@@ -201,7 +232,7 @@ impl Shell {
                         ui.label("各ビューポートの縮尺(原寸 100 %)");
                         ui.end_row();
                         ui.label("方式");
-                        ui.label("ベクタ(ラスタ出力は未対応)");
+                        ui.label("ベクタ(拡張子 .png ならラスタ・文字なし)");
                         ui.end_row();
                         ui.label("範囲");
                         ui.horizontal(|ui| {
@@ -223,7 +254,7 @@ impl Shell {
             self.refresh_sheet(d.sheet);
         }
         if go {
-            self.app.status = match self.export_pdf(d.sheet, d.all, &d.path) {
+            self.app.status = match self.export_pdf(d.sheet, d.all, &d.path, (1, 1)) {
                 Ok(m) | Err(m) => m,
             };
         }

@@ -273,6 +273,99 @@ pub fn render_sheet(
     d
 }
 
+/// 図面(用紙 mm)を nx x ny 枚に分けて、1 枚が `size / (nx, ny)` のページにする(PDF の用紙の外は切れる)。
+/// 左上から右へ、行ごとに並べる。大判を小さい用紙で出すとき用
+pub fn tiles(d: &Drawing, size: [f64; 2], nx: u32, ny: u32) -> Vec<(String, Drawing, [f64; 2])> {
+    let (nx, ny) = (nx.max(1), ny.max(1));
+    let t = [size[0] / nx as f64, size[1] / ny as f64];
+    let mut out = Vec::new();
+    for iy in (0..ny).rev() {
+        for ix in 0..nx {
+            let c = [ix as f64 * t[0], iy as f64 * t[1]];
+            let items = d.items.iter().map(|it| place(it, c, 1.0, [0.0, 0.0])).collect();
+            out.push((format!("{}-{}", ny - iy, ix + 1), Drawing { items }, t));
+        }
+    }
+    out
+}
+
+/// 図面(用紙 mm)をラスタにする。RGBA8、左上原点。文字は描かない(線・塗り・円のみ)
+pub fn rasterize(d: &Drawing, size: [f64; 2], dpi: f64) -> (u32, u32, Vec<u8>) {
+    let k = dpi / 25.4;
+    let (w, h) = (
+        (size[0] * k).ceil().max(1.0) as u32,
+        (size[1] * k).ceil().max(1.0) as u32,
+    );
+    let mut px = vec![255u8; (w * h * 4) as usize];
+    let mut put = |x: i64, y: i64, c: [f32; 4]| {
+        if x >= 0 && y >= 0 && (x as u32) < w && (y as u32) < h {
+            let i = ((y as u32 * w + x as u32) * 4) as usize;
+            for j in 0..3 {
+                px[i + j] = (c[j] * 255.0).round() as u8;
+            }
+        }
+    };
+    // 用紙 mm → 画素(y は反転)
+    let to = |q: [f64; 2]| [q[0] * k, (size[1] - q[1]) * k];
+    let seg_d = |p: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = (dx * dx + dy * dy).max(1e-12);
+        let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0);
+        (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
+    };
+    for it in &d.items {
+        match &it.shape {
+            Shape::Line { a, b, width, .. } => {
+                let (a, b) = (to(*a), to(*b));
+                let r = (width * k / 2.0).max(0.6);
+                for y in (a[1].min(b[1]) - r).floor() as i64..=(a[1].max(b[1]) + r).ceil() as i64 {
+                    for x in (a[0].min(b[0]) - r).floor() as i64..=(a[0].max(b[0]) + r).ceil() as i64 {
+                        if seg_d([x as f64 + 0.5, y as f64 + 0.5], a, b) <= r {
+                            put(x, y, it.color);
+                        }
+                    }
+                }
+            }
+            Shape::Fill { tris, .. } => {
+                for t in tris {
+                    let v = [to(t[0]), to(t[1]), to(t[2])];
+                    let area = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1]);
+                    if area.abs() < 1e-9 {
+                        continue;
+                    }
+                    let lo = |i: usize| v.iter().map(|q| q[i]).fold(f64::INFINITY, f64::min).floor() as i64;
+                    let hi = |i: usize| v.iter().map(|q| q[i]).fold(f64::NEG_INFINITY, f64::max).ceil() as i64;
+                    for y in lo(1)..=hi(1) {
+                        for x in lo(0)..=hi(0) {
+                            let p = [x as f64 + 0.5, y as f64 + 0.5];
+                            let e = |a: [f64; 2], b: [f64; 2]| {
+                                (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+                            };
+                            let (e0, e1, e2) = (e(v[0], v[1]), e(v[1], v[2]), e(v[2], v[0]));
+                            if (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0) {
+                                put(x, y, it.color);
+                            }
+                        }
+                    }
+                }
+            }
+            Shape::Circle { c, r, width } => {
+                let (c, r, hw) = (to(*c), r * k, (width * k / 2.0).max(0.6));
+                for y in (c[1] - r - hw).floor() as i64..=(c[1] + r + hw).ceil() as i64 {
+                    for x in (c[0] - r - hw).floor() as i64..=(c[0] + r + hw).ceil() as i64 {
+                        let dd = (x as f64 + 0.5 - c[0]).hypot(y as f64 + 0.5 - c[1]);
+                        if (dd - r).abs() <= hw {
+                            put(x, y, it.color);
+                        }
+                    }
+                }
+            }
+            Shape::Text { .. } => {}
+        }
+    }
+    (w, h, px)
+}
+
 fn place(it: &Item, c: [f64; 2], k: f64, at: [f64; 2]) -> Item {
     let p = |q: [f64; 2]| [at[0] + (q[0] - c[0]) * k, at[1] + (q[1] - c[1]) * k];
     let shape = match &it.shape {
@@ -313,6 +406,20 @@ fn place(it: &Item, c: [f64; 2], k: f64, at: [f64; 2]) -> Item {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn タイルとラスタ() {
+        let mut d = Drawing::default();
+        d.line(None, [0.0, 0.0, 0.0, 1.0], [0.0, 5.0], [100.0, 5.0], 1.0);
+        let t = tiles(&d, [100.0, 50.0], 2, 1);
+        assert_eq!(t.len(), 2);
+        assert_eq!(t[1].2, [50.0, 50.0]);
+        let (w, h, px) = rasterize(&d, [100.0, 50.0], 25.4);
+        assert_eq!((w, h), (100, 50));
+        let i = ((44 * w + 50) * 4) as usize;
+        assert_eq!(px[i], 0, "線の画素は黒");
+        assert_eq!(px[0], 255, "余白は白");
+    }
 
     #[test]
     fn ビューポートは縮尺どおりに用紙へ置かれる() {
