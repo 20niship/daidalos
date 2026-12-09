@@ -67,6 +67,8 @@ fn 全コマンドが未実装でもパニックでもない() {
         if id.starts_with("core.save")
             || id.starts_with("core.open")
             || matches!(id.as_str(), "core.new" | "core.delete")
+            // シェルのダイアログを開くだけのコマンド(処理は io.link など)
+            || matches!(id.as_str(), "io.import" | "io.export" | "io.links")
         {
             continue;
         }
