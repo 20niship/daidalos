@@ -1,0 +1,11 @@
+# ADS 風の工程 1/3: 敷地をクリックで入力し、境界線条件(道路・幅員)と与条件を設定する。環境ワークスペース(ws:env)で流す
+new empty
+cmd env.lot.point
+wclick 0 0
+wclick 12 0
+wclick 12 24
+wclick 0 24
+key Esc
+cmd env.lot.set {"zone":"第一種住居地域","north":0,"city":"東京都","ground":0}
+cmd env.lot.edge {"edge":1,"kind":"道路","width":6}
+cmd env.lot.edge {"edge":2,"kind":"隣地"}

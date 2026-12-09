@@ -2135,9 +2135,18 @@ impl App {
                             || k.starts_with("plant:")
                     }) =>
                     {
-                        self.sheet_kind = v["view"].as_str().map(String::from);
+                        let kind = v["view"].as_str().map(String::from);
+                        // 同じ図のまま作図(敷地入力など)を続けるときは、表示位置を動かさない
+                        // (環境の既定の図は ADS の平面図なので、最初の `env:ads` では動かさない)
+                        let same = self.sheet_kind == kind
+                            || (self.sheet_kind.is_none()
+                                && self.workspace == "env"
+                                && kind.as_deref() == Some("env:ads"));
+                        if !same {
+                            self.sheet = None;
+                        }
+                        self.sheet_kind = kind;
                         self.invalidate_plan();
-                        self.sheet = None;
                     }
                     _ if v.get("view").and_then(|x| x.as_str()).is_some() => {
                         let k = v["view"].as_str().expect("確認済み");
@@ -2581,6 +2590,13 @@ impl App {
             };
             match special {
                 Some(d) => {
+                    // 土木: 地形だけの図から縦断・横断・マスカーブが加わって図が広がったら、全体が収まるように掛け直す
+                    if self.workspace == "civil"
+                        && let Some((lo, hi)) = self.plan_bounds
+                        && d.bounds().1[0] - d.bounds().0[0] > 1.3 * (hi[0] - lo[0])
+                    {
+                        self.sheet = None;
+                    }
                     (self.plan_meta, self.plan_bounds, self.plan_clippable, self.plan_old) = (None, None, false, None);
                     self.plan = Some(d);
                 }

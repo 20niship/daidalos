@@ -1,0 +1,2 @@
+# (2/3) Prospector の「本線」を選ぶと Item View に IP の表(セルを書き換えられる)と線形要素が出る
+select 本線

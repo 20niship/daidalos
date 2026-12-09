@@ -121,7 +121,13 @@ fn dms(deg: f64) -> String {
 
 /// 図面。`kind` は env:isochrone / env:shadow / env:sky / env:solar。建物がなければ None
 pub fn sheet(doc: &Document, kind: &str) -> Option<Vec<Item>> {
-    let (site, b, iso) = analysis(doc)?;
+    // ADS の平面図・天空率の図は、建物がなくても出す(敷地入力の作図面)
+    if matches!(kind, "env:ads" | "env:skyrate") {
+        return Some(crate::ads_view::sheet(doc, kind));
+    }
+    let Some((site, b, iso)) = analysis(doc) else {
+        return Some(crate::ads_view::sheet(doc, "env:ads"));
+    };
     let mut d = Drawing::default();
     match kind {
         "env:sky" => sky_sheet(&mut d, &site, &b),
@@ -379,9 +385,11 @@ fn solar_sheet(d: &mut Drawing, doc: &Document) -> Option<()> {
 
 /// 右(プロパティ)の宣言的 UI。建物の形が変わると、次の描画で自動で再計算される
 pub fn panel(doc: &Document) -> Value {
+    let mut tabs = crate::ads_view::tables(doc);
     let Some((site, b, iso)) = analysis(doc) else {
-        return json!({"type": "section", "title": "日影規制", "children": [
-            {"type": "kv", "rows": [["建物", "壁がありません(意匠で壁を作ってください)"]]}]});
+        tabs.push(json!({"type": "section", "title": "日影規制", "children": [
+            {"type": "kv", "rows": [["建物", "建物ブロックがありません(工程メニュー: 建物)"]]}]}));
+        return json!({"type": "section", "title": "プロパティ表", "children": tabs});
     };
     let judge = |ok: bool| {
         if !iso.target {
@@ -406,11 +414,13 @@ pub fn panel(doc: &Document) -> Value {
         ]}));
         ch.push(json!({"type": "chart", "kind": "bar", "title": "月別日射量 kWh/m²", "series": r.insolation.monthly}));
     }
-    json!({"type": "section", "title": "日影規制", "children": ch})
+    tabs.push(json!({"type": "section", "title": "日影規制", "children": ch}));
+    json!({"type": "section", "title": "プロパティ表", "children": tabs})
 }
 
 /// 左のサイドパネル: 設定・操作
 pub fn side_panel(doc: &Document) -> Value {
+    let menu = crate::ads_view::process_menu(doc);
     let s = site_or_default(doc);
     let mut ch = vec![json!({"type": "kv", "rows": [
         ["緯度・経度", format!("北緯 {} ・ 東経 {}", dms(s.lat), dms(s.lon))],
@@ -425,13 +435,11 @@ pub fn side_panel(doc: &Document) -> Value {
         ]}));
     }
     for (l, c) in [
-        ("等時間日影図", "env.isochrone"),
-        ("時刻日影図", "env.shadow"),
-        ("天空率", "env.sky"),
+        ("天空率(1 点)", "env.sky"),
         ("日射量", "env.solar"),
         ("省エネ入力値を集計", "env.energy"),
     ] {
         ch.push(json!({"type": "button", "label": l, "command": c}));
     }
-    json!({"type": "section", "title": "日影・環境", "children": ch})
+    json!({"type": "section", "title": "日影・環境", "children": [menu, json!({"type": "section", "title": "環境", "children": ch})]})
 }

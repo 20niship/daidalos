@@ -62,7 +62,7 @@ pub(crate) struct LogEntry {
 }
 
 /// 文書の変更の印(変更 tick・要素数・操作履歴の長さ・意匠か)
-pub(crate) type BrowserStamp = (u32, usize, usize, bool);
+pub(crate) type BrowserStamp = (u32, usize, usize, u8);
 
 pub(crate) struct Shell {
     /// 「サンプルを開く」の一覧(`samples.toml`。起動時に読む)

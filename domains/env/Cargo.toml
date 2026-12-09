@@ -17,6 +17,7 @@ daidalos-arch = { workspace = true }
 daidalos-elec = { workspace = true }
 daidalos-mep = { workspace = true }
 daidalos-view = { workspace = true }
+daidalos-io = { workspace = true }
 daidalos-testkit = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -5,6 +5,7 @@ mod app;
 mod argdialog;
 pub mod argform;
 mod chrome;
+mod civil_tree;
 mod history;
 mod icons;
 pub mod inspector;
