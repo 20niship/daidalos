@@ -516,11 +516,60 @@ fn factory2_の外壁と開口はコマンドの列で再現できる() {
 #[test]
 fn editing_a_wall_type_updates_every_wall_of_that_type() {
     let mut w = world();
-    w.run("arch.wall", json!({"x0":0,"y0":0,"x1":4,"y1":0,"type":"RC200","snap":false})).unwrap();
-    w.run("arch.wall", json!({"x0":0,"y0":3,"x1":4,"y1":3,"type":"RC200","snap":false})).unwrap();
+    w.run(
+        "arch.wall",
+        json!({"x0":0,"y0":0,"x1":4,"y1":0,"type":"RC200","snap":false}),
+    )
+    .unwrap();
+    w.run(
+        "arch.wall",
+        json!({"x0":0,"y0":3,"x1":4,"y1":3,"type":"RC200","snap":false}),
+    )
+    .unwrap();
     let first = walls(&w.doc)[0].0;
     *w.sel.lock().unwrap() = vec![first];
-    w.run("arch.type_edit", json!({"name":"RC200","thickness":0.25})).unwrap();
+    w.run("arch.type_edit", json!({"name":"RC200","thickness":0.25}))
+        .unwrap();
     let t: Vec<f64> = walls(&w.doc).iter().map(|x| x.1.thickness).collect();
     assert_eq!(t, vec![0.25, 0.25]);
+}
+
+#[test]
+fn offset_align_and_trim_walls() {
+    let mut w = world();
+    w.run("arch.wall", json!({"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}))
+        .unwrap();
+    w.run("arch.wall", json!({"x0":0,"y0":2,"x1":3,"y1":2,"snap":false}))
+        .unwrap();
+    w.run("arch.wall", json!({"x0":5,"y0":-1,"x1":5,"y1":3,"snap":false}))
+        .unwrap();
+    let names: Vec<String> = walls(&w.doc)
+        .iter()
+        .map(|x| w.doc.get::<Name>(x.0).unwrap().0.clone())
+        .collect();
+    // オフセット: 左へ 1 m 複写
+    w.run("arch.offset", json!({"target": names[0], "dist": 1.0})).unwrap();
+    assert_eq!(walls(&w.doc).len(), 4);
+    assert!(
+        walls(&w.doc)
+            .iter()
+            .any(|x| x.1.start == [0.0, 1.0] && x.1.end == [4.0, 1.0])
+    );
+    // 位置合わせ: 壁 2(y=2)を壁 1(y=0)の線へ
+    w.run("arch.align", json!({"ref": names[0], "target": names[1]}))
+        .unwrap();
+    assert_eq!(walls(&w.doc)[1].1.start, [0.0, 0.0]);
+    assert!(
+        w.run("arch.align", json!({"ref": names[0], "target": names[2]}))
+            .is_err()
+    );
+    // トリム: 壁 1(右端を延ばす)と壁 3 を角で合わせる。壁 1 は左(0,0)側をクリック = 右端が動く
+    w.run(
+        "arch.trim",
+        json!({"a": names[0], "b": names[2], "ax": 0.5, "ay": 0.0, "bx": 5.0, "by": 2.5}),
+    )
+    .unwrap();
+    let ws = walls(&w.doc);
+    assert_eq!(ws[0].1.end, [5.0, 0.0]);
+    assert_eq!(ws[2].1.start, [5.0, 0.0]);
 }

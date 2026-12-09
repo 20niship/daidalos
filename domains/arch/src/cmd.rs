@@ -14,7 +14,7 @@ use crate::room;
 use crate::snap::snap;
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 16] = [
+pub const COMMANDS: [&str; 19] = [
     "arch.rebar",
     "arch.level",
     "arch.grid",
@@ -31,6 +31,9 @@ pub const COMMANDS: [&str; 16] = [
     "arch.schedule",
     "arch.edit",
     "arch.type_edit",
+    "arch.offset",
+    "arch.align",
+    "arch.trim",
 ];
 
 type P = [f64; 2];
@@ -212,6 +215,9 @@ impl Handler for Arch {
             }
             "arch.finish" => self.finish(cx),
             "arch.type_edit" => self.type_edit(cx),
+            "arch.offset" => self.offset_walls(cx),
+            "arch.align" => self.align_wall(cx),
+            "arch.trim" => self.trim_walls(cx),
             "arch.room" => self.room(cx),
             "arch.plan" | "arch.sectionview" => self.view(cx, command == "arch.sectionview"),
             "arch.schedule" => {
@@ -550,6 +556,116 @@ impl Arch {
             },
         )?;
         msg(format!("{name} を配置({width:.2} × {height:.2} m、符号 {mark})"), id)
+    }
+
+    fn wall_arg(&self, cx: &Exec, k: &str) -> Result<(ElementId, WallDef), CommandError> {
+        let n = text(cx, k).ok_or_else(|| CommandError::Failed(format!("{k} に壁の名前を渡してください")))?;
+        let id = by_name(cx.doc(), &n).ok_or_else(|| CommandError::Failed(format!("壁 {n} がありません")))?;
+        let w = *cx
+            .doc()
+            .get::<WallDef>(id)
+            .ok_or_else(|| CommandError::Failed(format!("{n} は壁ではありません")))?;
+        Ok((id, w))
+    }
+
+    /// 壁を左(基準線の進行方向に向かって左)へ `dist` m ずらして複写する(負で右。`copy` が偽なら動かす)
+    fn offset_walls(&self, cx: &mut Exec) -> R {
+        let dist = num(cx, "dist").unwrap_or(0.5);
+        let keep = cx.args().get("copy").and_then(Value::as_bool).unwrap_or(true);
+        let ids = match text(cx, "target") {
+            Some(_) => vec![self.wall_arg(cx, "target")?.0],
+            None => self.selected(cx.doc(), Kind::Wall),
+        };
+        if ids.is_empty() {
+            return fail("壁を選ぶか target を渡してください");
+        }
+        let mut made = Vec::new();
+        for id in ids {
+            let mut w = *cx.doc().get::<WallDef>(id).expect("壁");
+            let l = w.length();
+            let d = [-(w.end[1] - w.start[1]) / l * dist, (w.end[0] - w.start[0]) / l * dist];
+            for p in [&mut w.start, &mut w.end] {
+                *p = [p[0] + d[0], p[1] + d[1]];
+            }
+            if keep {
+                let name = format!("壁 {}", count_kind(cx.doc(), Kind::Wall) + 1);
+                let lv = cx.doc().get::<daidalos_core::components::Level>(id).map(|l| l.0);
+                let ty = cx.doc().get::<TypeRef>(id).copied();
+                let new = cx.create(Some(Kind::Wall), &name, "外壁", lv)?;
+                cx.set(new, w)?;
+                if let Some(t) = ty {
+                    cx.set(new, t)?;
+                }
+                made.push(new.0);
+            } else {
+                cx.set(id, w)?;
+            }
+        }
+        Ok(json!({"message": format!("壁を {dist:.2} m オフセット"), "select": made}))
+    }
+
+    /// `target` の壁を、`ref` の壁の基準線の上に平行移動する(平行でなければ拒否)
+    fn align_wall(&self, cx: &mut Exec) -> R {
+        let (_, r) = self.wall_arg(cx, "ref")?;
+        let (id, t) = self.wall_arg(cx, "target")?;
+        let (lr, lt) = (r.length(), t.length());
+        let (u, v) = (
+            [(r.end[0] - r.start[0]) / lr, (r.end[1] - r.start[1]) / lr],
+            [(t.end[0] - t.start[0]) / lt, (t.end[1] - t.start[1]) / lt],
+        );
+        if (u[0] * v[1] - u[1] * v[0]).abs() > 1e-3 {
+            return fail("位置合わせは平行な壁どうしだけです");
+        }
+        let d = (t.start[0] - r.start[0]) * -u[1] + (t.start[1] - r.start[1]) * u[0];
+        let mv = [u[1] * d, -u[0] * d];
+        let mut t = t;
+        for p in [&mut t.start, &mut t.end] {
+            *p = [p[0] + mv[0], p[1] + mv[1]];
+        }
+        cx.set(id, t)?;
+        Ok(json!(format!("壁を {:.3} m 動かして位置を合わせた", d.abs())))
+    }
+
+    /// 2 枚の壁を角で合わせる(コーナーにトリム/延長)。クリックした側を残し、遠い方の端を交点へ動かす
+    fn trim_walls(&self, cx: &mut Exec) -> R {
+        let (ia, mut a) = self.wall_arg(cx, "a")?;
+        let (ib, mut b) = self.wall_arg(cx, "b")?;
+        let at = |cx: &Exec, x: &str, y: &str| [num(cx, x).unwrap_or(f64::NAN), num(cx, y).unwrap_or(f64::NAN)];
+        let (ca, cb) = (at(cx, "ax", "ay"), at(cx, "bx", "by"));
+        let (r, s) = (
+            [a.end[0] - a.start[0], a.end[1] - a.start[1]],
+            [b.end[0] - b.start[0], b.end[1] - b.start[1]],
+        );
+        let den = r[0] * s[1] - r[1] * s[0];
+        if den.abs() < 1e-9 {
+            return fail("平行な壁はトリムできません");
+        }
+        let q = [b.start[0] - a.start[0], b.start[1] - a.start[1]];
+        let t = (q[0] * s[1] - q[1] * s[0]) / den;
+        let p = [a.start[0] + r[0] * t, a.start[1] + r[1] * t];
+        let far = |w: &mut WallDef, c: [f64; 2]| {
+            let d = |e: [f64; 2], o: [f64; 2]| (e[0] - o[0]).hypot(e[1] - o[1]);
+            // クリックがあれば遠い端、なければ交点に近い端を交点へ動かす
+            let move_start = if c[0].is_nan() {
+                d(w.start, p) < d(w.end, p)
+            } else {
+                d(w.start, c) > d(w.end, c)
+            };
+            if move_start {
+                w.start = p;
+            } else {
+                w.end = p;
+            }
+        };
+        far(&mut a, ca);
+        far(&mut b, cb);
+        cx.set(ia, a)?;
+        cx.set(ib, b)?;
+        Ok(json!(format!(
+            "{} と {} を角で合わせた",
+            text(cx, "a").unwrap_or_default(),
+            text(cx, "b").unwrap_or_default()
+        )))
     }
 
     /// タイププロパティの編集。壁タイプの厚さ・構成を直し、そのタイプの壁すべてに反映する(1 つの Undo)

@@ -408,6 +408,100 @@ title = "構成"
 description = "/ 区切り(例: モルタル 15/RC 170/モルタル 15)"
 
 [[contributes.commands]]
+id = "arch.offset"
+title = "オフセット"
+yomi = "おふせっと"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "dist"
+type = "number"
+title = "距離"
+description = "m。基準線の進行方向に向かって左が正"
+default = 0.5
+option = true
+
+[[contributes.commands.args]]
+name = "copy"
+type = "boolean"
+title = "複写"
+default = true
+option = true
+
+[[contributes.commands.args]]
+name = "target"
+type = "string"
+title = "壁"
+description = "壁の名前。省略すると選択した壁"
+ref = "Wall"
+
+[[contributes.commands]]
+id = "arch.align"
+title = "位置合わせ"
+yomi = "いちあわせ"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "ref"
+type = "string"
+title = "基準の壁"
+ref = "Wall"
+pick = "element"
+
+[[contributes.commands.args]]
+name = "target"
+type = "string"
+title = "動かす壁"
+ref = "Wall"
+pick = "element"
+
+[[contributes.commands]]
+id = "arch.trim"
+title = "コーナーにトリム/延長"
+yomi = "こーなーにとりむえんちょう"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "a"
+type = "string"
+title = "壁 1"
+ref = "Wall"
+pick = "element"
+
+[[contributes.commands.args]]
+name = "b"
+type = "string"
+title = "壁 2"
+ref = "Wall"
+pick = "element"
+
+[[contributes.commands.args]]
+name = "ax"
+type = "number"
+title = "壁 1 のクリック X"
+
+[[contributes.commands.args]]
+name = "ay"
+type = "number"
+title = "壁 1 のクリック Y"
+
+[[contributes.commands.args]]
+name = "bx"
+type = "number"
+title = "壁 2 のクリック X"
+
+[[contributes.commands.args]]
+name = "by"
+type = "number"
+title = "壁 2 のクリック Y"
+
+[[contributes.commands]]
 id = "arch.finish"
 title = "仕上げを変更"
 yomi = "しあげをへんこう"
@@ -814,6 +908,18 @@ at = "ribbon/arch/開口"
 [[contributes.menus]]
 command = "arch.type_edit"
 at = "ribbon/arch/仕上げ"
+
+[[contributes.menus]]
+command = "arch.offset"
+at = "ribbon/arch/修正"
+
+[[contributes.menus]]
+command = "arch.align"
+at = "ribbon/arch/修正"
+
+[[contributes.menus]]
+command = "arch.trim"
+at = "ribbon/arch/修正"
 
 [[contributes.menus]]
 command = "arch.finish"
