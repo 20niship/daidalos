@@ -10,7 +10,14 @@ use crate::tin::{Surface, delaunay};
 use crate::{Alignment, Corridor, Ip, Profile, Pvi, Tin, align, section};
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 23] = [
+pub const COMMANDS: [&str; 30] = [
+    "civil.align.pi",
+    "civil.align.del",
+    "civil.profile.pvi",
+    "civil.profile.ground",
+    "civil.assembly",
+    "civil.landxml.import",
+    "civil.sample",
     "civil.align.edit",
     "civil.profile.edit",
     "civil.tin",
@@ -64,7 +71,7 @@ pub(crate) fn text(cx: &Exec, k: &str) -> Option<String> {
 }
 
 /// `"a,b,c a,b,c ..."`(各点の数は `min..=max`。足りない分は 0)
-fn rows(s: &str, min: usize, max: usize) -> Result<Vec<Vec<f64>>, CommandError> {
+pub(crate) fn rows(s: &str, min: usize, max: usize) -> Result<Vec<Vec<f64>>, CommandError> {
     s.split_whitespace()
         .map(|t| {
             let v: Option<Vec<f64>> = t.split(',').map(|x| x.parse().ok()).collect();
@@ -84,6 +91,13 @@ fn rows(s: &str, min: usize, max: usize) -> Result<Vec<Vec<f64>>, CommandError> 
 impl Handler for Civil {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
         match command {
+            "civil.align.pi" => crate::layout::align_pi(cx),
+            "civil.align.del" => crate::layout::align_del(cx),
+            "civil.profile.pvi" => crate::layout::profile_pvi(cx),
+            "civil.profile.ground" => crate::layout::profile_ground(cx),
+            "civil.assembly" => crate::layout::assembly(cx),
+            "civil.landxml.import" => crate::layout::landxml_import(cx),
+            "civil.sample" => crate::layout::sample(cx),
             "civil.tin" => tin(cx),
             "civil.align" => align_cmd(cx),
             "civil.align.edit" => align_edit(cx),
@@ -126,6 +140,17 @@ fn tin(cx: &mut Exec) -> R {
         (t.points.clone(), Some(t.triangles.clone()).filter(|t| !t.is_empty()))
     } else if let Some(p) = text(cx, "points") {
         (rows(&p, 3, 3)?.into_iter().map(|v| [v[0], v[1], v[2]]).collect(), None)
+    } else if let Some(c) = text(cx, "contours") {
+        // 等高線: 折れ線を `|` で区切り、各点は x,y,z。頂点を点群として三角形分割する
+        let v: Vec<[f64; 3]> = c
+            .split('|')
+            .map(|l| rows(l, 3, 3))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .map(|v| [v[0], v[1], v[2]])
+            .collect();
+        (v, None)
     } else if let Some(d) = text(cx, "demo") {
         let v = if d == "valley" {
             crate::valley_terrain(49, 33, 10.0)
@@ -136,10 +161,24 @@ fn tin(cx: &mut Exec) -> R {
     } else {
         return fail("landxml(ファイル)・points(\"x,y,z x,y,z ...\")・demo のどれかが必要です");
     };
-    let t = match tris {
+    let mut t = match tris {
         Some(triangles) => Tin { points: pts, triangles },
         None => delaunay(&pts),
     };
+    // 境界(外部境界): 多角形の外にある三角形(重心で判定)を捨てる
+    if let Some(b) = text(cx, "boundary") {
+        let poly: Vec<[f64; 2]> = rows(&b, 2, 2)?.into_iter().map(|v| [v[0], v[1]]).collect();
+        if poly.len() < 3 {
+            return fail("boundary は 3 点以上の x,y 列です");
+        }
+        t.triangles.retain(|f| {
+            let c = f.map(|i| t.points[i as usize]);
+            inside(
+                &poly,
+                [(c[0][0] + c[1][0] + c[2][0]) / 3.0, (c[0][1] + c[1][1] + c[2][1]) / 3.0],
+            )
+        });
+    }
     if t.triangles.is_empty() {
         return fail("三角網を作れませんでした(点が 3 つ未満、または一直線上です)");
     }
@@ -152,6 +191,18 @@ fn tin(cx: &mut Exec) -> R {
     let id = cx.create(None, &name, "地形", None)?;
     cx.set(id, t)?;
     Ok(json!({"message": msg, "id": id.0}))
+}
+
+/// 点が多角形の中にあるか(偶奇則)
+fn inside(poly: &[[f64; 2]], p: [f64; 2]) -> bool {
+    let mut c = false;
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
+            c = !c;
+        }
+    }
+    c
 }
 
 fn align_cmd(cx: &mut Exec) -> R {
@@ -377,14 +428,14 @@ fn align_edit(cx: &mut Exec) -> R {
         return fail("線形がありません(先に civil.align)");
     };
     let i = num(cx, "index").unwrap_or(-1.0);
-    let (Some(x), Some(y)) = (num(cx, "x"), num(cx, "y")) else {
-        return fail("x と y が要ります");
-    };
     if i < 0.0 || i as usize >= a.ips.len() {
         return fail(format!("IP {i} はありません(0〜{})", a.ips.len().saturating_sub(1)));
     }
-    a.ips[i as usize].x = x;
-    a.ips[i as usize].y = y;
+    let ip = &mut a.ips[i as usize];
+    let (x, y) = (num(cx, "x").unwrap_or(ip.x), num(cx, "y").unwrap_or(ip.y));
+    (ip.x, ip.y) = (x, y);
+    ip.radius = num(cx, "radius").unwrap_or(ip.radius);
+    ip.spiral = num(cx, "spiral").unwrap_or(ip.spiral);
     let built = align::build(&a).map_err(CommandError::Failed)?;
     cx.set(id, a)?;
     Ok(json!({"message": format!("IP{} を ({x:.2}, {y:.2}) に動かした。延長 {:.2} m", i as usize, built.length)}))
@@ -402,6 +453,7 @@ fn profile_edit(cx: &mut Exec) -> R {
     let v = &mut p.pvis[i as usize];
     v.sta = num(cx, "sta").unwrap_or(v.sta);
     v.z = num(cx, "z").unwrap_or(v.z);
+    v.curve = num(cx, "curve").unwrap_or(v.curve);
     if p.pvis.windows(2).any(|w| w[1].sta <= w[0].sta) {
         return fail("PVI の測点は増えていく順にしてください");
     }

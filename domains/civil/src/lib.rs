@@ -4,6 +4,7 @@
 pub mod align;
 mod cmd;
 pub mod landxml;
+mod layout;
 mod qty;
 pub mod section;
 pub mod sheets;
@@ -122,7 +123,7 @@ pub fn register(doc: &mut Document) {
 }
 
 /// 一番新しい(ID が最大の)要素の値。同じ名前で作り直すと新しいほうが効く
-fn latest<T: daidalos_core::Data + Clone>(doc: &Document) -> Option<(ElementId, T)> {
+pub(crate) fn latest<T: daidalos_core::Data + Clone>(doc: &Document) -> Option<(ElementId, T)> {
     doc.query::<(&ElementId, &T)>()
         .iter()
         .max_by_key(|x| *x.0)
