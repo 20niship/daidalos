@@ -12,6 +12,7 @@ struct Globals {
     selected: vec4<f32>,
     // xy: 中心, z: 高さ, w: 半径
     ground: vec4<f32>,
+    sun: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -73,7 +74,8 @@ fn fs_mesh(v: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32
     let sky = vec3<f32>(0.74, 0.80, 0.88);
     let gnd = vec3<f32>(0.10, 0.11, 0.13);
     let hemi = mix(gnd, sky, n.z * 0.5 + 0.5) * 0.85;
-    let sun = max(dot(n, normalize(vec3<f32>(-0.48, 0.36, 0.72))), 0.0) * 0.75;
+    let sdir = select(vec3<f32>(-0.48, 0.36, 0.72), g.sun.xyz, g.sun.w > 0.5);
+    let sun = max(dot(n, normalize(sdir)), 0.0) * 0.75;
     var rgb = v.color.rgb * (hemi + vec3<f32>(sun));
     var a = 1.0;
     if g.face.x == 2.0 && !sel {

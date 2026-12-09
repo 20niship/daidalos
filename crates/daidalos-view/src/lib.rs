@@ -1,6 +1,7 @@
 //! ビュー: カメラ・選択・断面ボックス・表示/非表示・カテゴリ・ビュー定義と、2D 図面(平面図)。GPU には触らない。
 
 pub mod camera;
+pub mod colormap;
 pub mod drawing;
 pub mod pdf;
 pub mod plan;
@@ -19,6 +20,7 @@ use daidalos_geom::Aabb;
 use serde::{Deserialize, Serialize};
 
 pub use camera::{Camera, Frustum, Preset};
+pub use colormap::{ColorScale, Palette};
 pub use drawing::{Anchor, Drawing, Item, Shape};
 
 /// 表示スタイル(キー 1〜5)
@@ -74,6 +76,17 @@ pub struct ViewState {
     pub ext: ViewExt,
     /// 規則ベースのフィルタで隠れる要素(`vm::eval_filters` が毎回作り直す。保存しない)
     pub filter_hidden: BTreeSet<ElementId>,
+    /// 日照の表示(太陽の向きで照らす・影の輪郭・サンパス)。保存しない。`None` は既定の照明
+    pub sun: Option<SunView>,
+}
+
+/// 3D の日照表示。向きは東・北・上の単位ベクトル
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SunView {
+    pub dir: [f64; 3],
+    /// 軌跡(日ごとの単位ベクトル列)
+    pub paths: Vec<Vec<[f64; 3]>>,
+    pub show_path: bool,
 }
 
 impl ViewState {

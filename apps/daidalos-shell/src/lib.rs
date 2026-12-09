@@ -13,6 +13,7 @@ mod io_ui;
 pub mod layout;
 pub mod palette;
 mod panels;
+mod render_ui;
 pub mod ribbon;
 mod sheets_ui;
 mod shots;

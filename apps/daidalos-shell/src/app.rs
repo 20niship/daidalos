@@ -116,9 +116,9 @@ pub(crate) struct Shell {
     pub events: Receiver<Event>,
     pub cursor: Option<[f64; 2]>,
     pub vu: crate::views_ui::ViewsUi,
+    pub ru: crate::render_ui::RenderUi,
     /// 取り込み・書き出し・リンク管理などの画面
     pub io: crate::io_ui::IoUi,
-    pub sun: bool,
     pub py_code: String,
     /// アプリ内の Python コンソール(最初の実行で CPython を起動する)
     pub py: daidalos_py::Console,
@@ -250,8 +250,8 @@ impl Shell {
             events,
             cursor: None,
             vu: Default::default(),
+            ru: Default::default(),
             io: Default::default(),
-            sun: false,
             py_code: crate::panels::PY_SAMPLES[0].1.into(),
             py: daidalos_py::Console::new(),
             py_out: Vec::new(),
@@ -679,6 +679,7 @@ impl eframe::App for Shell {
             .show(ui, |ui| prof("center", || self.center(ui, &t)));
         self.palette_window(&ctx, &t);
         self.views_dialogs(&ctx, &t);
+        self.render_dialogs(&ctx);
         self.io_dialogs(&ctx);
         self.sheet_dialogs(&ctx);
         self.file_menu_ui(&ctx);

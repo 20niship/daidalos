@@ -15,7 +15,7 @@ use crate::fem::V3;
 use crate::model::*;
 use crate::section;
 
-pub const COMMANDS: [&str; 10] = [
+pub const COMMANDS: [&str; 12] = [
     "struct.bracing",
     "struct.walls",
     "struct.timber",
@@ -26,6 +26,8 @@ pub const COMMANDS: [&str; 10] = [
     "struct.loads",
     "struct.frame",
     "struct.check",
+    "struct.beamload",
+    "struct.support",
 ];
 
 type R = Result<Value, CommandError>;
@@ -40,6 +42,10 @@ pub struct View {
     pub case: usize,
     /// 軸組図を切る通り芯の名前(YB など)。X 方向の通り芯なら y = 一定の面
     pub grid: String,
+    /// 軸組図の色分け: 検定比 / 変位 / M図
+    pub show: String,
+    /// ビューのカラーマップ設定(シェルが `ViewExt.result` から入れる。なければ既定)
+    pub scale: Option<daidalos_view::ColorScale>,
 }
 
 impl Default for View {
@@ -47,6 +53,8 @@ impl Default for View {
         View {
             case: 1,
             grid: "YB".into(),
+            show: "検定比".into(),
+            scale: None,
         }
     }
 }
@@ -159,6 +167,8 @@ impl Handler for Struct {
             "struct.walls" => crate::timber::walls(cx),
             "struct.timber" => crate::timber::beams(cx),
             "struct.loads" => self.loads(cx),
+            "struct.beamload" => self.beam_load(cx),
+            "struct.support" => self.support(cx),
             "struct.check" => {
                 let res = check::run(cx.doc()).map_err(CommandError::Failed)?;
                 let ng = res.iter().filter(|r| r.1.ratio > 1.0).count();
@@ -185,6 +195,12 @@ impl Handler for Struct {
                         .or_else(|| c.parse().ok().filter(|i| *i < CASES.len()))
                         .ok_or_else(|| CommandError::Failed(format!("荷重ケース {c} がありません")))?;
                 }
+                if let Some(m) = text(cx.args(), "show") {
+                    if !["検定比", "変位", "M図"].contains(&m.as_str()) {
+                        return fail("show は 検定比 / 変位 / M図 です");
+                    }
+                    v.show = m;
+                }
                 if let Some(g) = text(cx.args(), "grid") {
                     v.grid = g;
                 }
@@ -195,12 +211,25 @@ impl Handler for Struct {
     }
 }
 
+/// `combo`: [[G, P, K] × 3 ケース]
+fn combo_arg(a: &Value) -> Option<[[f64; 3]; 3]> {
+    let rows = a.get("combo")?.as_array()?;
+    let mut out = [[0.0; 3]; 3];
+    for (r, row) in out.iter_mut().zip(rows) {
+        for (c, v) in r.iter_mut().zip(row.as_array()?) {
+            *c = v.as_f64()?;
+        }
+    }
+    (rows.len() == 3).then_some(out)
+}
+
 fn seismic_args(a: &Value) -> Seismic {
     let d = Seismic::default();
     Seismic {
         z: num(a, "z").unwrap_or(d.z),
         tc: num(a, "tc").unwrap_or(d.tc),
         c0: num(a, "c0").unwrap_or(d.c0),
+        combo: combo_arg(a).unwrap_or(d.combo),
     }
 }
 
@@ -380,6 +409,70 @@ impl Struct {
     }
 
     /// 床の荷重(kN/m²)を、隣り合う平行な梁の間隔の半分(負担幅)で梁に配る。クレーン荷重は選択した梁に足す
+    /// クリックした点(x0, y0)に一番近い部材と、近い側の端(0 = 始端, 1 = 終端)。2 m 以内
+    fn nearest(&self, cx: &Exec, kinds: &[Kind]) -> Option<(ElementId, Line, usize)> {
+        let (x, y) = (num(cx.args(), "x0")?, num(cx.args(), "y0")?);
+        cx.doc()
+            .query::<(&ElementId, &Kind, &Line)>()
+            .iter()
+            .filter(|(_, k, _)| kinds.contains(k))
+            .map(|(i, _, l)| {
+                let (a, b) = ([l.start[0], l.start[1]], [l.end[0], l.end[1]]);
+                let d = [b[0] - a[0], b[1] - a[1]];
+                let len2 = (d[0] * d[0] + d[1] * d[1]).max(1e-12);
+                let t = (((x - a[0]) * d[0] + (y - a[1]) * d[1]) / len2).clamp(0.0, 1.0);
+                let dist = (a[0] + d[0] * t - x).hypot(a[1] + d[1] * t - y);
+                (dist, *i, *l, usize::from(t > 0.5))
+            })
+            .filter(|c| c.0 < 2.0)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|c| (c.1, c.2, c.3))
+    }
+
+    /// 荷重の配置(平面でクリックした梁に線荷重 kN/m を足す)
+    fn beam_load(&self, cx: &mut Exec) -> R {
+        let Some((id, ..)) = self.nearest(cx, &[Kind::Beam]) else {
+            return fail("クリックした点の近く(2 m 以内)に梁がありません");
+        };
+        let w = num(cx.args(), "load").unwrap_or(10.0) * 1e3;
+        let kind = text(cx.args(), "kind").unwrap_or_else(|| "固定".into());
+        let mut b = cx.doc().get::<BeamLoad>(id).copied().unwrap_or_default();
+        match kind.as_str() {
+            "固定" => b.dead += w,
+            "積載" => b.live += w,
+            "クレーン" => b.crane += w,
+            _ => return fail("kind は 固定 / 積載 / クレーン です"),
+        }
+        cx.set(id, Load(b.dead + b.live + b.crane))?;
+        cx.set(id, b)?;
+        Ok(json!(format!(
+            "{} に {kind}荷重 {:.1} kN/m を配置",
+            name_of(cx.doc(), id),
+            w / 1e3
+        )))
+    }
+
+    /// 境界条件の配置(クリックした梁・柱の近い側の端を、剛接合 / ピンにする)
+    fn support(&self, cx: &mut Exec) -> R {
+        let Some((id, _, end)) = self.nearest(cx, &[Kind::Beam, Kind::Column, Kind::Brace]) else {
+            return fail("クリックした点の近く(2 m 以内)に部材がありません");
+        };
+        let pin = text(cx.args(), "cond").as_deref() != Some("剛");
+        let mut e = cx.doc().get::<EndCond>(id).copied().unwrap_or_default();
+        if end == 0 {
+            e.i = pin;
+        } else {
+            e.j = pin;
+        }
+        cx.set(id, e)?;
+        Ok(json!(format!(
+            "{} の{}を{}にしました",
+            name_of(cx.doc(), id),
+            if end == 0 { "始端" } else { "終端" },
+            if pin { "ピン" } else { "剛接合" }
+        )))
+    }
+
     fn loads(&self, cx: &mut Exec) -> R {
         let a = cx.args().clone();
         let (dead, live) = (num(&a, "dead").unwrap_or(0.6), num(&a, "live").unwrap_or(0.4));

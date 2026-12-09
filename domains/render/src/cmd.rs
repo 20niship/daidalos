@@ -13,7 +13,7 @@ use crate::scene::{self, camera_default, to_camera};
 use crate::trace::{self, Accum};
 use crate::{Appearance, Camera, Render, RenderRecord, RenderSettings, State, cameras, settings};
 
-pub const COMMANDS: [&str; 8] = [
+pub const COMMANDS: [&str; 10] = [
     "rd.camera",
     "rd.material",
     "rd.sun",
@@ -21,6 +21,8 @@ pub const COMMANDS: [&str; 8] = [
     "rd.start",
     "rd.save",
     "rd.movie",
+    "rd.export",
+    "rd.walkkey",
     "rd.usd",
 ];
 
@@ -170,6 +172,26 @@ impl Handler for Render {
             "rd.start" => self.start(cx),
             "rd.save" => self.save(cx),
             "rd.movie" => self.movie(cx),
+            "rd.export" => self.export(cx),
+            "rd.walkkey" => {
+                // 経路のキーフレームを 1 つ足す(平面のクリック)。clear = true で経路を消す
+                let id = match crate::walkthrough(cx.doc()) {
+                    Some((i, _)) => i,
+                    None => cx.create(None, "ウォークスルー", "ウォークスルー", None)?,
+                };
+                let mut w = crate::walkthrough(cx.doc()).map(|x| x.1).unwrap_or_default();
+                if cx.args().get("clear").and_then(Value::as_bool).unwrap_or(false) {
+                    w.keys.clear();
+                } else {
+                    let (Some(x), Some(y)) = (num(cx, "x0"), num(cx, "y0")) else {
+                        return fail("x0・y0(平面のクリック)が必要です");
+                    };
+                    w.keys.push([x, y, num(cx, "offset").unwrap_or(1.6)]);
+                }
+                let n = w.keys.len();
+                cx.set(id, w)?;
+                Ok(json!({"message": format!("ウォークスルーのキーフレーム {n} 点")}))
+            }
             "rd.usd" => {
                 let Some(p) = text(cx, "path") else {
                     return fail("path(出力先の .usda)が必要です");
@@ -205,8 +227,17 @@ impl Render {
         } else {
             camera_default(&kind, &b)
         };
-        let pos = text(cx, "pos").map_or(Ok(d.pos), |s| point(&s))?;
-        let target = text(cx, "target").map_or(Ok(d.target), |s| point(&s))?;
+        let mut pos = text(cx, "pos").map_or(Ok(d.pos), |s| point(&s))?;
+        let mut target = text(cx, "target").map_or(Ok(d.target), |s| point(&s))?;
+        // 平面の 2 クリック(視点 → 目標点)。高さは offset(目の高さ)
+        if let (Some(x0), Some(y0), Some(x1), Some(y1)) = (num(cx, "x0"), num(cx, "y0"), num(cx, "x1"), num(cx, "y1")) {
+            if (x1 - x0).hypot(y1 - y0) < 1e-6 {
+                return fail("視点と目標点が同じ位置です");
+            }
+            let h = num(cx, "offset").unwrap_or(1.6);
+            pos = [x0, y0, h];
+            target = [x1, y1, h];
+        }
         let focal = num(cx, "focal").unwrap_or(d.focal);
         if focal < 8.0 || focal > 400.0 {
             return fail("焦点距離は 8〜400 mm です");
@@ -227,6 +258,9 @@ impl Render {
         let (sid, mut s) = ensure_settings(cx)?;
         s.active = name.clone();
         cx.set(sid, s)?;
+        // ビュー一覧(プロジェクトブラウザ)に出る保存ビューも作る
+        let vid = cx.create(None, &name, "ビュー", None)?;
+        cx.set(vid, camera_view(pos, target, focal))?;
         Ok(json!({"message": format!("カメラ {name}({focal:.0} mm)を追加"), "view": "rd:render", "id": id.0}))
     }
 
@@ -256,6 +290,15 @@ impl Render {
     }
 
     fn start(&self, cx: &mut Exec) -> R {
+        let wait = cx.args().get("wait").and_then(Value::as_bool).unwrap_or(false);
+        self.render_now_opt(cx, wait)
+    }
+
+    fn render_now(&self, cx: &mut Exec) -> R {
+        self.render_now_opt(cx, true)
+    }
+
+    fn render_now_opt(&self, cx: &mut Exec, wait: bool) -> R {
         if self.running() {
             return fail("レンダリング中です(終わるのを待つか、中止してください)");
         }
@@ -323,7 +366,7 @@ impl Render {
             st.p.version += 1;
             st.p.seconds = st.started.map_or(0.0, |t| t.elapsed().as_secs_f64());
         });
-        if cx.args().get("wait").and_then(Value::as_bool).unwrap_or(false) {
+        if wait {
             self.wait();
         }
         Ok(
@@ -332,6 +375,12 @@ impl Render {
     }
 
     fn save(&self, cx: &mut Exec) -> R {
+        let n = crate::history(cx.doc()).len() + 1;
+        let path = PathBuf::from(text(cx, "path").unwrap_or_else(|| format!("renders/render-{n:03}.png")));
+        self.save_to(cx, path)
+    }
+
+    fn save_to(&self, cx: &mut Exec, path: PathBuf) -> R {
         if self.running() {
             return fail("レンダリング中です。終わってから保存してください");
         }
@@ -340,7 +389,6 @@ impl Render {
         };
         let p = self.progress();
         let n = crate::history(cx.doc()).len() + 1;
-        let path = PathBuf::from(text(cx, "path").unwrap_or_else(|| format!("renders/render-{n:03}.png")));
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir).map_err(|e| CommandError::Failed(format!("{}: {e}", dir.display())))?;
         }
@@ -376,12 +424,30 @@ impl Render {
         )
     }
 
+    /// 画像・動画の統一の書き出し。画像は描いて(完了まで待って)保存、動画は連番 + mp4
+    fn export(&self, cx: &mut Exec) -> R {
+        let Some(path) = text(cx, "path") else {
+            return fail("path(画像はファイル、動画はフォルダ)が必要です");
+        };
+        if text(cx, "range").as_deref() == Some("動画") {
+            return self.movie(cx);
+        }
+        let fmt = text(cx, "format").unwrap_or_else(|| "png".into());
+        let path = if std::path::Path::new(&path).extension().is_some() {
+            path
+        } else {
+            format!("{path}.{fmt}")
+        };
+        self.render_now(cx)?;
+        self.save_to(cx, PathBuf::from(path))
+    }
+
     /// 使うカメラを中心の周りに回して、連番画像(PNG)を書き、ffmpeg があれば mp4 にする
     fn movie(&self, cx: &mut Exec) -> R {
         if self.running() {
             return fail("レンダリング中です");
         }
-        let Some(dir) = text(cx, "dir") else {
+        let Some(dir) = text(cx, "dir").or_else(|| text(cx, "path")) else {
             return fail("dir(連番画像を書くフォルダ)が必要です");
         };
         let (mut s, cam) = self.pick(cx.doc(), text(cx, "camera")).map_err(CommandError::Failed)?;
@@ -400,11 +466,36 @@ impl Render {
         let c = [(b.min[0] + b.max[0]) / 2.0, (b.min[1] + b.max[1]) / 2.0];
         let (dx, dy) = (cam.pos[0] - c[0], cam.pos[1] - c[1]);
         let (r, a0) = (dx.hypot(dy), dy.atan2(dx));
-        // 90° の弧
+        let walk = crate::walkthrough(cx.doc()).map(|w| w.1).filter(|w| w.keys.len() >= 2);
+        // 経路があればその上を等速で、なければ 90° の弧
         for f in 0..frames {
-            let a = a0 + std::f64::consts::FRAC_PI_2 * f as f64 / (frames - 1) as f64;
-            let pos = [c[0] + r * a.cos(), c[1] + r * a.sin(), cam.pos[2]];
-            let tcam = to_camera(&Camera { pos, ..cam.clone() });
+            let t = f as f64 / (frames - 1) as f64;
+            let cam2 = match &walk {
+                Some(w) => {
+                    let pos = w.at(t).expect("2 点以上");
+                    // 視線は少し先の経路上の点(終端は直前との差で向きを保つ)
+                    let ahead = w.at((t + 0.03).min(1.0)).expect("2 点以上");
+                    let back = w.at((t - 0.03).max(0.0)).expect("2 点以上");
+                    let target = if ahead == pos {
+                        [2.0 * pos[0] - back[0], 2.0 * pos[1] - back[1], pos[2]]
+                    } else {
+                        ahead
+                    };
+                    Camera {
+                        pos,
+                        target,
+                        ..cam.clone()
+                    }
+                }
+                None => {
+                    let a = a0 + std::f64::consts::FRAC_PI_2 * t;
+                    Camera {
+                        pos: [c[0] + r * a.cos(), c[1] + r * a.sin(), cam.pos[2]],
+                        ..cam.clone()
+                    }
+                }
+            };
+            let tcam = to_camera(&cam2);
             let mut acc = Accum::new(s.width, s.height);
             trace::pass(&sc, &tcam, &sky, &mut acc, s.spp);
             let rgb = image::tonemap(&acc.mean(), s.exposure as f32 * 0.5);
@@ -433,4 +524,17 @@ impl Render {
             json!({"message": format!("ウォークスルー {frames} 枚を {dir} に書き出し{video}"), "frames": frames, "video": out.exists()}),
         )
     }
+}
+
+/// カメラ(視点・目標・35 mm 判の焦点距離)を、保存ビューの 3D カメラにする
+fn camera_view(pos: [f64; 3], target: [f64; 3], focal: f64) -> daidalos_view::ViewDef {
+    let d = [pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]];
+    let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-6);
+    let mut v = daidalos_view::ViewDef::default();
+    v.camera.target = target;
+    v.camera.distance = dist;
+    v.camera.yaw = d[1].atan2(d[0]);
+    v.camera.pitch = (d[2] / dist).asin();
+    v.camera.fov_y = 2.0 * (12.0 / focal).atan();
+    v
 }

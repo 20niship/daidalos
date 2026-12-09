@@ -114,6 +114,22 @@ impl Shell {
             // 右クリックメニューの中身を見せる(`ctxmenu`)。実物の egui メニューは右クリックで開く
             "ctxmenu" => self.ctx_demo = v != "close",
             "cmd" => self.run(v),
+            // 日照・レンダー・結果色のダイアログと、影・サンパスの表示(`dlg:sun` / `dlg:panel` / `dlg:cmap` / `dlg:shadow`)
+            "dlg" => match v {
+                "sun" => self.ru.sun = true,
+                "panel" => self.ru.panel = true,
+                "cmap" => self.ru.cmap = true,
+                // 構造の変位の色分け(`dlg:disp`)
+                "disp" => {
+                    self.run_args("struct.view", serde_json::json!({"show": "変位"}));
+                    self.app.plan = None;
+                }
+                "shadow" => {
+                    self.app.view.ext.render.shadow = true;
+                    self.app.view.ext.render.sunpath = true;
+                }
+                _ => {}
+            },
             // 新規プロジェクト(arch / factory)
             "new" => self.app.new_project(v),
             // 操作の台本(1 行ずつ。`cmd <id> [JSON]`・`select`・`wclick`・`whover`・`key` など)

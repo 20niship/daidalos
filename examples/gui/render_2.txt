@@ -1,0 +1,3 @@
+# 構造: 骨組を解析 → 検定 → 伏図を検定比のカラーマップ(凡例つき)で見る
+cmd struct.frame
+cmd struct.check

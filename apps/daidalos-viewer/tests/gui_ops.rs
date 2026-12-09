@@ -647,3 +647,40 @@ arg = "length""#,
     assert!((d[0].value - 4.0).abs() < 1e-9);
     assert_eq!(d[0].apply(5.0), serde_json::json!({"length": 5.0}));
 }
+
+#[test]
+fn 構造の荷重と境界条件は平面のクリックで梁に配置される() {
+    use daidalos_struct::{BeamLoad, EndCond};
+    let mut a = App::factory2((1000, 700));
+    a.workspace = "struct".into();
+    a.set_layout(daidalos_viewer::Layout::Plan);
+    let (id, l) = {
+        let d = &a.doc;
+        let (i, _, l) = d
+            .query::<(
+                &daidalos_core::ElementId,
+                &daidalos_core::components::Kind,
+                &daidalos_testkit::Line,
+            )>()
+            .iter()
+            .filter(|(_, k, l)| **k == daidalos_core::components::Kind::Beam && (l.start[2] - l.end[2]).abs() < 1e-6)
+            .min_by_key(|(i, ..)| **i)
+            .unwrap();
+        (*i, *l)
+    };
+    let mid = [(l.start[0] + l.end[0]) / 2.0, (l.start[1] + l.end[1]) / 2.0];
+    a.command_args("struct.beamload", serde_json::json!({}));
+    assert_eq!(a.tool_command(), Some("struct.beamload"));
+    a.run_line(&format!("wclick {} {}", mid[0], mid[1])).unwrap();
+    assert!(
+        a.doc.get::<BeamLoad>(id).is_some_and(|b| b.dead >= 10_000.0),
+        "{}",
+        a.status
+    );
+    a.event(daidalos_viewer::Input::Key("Esc".into()));
+    a.command_args("struct.support", serde_json::json!({}));
+    // 始端寄りの梁上(柱の真上は柱が選ばれる)
+    let q = [l.start[0] * 0.8 + l.end[0] * 0.2, l.start[1] * 0.8 + l.end[1] * 0.2];
+    a.run_line(&format!("wclick {} {}", q[0], q[1])).unwrap();
+    assert!(a.doc.get::<EndCond>(id).is_some_and(|e| e.i), "{}", a.status);
+}

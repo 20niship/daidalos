@@ -278,6 +278,69 @@ default = 0.0
 
 
 [[contributes.commands]]
+id = "struct.beamload"
+title = "荷重を配置"
+yomi = "かじゅうをはいち"
+group = "解析"
+workspaces = ["struct"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+default = "固定"
+enum = ["固定", "積載", "クレーン"]
+option = true
+
+[[contributes.commands.args]]
+name = "load"
+type = "number"
+title = "線荷重 kN/m"
+default = 10.0
+option = true
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "x"
+description = "平面でクリックした点(m)"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "y"
+description = ""
+
+[[contributes.commands]]
+id = "struct.support"
+title = "境界条件を配置"
+yomi = "きょうかいじょうけんをはいち"
+group = "解析"
+workspaces = ["struct"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "cond"
+type = "string"
+title = "条件"
+default = "ピン"
+enum = ["ピン", "剛"]
+option = true
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "x"
+description = "平面でクリックした部材の端の近く(m)"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "y"
+description = ""
+
+[[contributes.commands]]
 id = "struct.check"
 title = "断面検定"
 yomi = "だんめんけんてい"
@@ -323,6 +386,12 @@ title = "柱脚をピンにする"
 description = ""
 default = false
 
+[[contributes.commands.args]]
+name = "combo"
+type = "json"
+title = "荷重ケースの組合せ係数"
+description = "[[G, P, K] × 3 ケース]。省略は [[1,1,0],[1,1,1],[1,1,-1]]"
+
 
 [[contributes.commands]]
 id = "struct.view"
@@ -343,6 +412,13 @@ name = "grid"
 type = "string"
 title = "軸組図の通り芯"
 description = "YB など(横の通り芯ならその Y の面、縦ならその X の面)"
+
+[[contributes.commands.args]]
+name = "show"
+type = "string"
+title = "色分け"
+description = "軸組図の部材の色: 検定比 / 変位 / M図"
+enum = ["検定比", "変位", "M図"]
 
 [[contributes.commands]]
 id = "struct.steel"
@@ -472,6 +548,14 @@ command = "struct.loads"
 at = "ribbon/struct/解析"
 
 [[contributes.menus]]
+command = "struct.beamload"
+at = "ribbon/struct/解析"
+
+[[contributes.menus]]
+command = "struct.support"
+at = "ribbon/struct/解析"
+
+[[contributes.menus]]
 command = "struct.check"
 at = "ribbon/struct/解析"
 
@@ -503,3 +587,16 @@ at = "ribbon/struct/木造"
 id = "struct.analysis"
 title = "構造解析"
 workspaces = ["struct"]
+
+# 荷重・境界条件の配置: 平面で 1 クリック(一番近い梁・部材の端に作用)
+[[contributes.tools]]
+command = "struct.beamload"
+points = 1
+args = ["x0", "y0"]
+chain = true
+
+[[contributes.tools]]
+command = "struct.support"
+points = 1
+args = ["x0", "y0"]
+chain = true

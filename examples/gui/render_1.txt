@@ -1,0 +1,7 @@
+# パース: カメラを平面の 2 クリックで作る → 太陽設定 → 画像を書き出し(統一ダイアログと同じ rd.export)
+# DAIDALOS_SHOTS_STEPS=new:factory,ws:render,run:examples/gui/render_1.txt
+cmd rd.camera
+wclick -6 -8
+wclick 10 6
+cmd rd.sun {"month": 12, "day": 21, "hour": 15}
+cmd rd.export {"range": "画像", "path": "/home/owner/Desktop/programs/daidalos-shots/render/pers", "format": "png", "width": 480, "height": 270, "spp": 8}
