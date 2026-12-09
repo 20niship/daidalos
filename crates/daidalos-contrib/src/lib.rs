@@ -433,6 +433,19 @@ impl Host {
             .collect()
     }
 
+    /// 有効なプラグインが宣言した作図ツール・スナップ対象・一時寸法(`[[contributes.tools]]` など)
+    pub fn tool_decls(&self) -> Vec<&toml::Table> {
+        self.enabled().flat_map(|p| &p.manifest.contributes.tools).collect()
+    }
+
+    pub fn snap_decls(&self) -> Vec<&toml::Table> {
+        self.enabled().flat_map(|p| &p.manifest.contributes.snaps).collect()
+    }
+
+    pub fn dim_decls(&self) -> Vec<&toml::Table> {
+        self.enabled().flat_map(|p| &p.manifest.contributes.temp_dims).collect()
+    }
+
     pub fn panels(&self) -> Vec<(&str, &PanelDef)> {
         self.enabled()
             .flat_map(|p| p.manifest.contributes.panels.iter().map(move |m| (p.id(), m)))

@@ -1,5 +1,6 @@
 //! ビューアの状態機械。窓(winit)からもスクリプトからも同じ [`Input`] を [`App::event`] に入れて動かす。
 
+pub mod decl;
 pub mod domains;
 pub mod large;
 mod modify;
@@ -223,6 +224,8 @@ pub struct App {
     /// 一時寸法の値を編集中(0 = 壁の始点側、1 = 終点側、入力中の文字列)
     pub dim_edit: Option<(usize, String)>,
     dim_providers: Vec<Box<dyn tempdim::TempDimProvider>>,
+    /// 組み込み・テスト用の追加宣言(種類は "tools"・"snaps"・"temp_dims")。プラグインの宣言に足して使う
+    pub extra_decls: Vec<(&'static str, toml::Table)>,
     /// Tab で切り替えているスナップ候補の番号(カーソルが動くと 0 に戻る)
     snap_cycle: usize,
 }
@@ -278,6 +281,8 @@ pub enum ToolKind {
     Modify(String),
     /// `arch.grid`: 2 点クリックで通り芯(本数・間隔はオプションバーで一括作成)
     Grid,
+    /// `plugin.toml` の `[[contributes.tools]]` で宣言したツール(コマンド ID)
+    Points(String),
     /// `arch.level`: クリックするたびに階高ぶん上のレベルを作る(階高・層数はオプションバー)
     Level,
 }
@@ -360,6 +365,7 @@ impl App {
             pick_result: None,
             dim_edit: None,
             dim_providers: vec![Box::new(tempdim::ArchDims)],
+            extra_decls: Vec::new(),
             snap_cycle: 0,
             marquee: None,
             tool_opts: Default::default(),
@@ -1034,6 +1040,7 @@ impl App {
                 .map(|l| ([l.start[0], l.start[1]], [l.end[0], l.end[1]]))
                 .filter(|l| (l.0[0] - l.1[0]).hypot(l.0[1] - l.1[1]) > 1e-9),
         );
+        lines.extend(decl::snap_lines(&self.doc, &self.decls("snaps")));
         let mut o = self.snap_opts;
         o.ortho |= self.mouse.shift;
         if self.snap_cycle > 0 {
@@ -1064,6 +1071,7 @@ impl App {
         let Some(t) = &mut self.tool else { return false };
         let start = match t.kind {
             ToolKind::Wall | ToolKind::Grid | ToolKind::Modify(_) => t.from,
+            ToolKind::Points(_) => t.pts.last().copied(),
             ToolKind::Pick(_) => t.pts.last().copied(),
             ToolKind::Place(_) | ToolKind::Opening(_) | ToolKind::Level => None,
         };
@@ -1100,13 +1108,14 @@ impl App {
     }
 
     /// 今の作図ツールが使うコマンド(オプションバーの引数の取り先)
-    pub fn tool_command(&self) -> Option<&'static str> {
+    pub fn tool_command(&self) -> Option<&str> {
         match &self.tool.as_ref()?.kind {
             ToolKind::Wall => Some("arch.wall"),
             ToolKind::Place(_) => Some("fac.place"),
             ToolKind::Pick(_) => None,
             ToolKind::Opening(k) if k == "Door" => Some("arch.door"),
             ToolKind::Opening(_) => Some("arch.opening"),
+            ToolKind::Points(id) => Some(id),
             ToolKind::Grid => Some("arch.grid"),
             ToolKind::Level => Some("arch.level"),
             ToolKind::Modify(id) => modify::TOOLS.iter().find(|t| t.0 == id).map(|t| t.0),
@@ -1123,6 +1132,7 @@ impl App {
             ToolKind::Place(c) => format!("配置 | {c}"),
             ToolKind::Opening(k) => format!("配置 | {}", if k == "Door" { "ドア" } else { "窓" }),
             ToolKind::Modify(id) => format!("修正 | {}", modify::label(id)),
+            ToolKind::Points(id) => format!("配置 | {}", self.command_title(id)),
             ToolKind::Grid => "配置 | 通り芯".to_string(),
             ToolKind::Level => "配置 | レベル".to_string(),
         };
@@ -1191,6 +1201,11 @@ impl App {
         self.dim_providers
             .iter()
             .flat_map(|p| p.dims(&self.doc, &self.view.selection))
+            .chain(decl::decl_dims(
+                &self.doc,
+                &self.view.selection,
+                &self.decls("temp_dims"),
+            ))
             .collect()
     }
 
@@ -1449,7 +1464,7 @@ impl App {
             t.pts.last().copied().or(t.from),
             matches!(
                 t.kind,
-                ToolKind::Wall | ToolKind::Grid | ToolKind::Pick(_) | ToolKind::Modify(_)
+                ToolKind::Wall | ToolKind::Grid | ToolKind::Pick(_) | ToolKind::Modify(_) | ToolKind::Points(_)
             ),
         );
         if let ToolKind::Opening(k) = &t.kind {
@@ -1528,6 +1543,10 @@ impl App {
                 }
             }
             ToolKind::Modify(id) => self.modify_click(&id, w),
+            ToolKind::Points(id) => {
+                let s = self.snap_at(w, t.pts.last().copied());
+                self.points_click(&id, s.point);
+            }
             ToolKind::Level => {
                 // 名前と高さを渡す(省略するとコマンドの呼び出しがまたツールを始めてしまう)。2 層目以降はコマンドが積む
                 let ls = daidalos_arch::levels(&self.doc);
@@ -2039,6 +2058,12 @@ impl App {
         }
         // 座標のない arch.wall / fac.place は、平面図でクリックして作図するツールを始める
         let has = |k: &str| args.get(k).is_some();
+        if self.declared_tool_start(id, &args) {
+            if self.layout == Layout::ThreeD {
+                self.set_layout(Layout::Plan);
+            }
+            return;
+        }
         if self.modify_start(id, &args) {
             if self.layout == Layout::ThreeD {
                 self.set_layout(Layout::Plan);
@@ -2066,7 +2091,7 @@ impl App {
             self.status = match kind {
                 ToolKind::Pick(_) => unreachable!("Pick は start_pick から始める"),
                 ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc・右クリックで終了)".into(),
-                ToolKind::Modify(_) => unreachable!("modify_start で始める"),
+                ToolKind::Modify(_) | ToolKind::Points(_) => unreachable!("専用の関数で始める"),
                 ToolKind::Grid => "通り芯: 始点をクリック(Esc・右クリックで終了)".into(),
                 ToolKind::Level => {
                     "レベル: クリックで 1 つ上のレベルを作る(階高・層数はオプションバー、Esc で終了)".into()

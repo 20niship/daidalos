@@ -572,3 +572,57 @@ fn grid_and_level_tools_make_numbered_elements() {
     assert_eq!(ls.len(), n0 + 2, "{}", a.status);
     assert!((ls[n0 + 1].2 - ls[n0 - 1].2 - 5.6).abs() < 1e-9);
 }
+
+fn decl(s: &str) -> toml::Table {
+    s.parse().unwrap()
+}
+
+#[test]
+fn plugin_toml_declarations_make_a_tool_snap_lines_and_a_temp_dim() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}"#)
+        .unwrap();
+    a.set_layout(daidalos_viewer::Layout::Plan);
+    // ツール: 通り芯コマンドを「2 点クリック」のツールとして宣言する
+    a.extra_decls.push((
+        "tools",
+        decl(
+            r#"command = "arch.grid"
+points = 2
+args = ["x0", "y0", "x1", "y1"]
+chain = false"#,
+        ),
+    ));
+    let g0 = daidalos_arch::grid_lines(&a.doc).len();
+    a.command_args("arch.grid", serde_json::json!({}));
+    assert_eq!(a.tool_command(), Some("arch.grid"));
+    a.run_line("wclick 2 -3").unwrap();
+    a.run_line("wclick 2 5").unwrap();
+    assert_eq!(daidalos_arch::grid_lines(&a.doc).len(), g0 + 1, "{}", a.status);
+    a.event(Input::Key("Esc".into()));
+    // スナップ対象: 壁の component の start/end を線として拾う
+    let lines = daidalos_viewer::decl::snap_lines(
+        &a.doc,
+        &[decl(
+            r#"component = "Wall"
+start = "start"
+end = "end""#,
+        )],
+    );
+    assert_eq!(lines, vec![([0.0, 0.0], [4.0, 0.0])]);
+    // 一時寸法: 選択した壁の from → to の距離を直すと command に arg が渡る
+    let d = daidalos_viewer::decl::decl_dims(
+        &a.doc,
+        &[a.element("壁 1").unwrap()],
+        &[decl(
+            r#"component = "Wall"
+from = "start"
+to = "end"
+command = "arch.edit"
+arg = "length""#,
+        )],
+    );
+    assert_eq!(d.len(), 1);
+    assert!((d[0].value - 4.0).abs() < 1e-9);
+    assert_eq!(d[0].apply(5.0), serde_json::json!({"length": 5.0}));
+}

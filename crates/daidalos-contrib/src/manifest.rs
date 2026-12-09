@@ -43,7 +43,12 @@ pub struct Contributes {
     pub panels: Vec<PanelDef>,
     pub workflows: Vec<WorkflowDef>,
     // 以下は読み込んで保持するだけ。中身の型は使う側(M5 以降)で決める
+    /// 作図ツール(`command`・`points`・`args`・`chain`)。`apps/daidalos-viewer` が読む。docs/tools.md
     pub tools: Vec<toml::Table>,
+    /// スナップ対象の線分(`component`・`start`・`end`)
+    pub snaps: Vec<toml::Table>,
+    /// 一時寸法(`component`・`from`・`to`・`command`・`arg`)
+    pub temp_dims: Vec<toml::Table>,
     pub components: Vec<toml::Table>,
     pub rules: Vec<toml::Table>,
     pub validators: Vec<toml::Table>,

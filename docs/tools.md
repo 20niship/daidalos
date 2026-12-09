@@ -25,6 +25,37 @@
 
 オプションの型は引数の `type` / `enum` / `ref`(候補)/ `default` で決まる。
 
+## `plugin.toml` だけで足す(コード不要)
+
+```toml
+# 点をクリックしてコマンドに渡す作図ツール。command を引数なしで呼ぶとこのツールになる(ボタンは dialog = false に)
+[[contributes.tools]]
+command = "civil.road.point"       # 実行するコマンド
+points = 2                         # クリックする点の数
+args = ["x0", "y0", "x1", "y1"]    # 点 1 の x, y、点 2 の x, y ... を入れる引数名
+chain = true                       # 実行後、最後の点を次の始点にして続ける(省略は false)
+
+# スナップ対象の線分: component の start / end(どちらも [x, y])を、全要素から拾う
+[[contributes.snaps]]
+component = "RoadEdge"
+start = "start"
+end = "end"
+
+# 一時寸法: 選択した 1 要素の from → to の距離。値を直すと command に { arg = 数値 } を渡す
+[[contributes.temp_dims]]
+component = "RoadEdge"
+from = "start"
+to = "end"
+command = "civil.road.edit"
+arg = "length"
+```
+
+- ツールの途中の値(オプションバー)は、コマンドの引数に `option = true` を付けると `tool_opts` で足される。
+- ツールが走っている間は「配置 \| コマンド名」のコンテキストタブが出る。
+- 実装は `apps/daidalos-viewer/src/decl.rs`。読み込みは `daidalos-contrib` の `Host::tool_decls / snap_decls / dim_decls`。
+- 上限: スナップと一時寸法の宣言は要素を全走査する(数万要素で遅ければ component の索引に替える)。一時寸法の寸法線は線分から 0.8 m ずらして出す。
+- テストや組み込みは `App::extra_decls` に同じ表を足せる(`tests/gui_ops.rs` の `plugin_toml_declarations_...`)。
+
 ## ツールを足すとき(Rust 側)
 
 1. `ToolKind` に種別を足す(修正系なら `modify.rs` の `TOOLS` に ID と名前を足し、`wants_tool` と `modify_click` に流れを書く)。
@@ -56,6 +87,5 @@ Tab で候補を切り替える(`snap_cycle`)。記号の描画は `snap_marker`
 
 ## 未実装・今後
 
-- `plugin.toml` から `ToolKind` そのものを宣言する形(今はコマンドの引数の有無で Rust 側が決める)
-- スナップ対象の宣言(今は `snap_at` に足す)
+- 宣言ツールは点の列だけ(要素を拾う・数値入力の型は Rust 側)。一時寸法の宣言は「2 点間の距離」だけ
 - 拘束(寸法ロック・EQ)、ワークプレーン、レベルの立面作成
