@@ -59,8 +59,8 @@ fn mock_plugins_all_registered() {
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)+ M14 の dd.plant 6 + dd.rc 6 + qto.rules・core.project + plant.ifc_link・mep.fittings
-    assert_eq!(h.registry().len(), 258);
+    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)+ M14 の dd.plant 6 + dd.rc 6 + qto.rules・core.project + plant.ifc_link・mep.fittings + arch の拘束・永続寸法・ドア反転 10 + io.measure・io.issues
+    assert_eq!(h.registry().len(), 268);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -520,7 +520,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 222);
-    assert_eq!(h.registry().len(), 258 + 1000);
+    assert_eq!(h.registry().len(), 268 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

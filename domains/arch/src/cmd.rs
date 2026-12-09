@@ -14,7 +14,17 @@ use crate::room;
 use crate::snap::snap;
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 19] = [
+pub const COMMANDS: [&str; 29] = [
+    "arch.dim",
+    "arch.dimlinear",
+    "arch.dimradius",
+    "arch.dimangle",
+    "arch.lock",
+    "arch.eq",
+    "arch.dimedit",
+    "arch.solve",
+    "arch.flip",
+    "arch.flipface",
     "arch.rebar",
     "arch.level",
     "arch.grid",
@@ -226,6 +236,14 @@ impl Handler for Arch {
                 Ok(json!({ "message": format!("建具表: {} 種類 {n} 箇所", rows.len()), "rows": rows }))
             }
             "arch.edit" => self.edit(cx),
+            "arch.dim" => self.dim(cx, None),
+            "arch.dimlinear" => self.dim(cx, Some("linear")),
+            "arch.dimradius" => self.dim(cx, Some("radius")),
+            "arch.dimangle" => self.dim(cx, Some("angle")),
+            "arch.lock" | "arch.eq" => self.lock(cx, command == "arch.eq"),
+            "arch.dimedit" => self.dimedit(cx),
+            "arch.solve" => self.solve_cmd(cx),
+            "arch.flip" | "arch.flipface" => self.flip(cx, command == "arch.flipface"),
             _ => Err(CommandError::NotImplemented(command.into())),
         }
     }
@@ -594,6 +612,7 @@ impl Arch {
                 sill,
                 kind,
                 swing,
+                flip: flag(cx, "flip", false),
                 mark: mark.clone(),
             },
         )?;
@@ -910,6 +929,210 @@ impl Arch {
         msg(msg_, id)
     }
 
+    /// 永続寸法を置く。点は壁の端点の近く(0.25 m)なら壁に結びつき、壁が動くと追従する
+    fn dim(&self, cx: &mut Exec, kind: Option<&str>) -> R {
+        let kind = kind
+            .map(String::from)
+            .or_else(|| text(cx, "kind"))
+            .unwrap_or_else(|| "aligned".into());
+        let n = if kind == "angle" { 3 } else { 2 };
+        let mut pts = Vec::new();
+        for i in 0..n {
+            let (Some(x), Some(y)) = (num(cx, &format!("x{i}")), num(cx, &format!("y{i}"))) else {
+                return fail(format!("寸法の点 x{i}・y{i} が必要です"));
+            };
+            pts.push([x, y]);
+        }
+        let (mut hosts, mut ends) = (Vec::new(), Vec::new());
+        for p in &pts {
+            let hit = walls(cx.doc()).into_iter().find_map(|(id, w)| {
+                [(0u32, w.start), (1, w.end)]
+                    .into_iter()
+                    .find(|(_, q)| (q[0] - p[0]).hypot(q[1] - p[1]) < 0.25)
+                    .map(|(e, _)| (id.0 as i64, e))
+            });
+            hosts.push(hit.map_or(-1, |h| h.0));
+            ends.push(hit.map_or(0, |h| h.1));
+        }
+        let mut d = crate::dim::DimDef {
+            kind,
+            pts: pts.clone(),
+            hosts,
+            ends,
+            offset: num(cx, "offset").unwrap_or(0.8),
+            lock: flag(cx, "lock", false),
+            eq: flag(cx, "eq", false),
+            value: 0.0,
+            style: text(cx, "style").unwrap_or_else(|| "mm".into()),
+            prefix: text(cx, "prefix").unwrap_or_default(),
+        };
+        d.value = d.measure(&d.points(cx.doc()));
+        if d.value < 1e-9 {
+            return fail("寸法の 2 点が同じ位置です");
+        }
+        let k = cx.doc().query::<&crate::dim::DimDef>().iter().count() + 1;
+        let name = text(cx, "name").unwrap_or_else(|| format!("寸法 {k}"));
+        let msg_ = format!("{name} を配置({})", d.text(d.value));
+        let id = cx.create(None, &name, "寸法", None)?;
+        cx.set(id, d)?;
+        msg(msg_, id)
+    }
+
+    /// 寸法のロック・EQ を切り替える。壁を選んでいれば、その壁の長さをロックする寸法を作る
+    fn lock(&self, cx: &mut Exec, eq: bool) -> R {
+        let sel = self.selection.lock().expect("lock").clone();
+        let mut n = 0;
+        for id in sel {
+            if let Some(mut d) = cx.doc().get::<crate::dim::DimDef>(id).cloned() {
+                if eq {
+                    d.eq = !d.eq;
+                } else {
+                    d.lock = flag(cx, "lock", !d.lock);
+                }
+                cx.set(id, d)?;
+                n += 1;
+            } else if !eq && let Some(w) = cx.doc().get::<WallDef>(id).copied() {
+                let k = cx.doc().query::<&crate::dim::DimDef>().iter().count() + 1;
+                let nm = by_name_of(cx.doc(), id);
+                let d = crate::dim::DimDef {
+                    kind: "aligned".into(),
+                    pts: vec![w.start, w.end],
+                    hosts: vec![id.0 as i64; 2],
+                    ends: vec![0, 1],
+                    offset: w.thickness / 2.0 + 0.8,
+                    lock: true,
+                    eq: false,
+                    value: w.length(),
+                    style: "mm".into(),
+                    prefix: String::new(),
+                };
+                let did = cx.create(None, &format!("寸法 {k}({nm}の長さ)"), "寸法", None)?;
+                cx.set(did, d)?;
+                n += 1;
+            }
+        }
+        if n == 0 {
+            return fail("寸法か壁を選んでください");
+        }
+        Ok(json!(format!("{n} 件のロック・EQ を切り替え")))
+    }
+
+    /// 寸法の値を直す: 終点側の壁の端点を動かし、接続壁・ロックした寸法を追従させる
+    fn dimedit(&self, cx: &mut Exec) -> R {
+        let v = text(cx, "value")
+            .and_then(|s| s.trim_end_matches(" m").parse::<f64>().ok())
+            .or_else(|| num(cx, "value"))
+            .filter(|v| *v > 1e-6)
+            .ok_or_else(|| CommandError::Failed("value に正の数(m)を渡してください".into()))?;
+        let sel = self.selection.lock().expect("lock").clone();
+        for id in sel {
+            let Some(mut d) = cx.doc().get::<crate::dim::DimDef>(id).cloned() else {
+                continue;
+            };
+            if d.kind != "aligned" || d.hosts.len() < 2 || d.hosts[1] < 0 {
+                return fail("壁の端点に結びついた整列寸法だけ値を直せます");
+            }
+            let p = d.points(cx.doc());
+            let len = (p[1][0] - p[0][0]).hypot(p[1][1] - p[0][1]).max(1e-9);
+            let wid = ElementId(d.hosts[1] as u64);
+            let mut w = *cx
+                .doc()
+                .get::<WallDef>(wid)
+                .ok_or_else(|| CommandError::Failed("壁がありません".into()))?;
+            let before = vec![(wid, w)];
+            let np = [
+                p[0][0] + (p[1][0] - p[0][0]) / len * v,
+                p[0][1] + (p[1][1] - p[0][1]) / len * v,
+            ];
+            if d.ends[1] == 0 {
+                w.start = np
+            } else {
+                w.end = np
+            }
+            cx.set(wid, w)?;
+            d.value = v;
+            cx.set(id, d)?;
+            self.apply_solve(cx, &before)?;
+            return Ok(json!(format!("寸法を {v:.3} m に変更")));
+        }
+        fail("寸法を選んでください")
+    }
+
+    /// 壁が動いた後の追従(接続壁・ロック寸法)を書き込む
+    fn apply_solve(&self, cx: &mut Exec, before: &[(ElementId, WallDef)]) -> Result<usize, CommandError> {
+        let ch = crate::dim::solve(cx.doc(), before);
+        let n = ch.len();
+        for (id, w) in ch {
+            cx.set(id, w)?;
+        }
+        Ok(n)
+    }
+
+    /// 動かす前の壁(`before`: [[id, [sx,sy], [ex,ey]], ...])を渡して追従だけを行う(移動・回転ツールの後に呼ぶ)
+    fn solve_cmd(&self, cx: &mut Exec) -> R {
+        let arr = cx
+            .args()
+            .get("before")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let before: Vec<(ElementId, WallDef)> = arr
+            .iter()
+            .filter_map(|e| {
+                let id = ElementId(e.get(0)?.as_u64()?);
+                let pt = |k: usize| Some([e.get(k)?.get(0)?.as_f64()?, e.get(k)?.get(1)?.as_f64()?]);
+                let w = *cx.doc().get::<WallDef>(id)?;
+                Some((
+                    id,
+                    WallDef {
+                        start: pt(1)?,
+                        end: pt(2)?,
+                        ..w
+                    },
+                ))
+            })
+            .collect();
+        let n = self.apply_solve(cx, &before)?;
+        Ok(json!(format!("接続壁・ロック寸法の追従: {n} 壁")))
+    }
+
+    /// 選択したドアの開き勝手(`hand`: 左右)・開く向き(`facing`: 内外)を反転する
+    fn flip(&self, cx: &mut Exec, face: bool) -> R {
+        let axis = if face {
+            "facing".to_string()
+        } else {
+            text(cx, "axis").unwrap_or_else(|| "hand".into())
+        };
+        let sel = self.selection.lock().expect("lock").clone();
+        let mut n = 0;
+        for id in sel {
+            let Some(mut o) = cx.doc().get::<OpeningDef>(id).cloned() else {
+                continue;
+            };
+            if o.kind != OpeningKind::Door {
+                continue;
+            }
+            match axis.as_str() {
+                "hand" => o.swing = if o.swing == "右" { "左".into() } else { "右".into() },
+                "facing" => o.flip = !o.flip,
+                a => return fail(format!("axis は hand か facing です: {a}")),
+            }
+            cx.set(id, o)?;
+            n += 1;
+        }
+        if n == 0 {
+            return fail("ドアを選んでください");
+        }
+        Ok(json!(format!(
+            "{n} 個のドアの{}を反転",
+            if axis == "hand" {
+                "開き勝手(左右)"
+            } else {
+                "開く向き(内外)"
+            }
+        )))
+    }
+
     /// インスペクタからの編集。選択した壁・開口・室に値を適用する(値は文字列で渡る)
     fn edit(&self, cx: &mut Exec) -> R {
         let sel = self.selection.lock().expect("lock").clone();
@@ -968,7 +1191,12 @@ impl Arch {
                             w.start[1] + (w.end[1] - w.start[1]) * k,
                         ];
                     }
+                    if length.is_some() && crate::dim::length_locked(cx.doc(), id) {
+                        return fail("長さは寸法ロック中です(ロックを外すか、寸法の値を編集してください)");
+                    }
+                    let old = *cx.doc().get::<WallDef>(id).expect("確認済み");
                     cx.set(id, w)?;
+                    self.apply_solve(cx, &[(id, old)])?;
                 }
                 Some(Kind::Opening) => {
                     let mut o = cx
@@ -1045,4 +1273,8 @@ pub fn offset(p: &[P], d: f64) -> Vec<P> {
             [b[0] + m[0] * k, b[1] + m[1] * k]
         })
         .collect()
+}
+
+fn by_name_of(doc: &Document, id: ElementId) -> String {
+    doc.get::<Name>(id).map(|n| n.0.clone()).unwrap_or_default()
 }
