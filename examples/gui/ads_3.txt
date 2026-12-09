@@ -1,0 +1,4 @@
+# ADS 風の工程 3/3: 道路斜線の天空率を一括計算して合否を見る(ads_2 の続き)。3 階建ては適合、30 m にすると不適合
+cmd env.skyrate
+cmd env.block.set {"block":1,"field":"top","value":"30"}
+cmd env.skyrate

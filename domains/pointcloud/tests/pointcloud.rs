@@ -88,3 +88,52 @@ fn 柱を当てはめ_ずれた柱だけ許容を超える() {
     assert_eq!(o.len() as u64, r.count);
     assert!(o.select(None, 5000).unwrap().pts.len() <= 5000);
 }
+
+#[test]
+fn 表示設定は色モード_標高クリップ_領域で平面図の点を変える() {
+    let mut doc = Document::new();
+    register(&mut doc);
+    let mut h = Host::load(&[PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../domains")]);
+    h.set_loader(daidalos_command::Tier::Native, Arc::new(L));
+    let mut c = Cloud::default();
+    for i in 0..400 {
+        c.pts.push([(i % 20) as f64, (i / 20) as f64, (i % 7) as f64]);
+        c.rgb.push([200, 10, 10]);
+    }
+    let dir = std::env::temp_dir().join("dd-pc-display");
+    let ply = dir.join("d.ply").to_string_lossy().to_string();
+    io::write_ply(&c, &ply).unwrap();
+    run(&mut h, &mut doc, "pc.import", json!({"path": ply, "name": "D"}));
+    let n = |doc: &Document| plan_items(doc, 100.0).len();
+    let all = n(&doc);
+    assert!(all > 300, "{all}");
+    run(&mut h, &mut doc, "pc.display", json!({"z_lo": 0.0, "z_hi": 2.0}));
+    let clipped = n(&doc);
+    assert!(clipped < all && clipped > 0, "{clipped}");
+    run(
+        &mut h,
+        &mut doc,
+        "pc.display",
+        json!({"clear_z": true, "x0": 0.0, "y0": 0.0, "x1": 4.5, "y1": 19.0}),
+    );
+    assert!(n(&doc) < all);
+    run(&mut h, &mut doc, "pc.display", json!({"visible": false}));
+    assert_eq!(n(&doc), 0);
+    run(
+        &mut h,
+        &mut doc,
+        "pc.display",
+        json!({"visible": true, "clear_region": true, "color_mode": "height"}),
+    );
+    assert_eq!(n(&doc), all);
+    assert!(
+        h.execute(
+            &mut doc,
+            &Context::new("pc"),
+            "pc.display",
+            json!({"color_mode": "x"}),
+            Source::Api
+        )
+        .is_err()
+    );
+}

@@ -1,0 +1,7 @@
+# ADS 風の工程 2/3: 建物ブロックを矩形 2 点で作り、階数を設定して等時間日影を出す(ads_1 の続き)
+cmd env.block.rect
+wclick 1.5 2
+wclick 10.5 20
+key Esc
+cmd env.block.set {"block":1,"floors":3,"floor_h":3}
+cmd env.isochrone

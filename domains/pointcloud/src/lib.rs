@@ -54,6 +54,36 @@ impl Cloud {
     }
 }
 
+/// 点群の表示設定(Point Cloud Manager・表示設定)
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PcDisplay {
+    pub visible: bool,
+    /// "rgb"(色)/ "height"(標高で彩色)/ "mono"(単色)
+    pub color_mode: String,
+    /// 点の大きさ(m。平面図上)
+    pub point_size: f64,
+    /// 読む点数の上限(密度)
+    pub density: usize,
+    /// 標高の範囲外を隠す(下, 上 m)
+    pub z_clip: Option<[f64; 2]>,
+    /// 領域(x0, y0, x1, y1 m)の外を読まない
+    pub region: Option<[f64; 4]>,
+}
+
+impl Default for PcDisplay {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            color_mode: "rgb".into(),
+            point_size: 0.1,
+            density: 150_000,
+            z_clip: None,
+            region: None,
+        }
+    }
+}
+
 /// ドキュメントの点群への参照。点そのものはファイル(元の点群と八分木)にあり、ドキュメントには入れない
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PointCloud {
@@ -66,6 +96,8 @@ pub struct PointCloud {
     pub tol: f64,
     /// 設計との差を点の色で出すか
     pub heat: bool,
+    #[serde(default)]
+    pub display: PcDisplay,
 }
 
 /// 点群から当てはめた柱(`pc.fit`)。形状は `shape`: "box"(角柱 w × d、向き rot)か "cylinder"(直径 w)

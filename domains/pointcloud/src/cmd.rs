@@ -15,7 +15,7 @@ use crate::fit::{Shape, fit_columns};
 use crate::{Cloud, PcColumn, PcDeviation, PointCloud, filter, io, latest, octree};
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 4] = ["pc.import", "pc.filter", "pc.fit", "pc.compare"];
+pub const COMMANDS: [&str; 5] = ["pc.import", "pc.filter", "pc.fit", "pc.compare", "pc.display"];
 
 type R = Result<Value, CommandError>;
 
@@ -118,6 +118,7 @@ impl Handler for Pointcloud {
             "pc.filter" => filter_cmd(cx),
             "pc.fit" => fit(cx),
             "pc.compare" => compare(cx),
+            "pc.display" => display(cx),
             _ => Err(CommandError::NotImplemented(command.into())),
         }
     }
@@ -141,6 +142,7 @@ fn make_ref(c: &Cloud, source: &str, tol: f64) -> Result<PointCloud, CommandErro
         max,
         tol,
         heat: false,
+        display: Default::default(),
     })
 }
 
@@ -173,6 +175,49 @@ fn import(cx: &mut Exec) -> R {
     let id = cx.create(None, &name, "点群", None)?;
     cx.set(id, r)?;
     Ok(json!({"message": msg, "id": id.0, "count": c.pts.len()}))
+}
+
+/// 表示設定(`name` の点群。省略すると最新)。指定した項目だけ変える。`clear_z`・`clear_region` で制限を外す
+fn display(cx: &mut Exec) -> R {
+    let (id, mut r) = match text(cx, "name") {
+        Some(n) => cx
+            .doc()
+            .query::<(&ElementId, &daidalos_core::components::Name, &PointCloud)>()
+            .iter()
+            .find(|(_, x, _)| x.0 == n)
+            .map(|(i, _, p)| (*i, p.clone()))
+            .ok_or_else(|| CommandError::Failed(format!("点群 {n} がありません")))?,
+        None => latest(cx.doc()).ok_or_else(|| CommandError::Failed("点群がありません".into()))?,
+    };
+    let d = &mut r.display;
+    let a = cx.args();
+    if let Some(v) = a.get("visible").and_then(Value::as_bool) {
+        d.visible = v;
+    }
+    if let Some(v) = text(cx, "color_mode") {
+        if !["rgb", "height", "mono"].contains(&v.as_str()) {
+            return fail("color_mode は rgb / height / mono です");
+        }
+        d.color_mode = v;
+    }
+    if let Some(v) = num(cx, "point_size") {
+        d.point_size = v.max(0.005);
+    }
+    if let Some(v) = num(cx, "density") {
+        d.density = (v as usize).clamp(1_000, 2_000_000);
+    }
+    match (num(cx, "z_lo"), num(cx, "z_hi")) {
+        (Some(lo), Some(hi)) => d.z_clip = Some([lo.min(hi), lo.max(hi)]),
+        _ if cx.args().get("clear_z") == Some(&Value::Bool(true)) => d.z_clip = None,
+        _ => {}
+    }
+    match (num(cx, "x0"), num(cx, "y0"), num(cx, "x1"), num(cx, "y1")) {
+        (Some(x0), Some(y0), Some(x1), Some(y1)) => d.region = Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]),
+        _ if cx.args().get("clear_region") == Some(&Value::Bool(true)) => d.region = None,
+        _ => {}
+    }
+    cx.set(id, r)?;
+    Ok(json!({"message": "点群の表示設定を変えました"}))
 }
 
 fn current(cx: &Exec) -> Result<(ElementId, PointCloud, Cloud), CommandError> {

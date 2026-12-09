@@ -1,0 +1,5 @@
+# b) IFC を「中心から原点」で取り込む。設定はプリセットに保存
+io open import
+io set path /home/owner/Desktop/programs/daidalos-shots/io/factory.ifc
+io set placement center
+io preset save IFC中心配置

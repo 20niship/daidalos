@@ -9,6 +9,7 @@ mod civil_tree;
 mod history;
 mod icons;
 pub mod inspector;
+mod io_ui;
 pub mod layout;
 pub mod palette;
 mod panels;

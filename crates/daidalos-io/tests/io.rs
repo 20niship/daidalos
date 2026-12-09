@@ -463,3 +463,117 @@ fn dxf_and_dwg_round_trip_through_drawing() {
     assert!(daidalos_io::cad::read_dwg(b"AC1032garbage".to_vec()).is_err());
     assert!(daidalos_io::cad::read_dxf(b"hello".to_vec()).is_err() || true);
 }
+
+#[test]
+fn links_load_unload_reload_and_undo() {
+    use daidalos_command::{Context, Source};
+    use daidalos_contrib::{Dispatch, Host};
+    use daidalos_io::link;
+    use serde_json::json;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../domains");
+    let mut host = Host::load(&[root]);
+    host.set_budget(std::time::Duration::from_secs(120));
+    let (mut doc, _dag, geom) = daidalos_testkit::factory2_with_geometry(None);
+    daidalos_io::register_components(&mut doc);
+    host.set_loader(daidalos_command::Tier::Native, std::sync::Arc::new(L(geom.clone())));
+    let cx = Context::new("struct");
+    let mut run =
+        |doc: &mut Document, id: &str, args: serde_json::Value| match host.execute(doc, &cx, id, args, Source::Api) {
+            Ok(Dispatch::Done(v)) => Ok(v),
+            Ok(Dispatch::Job(_)) => panic!("予算内のはず"),
+            Err(e) => Err(e.to_string()),
+        };
+    let (ifc, dxf) = (tmp("l.ifc"), tmp("l.dxf"));
+    run(&mut doc, "io.ifc", json!({"path": ifc})).unwrap();
+    run(&mut doc, "io.dxf", json!({"path": dxf, "scale": 100})).unwrap();
+    let n0 = doc.len();
+    // IFC: 子要素(形状)ができ、配置の「中心から原点」で外接箱の中心が原点に来る
+    let v = run(&mut doc, "io.link", json!({"path": ifc, "placement": "center"})).unwrap();
+    assert_eq!(v["state"], "loaded");
+    let (lid, l) = link::links(&doc).remove(0);
+    assert_eq!(l.kind, "ifc");
+    let kids = link::children(&doc, lid);
+    assert!(kids.len() > 50 && l.count == kids.len(), "{}", kids.len());
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for k in &kids {
+        for p in &doc.get::<daidalos_io::ImportedMesh>(*k).unwrap().positions {
+            for a in 0..2 {
+                lo[a] = lo[a].min(p[a]);
+                hi[a] = hi[a].max(p[a]);
+            }
+        }
+    }
+    assert!(((lo[0] + hi[0]) / 2.0).abs() < 1e-6 && ((lo[1] + hi[1]) / 2.0).abs() < 1e-6);
+    // アンロード → 子が消え、登録は残る。再読込で戻る
+    run(&mut doc, "io.link.unload", json!({"name": "l.ifc"})).unwrap();
+    assert_eq!(link::children(&doc, lid).len(), 0);
+    assert_eq!(link::links(&doc)[0].1.state, "unloaded");
+    run(&mut doc, "io.link.reload", json!({"name": "l.ifc"})).unwrap();
+    assert_eq!(link::children(&doc, lid).len(), kids.len());
+    // パス種別: 相対にして、基準フォルダから再読込できる。なしにすると再読込できない(再リンクが要る)
+    let dir = ifc.parent().unwrap().to_string_lossy().to_string();
+    run(
+        &mut doc,
+        "io.link.path",
+        json!({"name": "l.ifc", "path_type": "relative", "base": dir}),
+    )
+    .unwrap();
+    assert_eq!(link::links(&doc)[0].1.path, "l.ifc");
+    run(&mut doc, "io.link.reload", json!({"name": "l.ifc", "base": dir})).unwrap();
+    assert_eq!(link::links(&doc)[0].1.state, "loaded");
+    run(&mut doc, "io.link.path", json!({"name": "l.ifc", "path_type": "none"})).unwrap();
+    let v = run(&mut doc, "io.link.reload", json!({"name": "l.ifc"})).unwrap();
+    assert_eq!(v["state"], "missing");
+    // 見つからないファイルはリンクできない
+    assert!(run(&mut doc, "io.link", json!({"path": tmp("nothing.ifc")})).is_err());
+    // DXF: 線になり、単位 mm で 1/1000 になる
+    let v = run(&mut doc, "io.link", json!({"path": dxf, "unit": "mm"})).unwrap();
+    assert_eq!(v["state"], "loaded");
+    let lines: Vec<_> = doc.query::<&link::LinkLines>().iter().map(|l| l.lines.len()).collect();
+    assert!(lines.iter().sum::<usize>() > 100);
+    // 座標系
+    run(
+        &mut doc,
+        "io.coords",
+        json!({"epsg": 6671, "survey_e": 100.0, "base_n": 5.0}),
+    )
+    .unwrap();
+    let g = link::georef(&doc).unwrap().1;
+    assert_eq!((g.epsg, g.survey[0], g.base[1]), (6671, 100.0, 5.0));
+    // 削除し、Undo で戻る
+    run(&mut doc, "io.link.remove", json!({"name": "l.dxf"})).unwrap();
+    assert_eq!(doc.query::<&link::LinkLines>().iter().count(), 0);
+    assert!(doc.undo());
+    assert!(doc.query::<&link::LinkLines>().iter().count() > 0);
+    assert!(doc.len() > n0);
+}
+
+#[test]
+fn ifc_export_options_and_dxf_layer_map() {
+    use daidalos_io::export::{ExportOpts, export_ifc_with};
+    let (doc, _dag, geom) = daidalos_testkit::factory2_with_geometry(None);
+    let opts = ExportOpts {
+        mvd: "rv".into(),
+        pset_map: vec![("IFCCOLUMN".into(), "Pset_ColumnCommon".into())],
+        coord_base: "survey".into(),
+        geo: Some((6677, "JGD2011 IX".into(), [100.0, 200.0, 3.0], [0.0; 3], 0.0)),
+    };
+    let (text, _) = export_ifc_with(&doc, &geom.library, &|d, i| geom.spec(d, i), "p", &opts);
+    assert!(text.contains("ViewDefinition [ReferenceView]"));
+    assert!(text.contains("IFCPROJECTEDCRS('EPSG:6677'") && text.contains("IFCMAPCONVERSION("));
+    assert!(text.contains("'Pset_ColumnCommon'") && text.contains("'Pset_Daidalos'"));
+    step::parse(&text).expect("STEP として読める");
+    let (plain, _) = export_ifc_with(
+        &doc,
+        &geom.library,
+        &|d, i| geom.spec(d, i),
+        "p",
+        &ExportOpts::default(),
+    );
+    assert!(!plain.contains("IFCMAPCONVERSION"));
+    // DXF: カテゴリ「外壁」を A-WALL(色 1)にする
+    let d = daidalos_view::plan::plan(&doc, &geom, &daidalos_view::ViewState::default(), 0.0, 100.0);
+    let map = vec![("外壁".to_string(), "A-WALL".to_string(), 1u8)];
+    let dxf = daidalos_io::dxf::drawing_to_dxf_with(&d, &doc, 100.0, &map);
+    assert!(dxf.contains("A-WALL") && !dxf.contains("\nWALL\n"));
+}

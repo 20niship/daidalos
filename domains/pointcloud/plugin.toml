@@ -137,6 +137,82 @@ yomi = "がうしあんすぷらってぃんぐしゅつりょく"
 group = "出力"
 workspaces = ["pc"]
 
+[[contributes.commands]]
+id = "pc.display"
+title = "点群の表示設定"
+yomi = "てんぐんのひょうじせってい"
+group = "入力"
+workspaces = ["pc"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "点群の名前"
+description = "省略すると最新の点群"
+
+[[contributes.commands.args]]
+name = "visible"
+type = "boolean"
+title = "表示"
+
+[[contributes.commands.args]]
+name = "color_mode"
+type = "string"
+title = "色モード"
+description = "rgb=点の色 / height=標高で彩色 / mono=単色"
+enum = ["rgb", "height", "mono"]
+
+[[contributes.commands.args]]
+name = "point_size"
+type = "number"
+title = "点の大きさ(m)"
+
+[[contributes.commands.args]]
+name = "density"
+type = "integer"
+title = "密度(読む点数の上限)"
+
+[[contributes.commands.args]]
+name = "z_lo"
+type = "number"
+title = "標高の下限(m)"
+description = "z_lo と z_hi を両方指定すると、範囲外を隠す"
+
+[[contributes.commands.args]]
+name = "z_hi"
+type = "number"
+title = "標高の上限(m)"
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "領域 x0(m)"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "領域 y0(m)"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "領域 x1(m)"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "領域 y1(m)"
+
+[[contributes.commands.args]]
+name = "clear_z"
+type = "boolean"
+title = "標高の制限を外す"
+
+[[contributes.commands.args]]
+name = "clear_region"
+type = "boolean"
+title = "領域の制限を外す"
+
 [[contributes.menus]]
 command = "pc.import"
 at = "ribbon/pc/入力"
@@ -172,3 +248,7 @@ at = "ribbon/construct/比較"
 [[contributes.menus]]
 command = "pc.gs"
 at = "ribbon/pc/出力"
+
+[[contributes.menus]]
+command = "pc.display"
+at = "ribbon/pc/入力"

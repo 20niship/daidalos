@@ -1,0 +1,6 @@
+io go
+# c) DXF は D&D で取り込む(mm・プロジェクト基準点へ)
+io drop /home/owner/Desktop/programs/daidalos-shots/io/factory.dxf
+io set unit mm
+io set placement base
+io go

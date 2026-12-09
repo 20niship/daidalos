@@ -12,21 +12,43 @@ use crate::{PcColumn, PcDeviation, latest, open_octree};
 pub fn plan_items(doc: &Document, scale: f64) -> Vec<Item> {
     let mm = scale / 1000.0;
     let mut d = Drawing::default();
-    if let Some((_, r)) = latest(doc)
-        && let Ok(c) = open_octree(&r.octree).and_then(|o| o.select(None, 150_000))
-    {
-        {
-            let heat = r.heat.then(|| Heat::new(doc));
-            for (i, p) in c.pts.iter().enumerate().filter(|(_, p)| !r.heat || p[2] > 0.4) {
-                let col = match heat.as_ref().and_then(|h| h.dist(*p)) {
-                    Some(v) => heat_color(v.abs(), r.tol),
-                    None if r.heat => [0.62, 0.64, 0.68, 0.5],
-                    None => c.rgb.get(i).map_or([0.4, 0.4, 0.45, 1.0], |c| {
+    let mut clouds: Vec<_> = doc
+        .query::<(&ElementId, &crate::PointCloud)>()
+        .iter()
+        .map(|(i, p)| (*i, p.clone()))
+        .collect();
+    clouds.sort_by_key(|c| c.0);
+    for (_, r) in clouds.iter().filter(|(_, r)| r.display.visible) {
+        let dp = &r.display;
+        let view = dp
+            .region
+            .map(|g| ([g[0], g[1], f64::NEG_INFINITY], [g[2], g[3], f64::INFINITY]));
+        let Ok(c) = open_octree(&r.octree).and_then(|o| o.select(view, dp.density)) else {
+            continue;
+        };
+        let heat = r.heat.then(|| Heat::new(doc));
+        let (zlo, zhi) = (r.min[2], r.max[2].max(r.min[2] + 1e-6));
+        for (i, p) in c.pts.iter().enumerate().filter(|(_, p)| !r.heat || p[2] > 0.4) {
+            if dp.z_clip.is_some_and(|z| p[2] < z[0] || p[2] > z[1]) {
+                continue;
+            }
+            if let Some(g) = dp.region
+                && (p[0] < g[0] || p[0] > g[2] || p[1] < g[1] || p[1] > g[3])
+            {
+                continue;
+            }
+            let col = match heat.as_ref().and_then(|h| h.dist(*p)) {
+                Some(v) => heat_color(v.abs(), r.tol),
+                None if r.heat => [0.62, 0.64, 0.68, 0.5],
+                None => match dp.color_mode.as_str() {
+                    "mono" => [0.25, 0.3, 0.4, 1.0],
+                    "height" => height_color((p[2] - zlo) / (zhi - zlo)),
+                    _ => c.rgb.get(i).map_or([0.4, 0.4, 0.45, 1.0], |c| {
                         [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0]
                     }),
-                };
-                d.line(None, col, [p[0], p[1]], [p[0] + 0.1, p[1]], 0.1);
-            }
+                },
+            };
+            d.line(None, col, [p[0], p[1]], [p[0] + dp.point_size, p[1]], dp.point_size);
         }
     }
     // 当てはめた柱(点線の輪郭)と、設計との差
@@ -97,6 +119,17 @@ pub fn plan_items(doc: &Document, scale: f64) -> Vec<Item> {
         }
     }
     d.items
+}
+
+/// 標高の割合(0〜1)から青→緑→黄→赤
+pub fn height_color(t: f64) -> [f32; 4] {
+    let t = t.clamp(0.0, 1.0) as f32;
+    let (r, g, b) = if t < 0.5 {
+        (0.0, t * 2.0, 1.0 - t * 2.0)
+    } else {
+        ((t - 0.5) * 2.0, 1.0 - (t - 0.5) * 0.6, 0.0)
+    };
+    [r, g, b, 1.0]
 }
 
 /// 宣言的 UI: 点群の概要と、設計との差の一覧

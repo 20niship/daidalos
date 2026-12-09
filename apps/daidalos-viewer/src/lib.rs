@@ -2135,9 +2135,18 @@ impl App {
                             || k.starts_with("plant:")
                     }) =>
                     {
-                        self.sheet_kind = v["view"].as_str().map(String::from);
+                        let kind = v["view"].as_str().map(String::from);
+                        // 同じ図のまま作図(敷地入力など)を続けるときは、表示位置を動かさない
+                        // (環境の既定の図は ADS の平面図なので、最初の `env:ads` では動かさない)
+                        let same = self.sheet_kind == kind
+                            || (self.sheet_kind.is_none()
+                                && self.workspace == "env"
+                                && kind.as_deref() == Some("env:ads"));
+                        if !same {
+                            self.sheet = None;
+                        }
+                        self.sheet_kind = kind;
                         self.invalidate_plan();
-                        self.sheet = None;
                     }
                     _ if v.get("view").and_then(|x| x.as_str()).is_some() => {
                         let k = v["view"].as_str().expect("確認済み");
@@ -3050,6 +3059,7 @@ fn plan_standard_of(
     d.items.splice(0..0, a_under.into_iter().chain(f_under));
     d.items.extend(a_over.into_iter().chain(f_over));
     d.items.extend(daidalos_struct::plan_items(doc, scale).1);
+    d.items.extend(daidalos_io::link::plan_items(doc, scale));
     match workspace {
         "pc" => d.items.extend(daidalos_pointcloud::plan_items(doc, scale)),
         "mep" if mep.is_none() => d.items.extend(daidalos_mep::plan_items_for(doc, scale, view, level)),
