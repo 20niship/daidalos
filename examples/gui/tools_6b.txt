@@ -2,6 +2,6 @@
 key Esc
 select 壁 2
 cmd core.move {"dx":1.5,"dy":0,"dz":0}
-select 開口 1
+select ドア D1
 cmd arch.flip
 cmd arch.flipface

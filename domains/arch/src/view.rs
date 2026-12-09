@@ -121,11 +121,10 @@ fn dim_items(over: &mut Drawing, doc: &Document, id: ElementId, d: &crate::dim::
     let (w, tick) = (0.15 * mm, 1.2 * mm);
     let txt = d.text(d.measure(&p));
     let (a, b) = (p[0], p[1]);
-    let mid;
-    match d.kind.as_str() {
+    let mid = match d.kind.as_str() {
         "radius" => {
             over.line(Some(id), BLUE, a, b, w);
-            mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
         }
         "angle" if p.len() >= 3 => {
             let (c, u, v) = (a, p[1], p[2]);
@@ -144,7 +143,7 @@ fn dim_items(over: &mut Drawing, doc: &Document, id: ElementId, d: &crate::dim::
             }
             over.line(Some(id), BLUE, c, u, w * 0.6);
             over.line(Some(id), BLUE, c, v, w * 0.6);
-            mid = at(0.5);
+            at(0.5)
         }
         _ => {
             let (a, b) = if d.kind == "linear" {
@@ -175,9 +174,9 @@ fn dim_items(over: &mut Drawing, doc: &Document, id: ElementId, d: &crate::dim::
                     2.0 * w,
                 );
             }
-            mid = at([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], o + o.signum() * 1.6 * mm);
+            at([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], o + o.signum() * 1.6 * mm)
         }
-    }
+    };
     over.text(BLUE, mid, 2.5 * mm, &txt, Anchor::Center);
     if d.lock {
         // 錠: 本体の箱と、つる
