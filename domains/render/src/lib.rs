@@ -8,7 +8,7 @@ mod trace;
 mod usd;
 mod view;
 
-pub use cmd::COMMANDS;
+pub use cmd::{COMMANDS, camera_view};
 pub use scene::{bounds, build_scene, camera_default, sky_of};
 pub use view::{panel, sheet, side_panel};
 
@@ -50,6 +50,12 @@ pub struct RenderSettings {
     pub denoise: bool,
     /// 使うカメラの名前
     pub active: String,
+    /// 照明: 太陽と空 / 太陽のみ / 人工(レンダーパネルの設定。パストレースに反映)
+    #[serde(default)]
+    pub lighting: String,
+    /// 背景: 空 / 単色 / 透明(透明は PNG のアルファ。単色は明るい灰)
+    #[serde(default)]
+    pub background: String,
 }
 
 impl Default for RenderSettings {
@@ -67,6 +73,8 @@ impl Default for RenderSettings {
             exposure: 1.0,
             denoise: true,
             active: String::new(),
+            lighting: String::new(),
+            background: String::new(),
         }
     }
 }
@@ -80,6 +88,13 @@ pub struct Appearance {
     pub metal: f32,
     /// テクスチャのファイル名(パストレーサは未対応で、USD にだけ書く)
     pub texture: String,
+    /// 不透明度(0〜1)。マテリアルブラウザのプレビューと保存用。表示・パストレースは未対応
+    #[serde(default = "one")]
+    pub opacity: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 /// 保存した画像の履歴。`thumb` は `tw`×`th` の RGB8
@@ -100,9 +115,67 @@ pub struct RenderRecord {
 #[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Walkthrough {
     pub keys: Vec<[f64; 3]>,
+    /// キーフレームの時刻(秒)。キーと同じ数で単調増加のときだけ使い、そうでなければ歩行速度の等速
+    #[serde(default)]
+    pub times: Vec<f64>,
 }
 
+/// 経路の既定の歩行速度(m/s)
+pub const WALK_SPEED: f64 = 1.4;
+
 impl Walkthrough {
+    fn timed(&self) -> bool {
+        self.keys.len() >= 2 && self.times.len() == self.keys.len() && self.times.windows(2).all(|w| w[1] > w[0])
+    }
+
+    /// 全体の長さ(m)
+    pub fn length(&self) -> f64 {
+        self.keys
+            .windows(2)
+            .map(|w| (0..3).map(|i| (w[1][i] - w[0][i]).powi(2)).sum::<f64>().sqrt())
+            .sum()
+    }
+
+    /// 再生時間(秒)。時刻があれば最後の時刻 - 最初、なければ長さ / 歩行速度
+    pub fn duration(&self) -> f64 {
+        if self.timed() {
+            self.times[self.times.len() - 1] - self.times[0]
+        } else {
+            (self.length() / WALK_SPEED).max(0.1)
+        }
+    }
+
+    /// 秒 → 経路上の位置。時刻つきなら区間ごとに線形(キーの時刻で止まらず通過)、なければ等速
+    pub fn at_sec(&self, sec: f64) -> Option<[f64; 3]> {
+        if !self.timed() {
+            return self.at(sec / self.duration());
+        }
+        let t = sec + self.times[0];
+        let i = self
+            .times
+            .windows(2)
+            .position(|w| t < w[1])
+            .unwrap_or(self.keys.len() - 2);
+        let u = ((t - self.times[i]) / (self.times[i + 1] - self.times[i])).clamp(0.0, 1.0);
+        Some([0, 1, 2].map(|c| self.keys[i][c] + (self.keys[i + 1][c] - self.keys[i][c]) * u))
+    }
+
+    /// 秒 → カメラの位置と視線の目標(少し先の経路上の点。終端は直前との差で向きを保つ)
+    pub fn pose_at(&self, sec: f64) -> Option<([f64; 3], [f64; 3])> {
+        let d = self.duration();
+        let (pos, ahead, back) = (
+            self.at_sec(sec.clamp(0.0, d))?,
+            self.at_sec((sec + 0.03 * d).min(d))?,
+            self.at_sec((sec - 0.03 * d).max(0.0))?,
+        );
+        let target = if ahead == pos {
+            [2.0 * pos[0] - back[0], 2.0 * pos[1] - back[1], pos[2]]
+        } else {
+            ahead
+        };
+        Some((pos, target))
+    }
+
     /// 経路上の位置(t = 0〜1。長さで等速)
     pub fn at(&self, t: f64) -> Option<[f64; 3]> {
         let k = &self.keys;

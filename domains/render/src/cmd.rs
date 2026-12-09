@@ -6,6 +6,7 @@ use std::time::Instant;
 use daidalos_command::{CommandError, Exec, Handler};
 use daidalos_contrib::NativePlugin;
 use daidalos_core::Document;
+use daidalos_core::components::{Category, Kind};
 use serde_json::{Value, json};
 
 use crate::image;
@@ -111,9 +112,29 @@ impl Handler for Render {
                         rough,
                         metal,
                         texture,
+                        opacity: num(cx, "opacity").unwrap_or(1.0).clamp(0.0, 1.0) as f32,
                     },
                 )?;
-                Ok(json!({"message": format!("{key} のマテリアル: 粗さ {rough}・金属 {metal}")}))
+                // 実時間の 3D にも色を反映する: 種類名かカテゴリ名が一致する要素に Tint(sRGB)を付ける
+                let srgb = {
+                    let t = text(cx, "color").unwrap_or_else(|| "#cccccc".into());
+                    let t = t.trim_start_matches('#');
+                    let c = |i: usize| u8::from_str_radix(&t[i..i + 2], 16).unwrap_or(0) as f32 / 255.0;
+                    [c(0), c(2), c(4), 1.0]
+                };
+                let hits: Vec<_> = cx
+                    .doc()
+                    .query::<(&daidalos_core::ElementId, Option<&Kind>, Option<&Category>)>()
+                    .iter()
+                    .filter(|(_, k, c)| k.is_some_and(|k| format!("{k:?}") == key) || c.is_some_and(|c| c.0 == key))
+                    .map(|(i, _, _)| *i)
+                    .collect();
+                for id in &hits {
+                    cx.set(*id, daidalos_core::components::Tint(srgb))?;
+                }
+                Ok(
+                    json!({"message": format!("{key} のマテリアル: 粗さ {rough}・金属 {metal}({} 要素に色を適用)", hits.len())}),
+                )
             }
             "rd.sun" => {
                 let (id, mut s) = ensure_settings(cx)?;
@@ -149,6 +170,18 @@ impl Handler for Render {
                     }
                     s.sky = v;
                 }
+                if let Some(v) = text(cx, "lighting") {
+                    if !["太陽と空", "太陽のみ", "人工"].contains(&v.as_str()) {
+                        return fail("lighting は 太陽と空 / 太陽のみ / 人工 のどれかです");
+                    }
+                    s.lighting = v;
+                }
+                if let Some(v) = text(cx, "background") {
+                    if !["空", "単色", "透明"].contains(&v.as_str()) {
+                        return fail("background は 空 / 単色 / 透明 のどれかです");
+                    }
+                    s.background = v;
+                }
                 if let Some(v) = num(cx, "exposure") {
                     s.exposure = v;
                 }
@@ -180,13 +213,68 @@ impl Handler for Render {
                     None => cx.create(None, "ウォークスルー", "ウォークスルー", None)?,
                 };
                 let mut w = crate::walkthrough(cx.doc()).map(|x| x.1).unwrap_or_default();
+                // 時刻が揃っていないときは作り直す(キーの数に合わせる)
+                if w.times.len() != w.keys.len() {
+                    w.times.clear();
+                }
+                let timed = !w.times.is_empty();
                 if cx.args().get("clear").and_then(Value::as_bool).unwrap_or(false) {
                     w.keys.clear();
+                    w.times.clear();
+                } else if let Some(i) = num(cx, "index").map(|i| i as usize) {
+                    // キーフレームの編集: 位置(x0・y0・offset)・時刻(time 秒)・削除(delete)
+                    if i >= w.keys.len() {
+                        return fail(format!("キーフレーム {i} がありません({} 点)", w.keys.len()));
+                    }
+                    if cx.args().get("delete").and_then(Value::as_bool).unwrap_or(false) {
+                        w.keys.remove(i);
+                        if timed {
+                            w.times.remove(i);
+                        }
+                    } else {
+                        if let Some(x) = num(cx, "x0") {
+                            w.keys[i][0] = x;
+                        }
+                        if let Some(y) = num(cx, "y0") {
+                            w.keys[i][1] = y;
+                        }
+                        if let Some(z) = num(cx, "offset") {
+                            w.keys[i][2] = z;
+                        }
+                        if let Some(t) = num(cx, "time") {
+                            if !timed {
+                                // 初めて時刻を決めるとき、今の等速の時刻を全キーに入れる
+                                let mut acc = 0.0;
+                                w.times = (0..w.keys.len())
+                                    .map(|k| {
+                                        if k > 0 {
+                                            acc += (0..3)
+                                                .map(|c| (w.keys[k][c] - w.keys[k - 1][c]).powi(2))
+                                                .sum::<f64>()
+                                                .sqrt()
+                                                / crate::WALK_SPEED;
+                                        }
+                                        acc
+                                    })
+                                    .collect();
+                            }
+                            w.times[i] = t;
+                        }
+                    }
                 } else {
                     let (Some(x), Some(y)) = (num(cx, "x0"), num(cx, "y0")) else {
                         return fail("x0・y0(平面のクリック)が必要です");
                     };
                     w.keys.push([x, y, num(cx, "offset").unwrap_or(1.6)]);
+                    if timed {
+                        // 時刻つきの経路への追加は、直前の時刻 + 区間の長さ / 歩行速度
+                        let n = w.keys.len();
+                        let l = (0..3)
+                            .map(|c| (w.keys[n - 1][c] - w.keys[n - 2][c]).powi(2))
+                            .sum::<f64>()
+                            .sqrt();
+                        w.times.push(w.times[n - 2] + (l / crate::WALK_SPEED).max(0.1));
+                    }
                 }
                 let n = w.keys.len();
                 cx.set(id, w)?;
@@ -257,10 +345,23 @@ impl Render {
         )?;
         let (sid, mut s) = ensure_settings(cx)?;
         s.active = name.clone();
-        cx.set(sid, s)?;
+        cx.set(sid, s.clone())?;
         // ビュー一覧(プロジェクトブラウザ)に出る保存ビューも作る
         let vid = cx.create(None, &name, "ビュー", None)?;
-        cx.set(vid, camera_view(pos, target, focal))?;
+        let mut vw = camera_view(pos, target, focal);
+        // 保存ビューにレンダー設定(解像度・日時・照明・背景・露出)を持たせる
+        let r = &mut vw.ext.render;
+        r.width = s.width as u32;
+        r.height = s.height as u32;
+        r.exposure = s.exposure;
+        (r.month, r.day, r.hour, r.lat, r.lon) = (s.month, s.day, s.hour, s.lat, s.lon);
+        if !s.lighting.is_empty() {
+            r.lighting = s.lighting.clone();
+        }
+        if !s.background.is_empty() {
+            r.background = s.background.clone();
+        }
+        cx.set(vid, vw)?;
         Ok(json!({"message": format!("カメラ {name}({focal:.0} mm)を追加"), "view": "rd:render", "id": id.0}))
     }
 
@@ -451,11 +552,16 @@ impl Render {
             return fail("dir(連番画像を書くフォルダ)が必要です");
         };
         let (mut s, cam) = self.pick(cx.doc(), text(cx, "camera")).map_err(CommandError::Failed)?;
-        let frames = num(cx, "frames").unwrap_or(24.0).clamp(2.0, 3600.0) as usize;
+        let fps = num(cx, "fps").unwrap_or(24.0).clamp(1.0, 120.0);
+        let walk = crate::walkthrough(cx.doc()).map(|w| w.1).filter(|w| w.keys.len() >= 2);
+        // 枚数の既定: 経路があれば 再生時間 × fps、なければ 24 枚
+        let frames = num(cx, "frames")
+            .or_else(|| walk.as_ref().map(|w| (w.duration() * fps).round()))
+            .unwrap_or(24.0)
+            .clamp(2.0, 3600.0) as usize;
         s.spp = num(cx, "spp").unwrap_or(4.0).clamp(1.0, 4096.0) as usize;
         s.width = num(cx, "width").unwrap_or(320.0).clamp(16.0, 3840.0) as usize;
         s.height = num(cx, "height").unwrap_or(180.0).clamp(16.0, 2160.0) as usize;
-        let fps = num(cx, "fps").unwrap_or(24.0).clamp(1.0, 120.0);
         let sc = {
             let geom = self.geom.lock().expect("lock");
             scene::build_scene(cx.doc(), &geom).ok_or_else(|| CommandError::Failed("形状がありません".into()))?
@@ -466,21 +572,13 @@ impl Render {
         let c = [(b.min[0] + b.max[0]) / 2.0, (b.min[1] + b.max[1]) / 2.0];
         let (dx, dy) = (cam.pos[0] - c[0], cam.pos[1] - c[1]);
         let (r, a0) = (dx.hypot(dy), dy.atan2(dx));
-        let walk = crate::walkthrough(cx.doc()).map(|w| w.1).filter(|w| w.keys.len() >= 2);
         // 経路があればその上を等速で、なければ 90° の弧
         for f in 0..frames {
             let t = f as f64 / (frames - 1) as f64;
             let cam2 = match &walk {
                 Some(w) => {
-                    let pos = w.at(t).expect("2 点以上");
-                    // 視線は少し先の経路上の点(終端は直前との差で向きを保つ)
-                    let ahead = w.at((t + 0.03).min(1.0)).expect("2 点以上");
-                    let back = w.at((t - 0.03).max(0.0)).expect("2 点以上");
-                    let target = if ahead == pos {
-                        [2.0 * pos[0] - back[0], 2.0 * pos[1] - back[1], pos[2]]
-                    } else {
-                        ahead
-                    };
+                    // 時刻つきの経路は時刻どおりの速さ、なければ等速
+                    let (pos, target) = w.pose_at(t * w.duration()).expect("2 点以上");
                     Camera {
                         pos,
                         target,
@@ -527,7 +625,7 @@ impl Render {
 }
 
 /// カメラ(視点・目標・35 mm 判の焦点距離)を、保存ビューの 3D カメラにする
-fn camera_view(pos: [f64; 3], target: [f64; 3], focal: f64) -> daidalos_view::ViewDef {
+pub fn camera_view(pos: [f64; 3], target: [f64; 3], focal: f64) -> daidalos_view::ViewDef {
     let d = [pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]];
     let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-6);
     let mut v = daidalos_view::ViewDef::default();

@@ -430,6 +430,13 @@ impl Shell {
             let img = SizedTexture::new(tg.id, rect.size());
             egui::Image::new(img).paint_at(ui, rect);
         }
+        if let (Some(r3), _) = self.app.rects() {
+            let r3 = Rect::from_min_size(
+                pos2(rect.min.x + r3.x / ppp, rect.min.y + r3.y / ppp),
+                egui::vec2(r3.w / ppp, r3.h / ppp),
+            );
+            self.crop_frame(ui.painter(), r3);
+        }
         if let Some((a, b)) = self.app.marquee {
             let q = |p: [f64; 2]| pos2(rect.min.x + (p[0] as f32) / ppp, rect.min.y + (p[1] as f32) / ppp);
             let r = Rect::from_two_pos(q(a), q(b));

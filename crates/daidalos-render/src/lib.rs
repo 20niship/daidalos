@@ -134,7 +134,14 @@ struct Globals {
     ground: [f32; 4],
     /// 太陽の向き(xyz)と有効(w = 1)。無効なら既定の向き
     sun: [f32; 4],
+    /// 太陽から見た射影(影のマップ)
+    light_vp: [[f32; 4]; 4],
+    /// x: 影を使う(1)、y: 法線方向のずらし(m)、z: 1 テクセルの大きさ(uv)
+    shadow: [f32; 4],
 }
+
+/// 影のマップの一辺(テクセル)
+const SHADOW_SIZE: u32 = 2048;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -217,6 +224,8 @@ struct Pipelines {
     line: wgpu::RenderPipeline,
     ui: wgpu::RenderPipeline,
     id: wgpu::RenderPipeline,
+    /// 太陽から見た深度だけの描画(影のマップ)
+    shadow: wgpu::RenderPipeline,
 }
 
 type Draw = (MeshKey, Lod, std::ops::Range<u32>);
@@ -275,6 +284,10 @@ pub struct Renderer {
     p: Pipelines,
     globals: wgpu::Buffer,
     globals_bg: wgpu::BindGroup,
+    /// 影のマップへ描くときの globals(view_proj = 太陽の射影)
+    shadow_globals: wgpu::Buffer,
+    shadow_bg: wgpu::BindGroup,
+    shadow_view: wgpu::TextureView,
     ui_uniform: wgpu::Buffer,
     ui_bg: wgpu::BindGroup,
     atlas: wgpu::Texture,
@@ -371,6 +384,29 @@ impl Renderer {
         };
         let g_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
+            entries: &[
+                uniform(0),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                    count: None,
+                },
+            ],
+        });
+        // 影のマップへ描く間は、そのマップを束ねられない。uniform だけの layout を別に持つ
+        let shadow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None,
             entries: &[uniform(0)],
         });
         let ui_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -404,12 +440,52 @@ impl Renderer {
             })
         };
         let globals = uniform_buf("globals", size_of::<Globals>() as u64);
+        let shadow_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("影"),
+            size: wgpu::Extent3d {
+                width: SHADOW_SIZE,
+                height: SHADOW_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let shadow_view = shadow_tex.create_view(&Default::default());
+        let shadow_samp = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            compare: Some(wgpu::CompareFunction::LessEqual),
+            ..Default::default()
+        });
         let globals_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &g_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: globals.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&shadow_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&shadow_samp),
+                },
+            ],
+        });
+        let shadow_globals = uniform_buf("影の globals", size_of::<Globals>() as u64);
+        let shadow_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &shadow_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: globals.as_entire_binding(),
+                resource: shadow_globals.as_entire_binding(),
             }],
         });
         let ui_uniform = uniform_buf("ui", 16);
@@ -457,7 +533,7 @@ impl Renderer {
                 immediate_size: 0,
             })
         };
-        let (g_pl, ui_pl) = (layout(&g_layout), layout(&ui_layout));
+        let (g_pl, ui_pl, sh_pl) = (layout(&g_layout), layout(&ui_layout), layout(&shadow_layout));
 
         let inst = wgpu::VertexBufferLayout {
             array_stride: size_of::<Inst>() as u64,
@@ -572,6 +648,32 @@ impl Renderer {
                 samples: 1,
                 ..base("ID", "vs_mesh", "fs_id", &faces, TriangleList, (Less, true), false)
             }),
+            shadow: device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("影"),
+                layout: Some(&sh_pl),
+                vertex: wgpu::VertexState {
+                    module: &mesh_sm,
+                    entry_point: Some("vs_mesh"),
+                    compilation_options: Default::default(),
+                    buffers: &faces,
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(Less),
+                    stencil: Default::default(),
+                    bias: wgpu::DepthBiasState {
+                        constant: 2,
+                        slope_scale: 2.0,
+                        clamp: 0.0,
+                    },
+                }),
+                multisample: Default::default(),
+                fragment: None,
+                multiview_mask: None,
+                cache: None,
+            }),
         };
         let cull_pipes = device
             .features()
@@ -591,6 +693,9 @@ impl Renderer {
             p,
             globals,
             globals_bg,
+            shadow_globals,
+            shadow_bg,
+            shadow_view,
             ui_uniform,
             ui_bg,
             atlas,
@@ -891,6 +996,22 @@ impl Renderer {
         };
         let clip = view.section.map(|s| (s.min, s.max));
         let v4 = |a: [f64; 3], w: f32| [a[0] as f32, a[1] as f32, a[2] as f32, w];
+        // 太陽が地平の上にあり、影をつける設定のときだけ、太陽から見た平行投影を作る
+        let r = if b.is_empty() {
+            50.0
+        } else {
+            0.75 * DVec3::from(b.max).distance(DVec3::from(b.min)).max(10.0)
+        };
+        let light = view
+            .sun
+            .as_ref()
+            .filter(|s| s.shadow && s.dir[2] > 0.02 && !b.is_empty() && !matches!(style, Style::Wireframe))
+            .map(|s| {
+                let (c, d) = (DVec3::from(b.center()), DVec3::from(s.dir).normalize());
+                let up = if d.z.abs() > 0.99 { DVec3::Y } else { DVec3::Z };
+                glam::dcamera::rh::proj::directx::orthographic(-r, r, -r, r, 0.1, 4.0 * r)
+                    * glam::dcamera::rh::view::look_at_mat4(c + d * 2.0 * r, c, up)
+            });
         Globals {
             view_proj: vpm.as_mat4().to_cols_array_2d(),
             eye: v4(cam.eye(), 1.0),
@@ -901,6 +1022,13 @@ impl Renderer {
             selected: linear(daidalos_view::rgb(0xd9480f)),
             ground: [gc[0] as f32, gc[1] as f32, b.min[2].min(0.0) as f32 - 0.02, gr as f32],
             sun: view.sun.as_ref().map_or([0.0; 4], |s| v4(s.dir, 1.0)),
+            light_vp: light.map_or([[0.0; 4]; 4], |m| m.as_mat4().to_cols_array_2d()),
+            shadow: [
+                f32::from(light.is_some()),
+                (2.0 * r / SHADOW_SIZE as f64 * 1.5) as f32,
+                1.0 / SHADOW_SIZE as f32,
+                0.0,
+            ],
         }
     }
 
@@ -928,6 +1056,14 @@ impl Renderer {
         }
         if let Some(sun) = &f.view.sun {
             Self::sun_lines(f, sun, &mut out);
+        }
+        for (a, b, c) in &f.view.lines3d {
+            for p in [a, b] {
+                out.push(LineVertex {
+                    pos: p.map(|v| v as f32),
+                    color: linear(*c),
+                });
+            }
         }
         // 保守エリア: 外周と斜めのハッチで、床に半透明の領域を置いたように見せる
         let zc = linear([0.96, 0.62, 0.20, 0.8]);
@@ -1147,6 +1283,42 @@ impl Renderer {
         if let (Some(params), Some(c), Some(pipes)) = (&gpu_cull, self.cull.as_mut(), &self.cull_pipes) {
             c.encode(&self.queue, &mut enc, pipes, params);
             self.stats = Stats::default();
+        }
+        // 影のマップ(CPU でカリングする経路だけ。GPU カリングの大きいシーンは影なし)
+        // ponytail: 画面外の要素は影を落とさない・GPU カリング時は影なし。要れば全要素を別に集める
+        if let Some((_, p)) = prep
+            .as_ref()
+            .filter(|(_, p)| p.globals.shadow[0] > 0.5 && p.cull.is_none())
+        {
+            let mut sg = p.globals;
+            sg.view_proj = sg.light_vp;
+            self.queue
+                .write_buffer(&self.shadow_globals, 0, bytemuck::bytes_of(&sg));
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("影"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.shadow_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.p.shadow);
+            pass.set_bind_group(0, &self.shadow_bg, &[]);
+            pass.set_vertex_buffer(1, self.insts.buf.slice(..));
+            for (k, lod, r) in &p.draws {
+                let Some(m) = self.meshes.get(&(*k, *lod)) else {
+                    continue;
+                };
+                pass.set_vertex_buffer(0, m.faces.slice(..));
+                pass.draw(0..m.n_faces, r.clone());
+            }
         }
         {
             let t = self.targets.as_ref().expect("作った");

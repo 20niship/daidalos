@@ -1,0 +1,14 @@
+# 台本: 材質割当(マテリアルブラウザと同じ rd.material)→ 影つきパース(冬至15時)→ ウォークスルー経路(時刻つき)→ 動画書き出し
+# DAIDALOS_SHOTS_STEPS=new:factory,ws:render,run:examples/gui/render_6.txt,layout:split,dlg:shadow,dlg:mat,dlg:panel
+cmd rd.material {"target": "Wall", "color": "#d9b88f", "rough": 0.7, "metal": 0.0}
+cmd rd.material {"target": "Column", "color": "#8c96a5", "rough": 0.35, "metal": 0.9}
+cmd rd.sun {"month": 12, "day": 21, "hour": 15}
+cmd rd.env {"lighting": "太陽と空", "background": "空"}
+cmd rd.camera {"kind": "外観", "name": "外観"}
+cmd rd.walkkey
+wclick -5 -5
+wclick 15 -5
+wclick 15 10
+cmd rd.walkkey {"index": 1, "time": 4}
+cmd rd.walkkey {"index": 2, "time": 7}
+cmd rd.export {"range": "動画", "path": "/home/owner/Desktop/programs/daidalos-shots/render6/walk", "width": 160, "height": 90, "spp": 2, "fps": 6}

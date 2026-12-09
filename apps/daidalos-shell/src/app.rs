@@ -117,6 +117,7 @@ pub(crate) struct Shell {
     pub cursor: Option<[f64; 2]>,
     pub vu: crate::views_ui::ViewsUi,
     pub ru: crate::render_ui::RenderUi,
+    pub mat: crate::material_ui::MaterialUi,
     /// 取り込み・書き出し・リンク管理などの画面
     pub io: crate::io_ui::IoUi,
     pub publ: crate::publish_ui::PublishUi,
@@ -261,6 +262,7 @@ impl Shell {
             cursor: None,
             vu: Default::default(),
             ru: Default::default(),
+            mat: Default::default(),
             io: Default::default(),
             publ: Default::default(),
             lx: Default::default(),

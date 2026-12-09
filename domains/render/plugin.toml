@@ -10,7 +10,7 @@ activation = ["onWorkspace:render", "onCommand:rd.*"]
 
 [permissions]
 read = ["Kind", "Category", "Geometry", "Camera", "Appearance", "RenderSettings", "Walkthrough"]
-write = ["Camera", "Appearance", "RenderSettings", "RenderRecord", "ViewDef", "Walkthrough"]
+write = ["Camera", "Appearance", "RenderSettings", "RenderRecord", "ViewDef", "Walkthrough", "Tint"]
 net = false
 fs = ["$project/renders"]
 
@@ -127,6 +127,25 @@ title = "経路を消す"
 description = ""
 default = false
 
+[[contributes.commands.args]]
+name = "index"
+type = "number"
+title = "編集するキーフレーム"
+description = "0 始まり。x0・y0・offset・time(秒)で位置と時刻を変え、delete で削除"
+
+[[contributes.commands.args]]
+name = "time"
+type = "number"
+title = "時刻 秒"
+description = "キーフレームの時刻(index と使う)"
+
+[[contributes.commands.args]]
+name = "delete"
+type = "boolean"
+title = "キーフレームを削除"
+description = ""
+default = false
+
 [[contributes.commands]]
 id = "rd.material"
 title = "マテリアル"
@@ -159,6 +178,13 @@ type = "number"
 title = "金属"
 description = "0〜1"
 default = 0.0
+
+[[contributes.commands.args]]
+name = "opacity"
+type = "number"
+title = "不透明度"
+description = "0〜1(プレビューと保存。表示・パストレースは未対応)"
+default = 1.0
 
 [[contributes.commands.args]]
 name = "texture"
@@ -215,6 +241,18 @@ name = "sky"
 type = "string"
 title = "空"
 description = "晴天 / 曇天 / 夕景"
+
+[[contributes.commands.args]]
+name = "lighting"
+type = "string"
+title = "照明"
+description = "太陽と空 / 太陽のみ(空を暗く) / 人工(均一な環境光)"
+
+[[contributes.commands.args]]
+name = "background"
+type = "string"
+title = "背景"
+description = "空 / 単色(カメラから見える空だけを灰色に)"
 
 [[contributes.commands.args]]
 name = "exposure"

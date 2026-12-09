@@ -51,6 +51,13 @@ impl Shell {
         match k {
             "ws" => self.set_ws(v),
             "theme" => self.set_theme(ctx, v),
+            // 画面の分割(`layout:3d` / `split` / `plan` / `frame`)
+            "layout" => self.app.set_layout(match v {
+                "3d" => daidalos_viewer::Layout::ThreeD,
+                "plan" => daidalos_viewer::Layout::Plan,
+                "frame" => daidalos_viewer::Layout::Frame,
+                _ => daidalos_viewer::Layout::Split,
+            }),
             "side" => {
                 self.side = SideTab::ALL.into_iter().find(|t| format!("{t:?}").to_lowercase() == v);
             }
@@ -118,6 +125,7 @@ impl Shell {
             "dlg" => match v {
                 "sun" => self.ru.sun = true,
                 "panel" => self.ru.panel = true,
+                "mat" => self.mat.open = true,
                 "cmap" => self.ru.cmap = true,
                 // 構造の変位の色分け(`dlg:disp`)
                 "disp" => {
@@ -224,6 +232,16 @@ impl Shell {
                         self.app.event(Input::Down(Button::Left, x, y));
                         self.app.event(Input::Up(Button::Left, x, y));
                     }
+                    continue;
+                }
+                // ジョブ(骨組解析など)が終わるまで待つ
+                "waitjob" => {
+                    let t0 = std::time::Instant::now();
+                    while self.app.busy() && t0.elapsed().as_secs() < 60 {
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        self.app.pump_jobs();
+                    }
+                    self.app.pump_jobs();
                     continue;
                 }
                 "submit" => {

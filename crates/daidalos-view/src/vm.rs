@@ -283,6 +283,8 @@ pub struct RenderView {
     /// 太陽の向きで 3D を照らし、地面に影の輪郭を出す
     pub shadow: bool,
     pub sunpath: bool,
+    /// 3D に撮影範囲の枠(解像度の縦横比・視野角)を重ねる
+    pub frame: bool,
     /// 静止 / 一日 / 複数日
     pub sun_mode: String,
     /// 太陽の日時(ビューの日照)
@@ -304,6 +306,7 @@ impl Default for RenderView {
             exposure: 1.0,
             shadow: false,
             sunpath: false,
+            frame: false,
             sun_mode: "静止".into(),
             month: 12,
             day: 21,
@@ -352,6 +355,7 @@ impl RenderView {
             dir: self.sun_dir(self.hour),
             paths,
             show_path: self.sunpath,
+            shadow: self.shadow,
         }
     }
 }

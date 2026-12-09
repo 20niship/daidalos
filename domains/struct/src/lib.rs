@@ -12,5 +12,6 @@ pub use cmd::{COMMANDS, Struct, View, frame_changes, grid_refs, parse_point};
 pub use model::*;
 pub use timber::{TimberCheck, WallBracing, WallQuantity, WallRow, wall_quantity};
 pub use view::{
-    OptRow, Summary, describe, describe_opt, elevation, opt_panel, opt_rows, panel, plan_items, ratio_color, summary,
+    OptRow, Summary, auto_deform_scale, deformed, describe, describe_opt, elevation, max_displacement, opt_panel,
+    opt_rows, panel, plan_items, ratio_color, summary,
 };

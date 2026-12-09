@@ -341,9 +341,12 @@ fn solar_sheet(d: &mut Drawing, doc: &Document) -> Option<()> {
     let r = solar::roof(doc).ok()?;
     let max = r.insolation.monthly.iter().copied().fold(1.0, f64::max);
     let (w, h) = (6.0, 50.0);
+    // 共通のカラーマップ(月の日射量で色分けし、凡例を右に出す)
+    let mut cs = daidalos_view::ColorScale::new(daidalos_view::Palette::Turbo, 0.0, max, "日射量", "kWh/m²");
+    cs.fit(r.insolation.monthly.iter().copied());
     for (m, v) in r.insolation.monthly.iter().enumerate() {
         let x = m as f64 * (w + 2.0);
-        rect(d, rgb(0xe0a21b), x, 0.0, x + w, v / max * h);
+        rect(d, cs.color(*v), x, 0.0, x + w, v / max * h);
         d.text(
             ink(),
             [x + w / 2.0, -2.0 * U],
@@ -360,6 +363,7 @@ fn solar_sheet(d: &mut Drawing, doc: &Document) -> Option<()> {
         );
     }
     d.line(None, ink(), [-1.0, 0.0], [12.0 * 8.0, 0.0], 0.2);
+    cs.legend(d, [12.0 * 8.0 + 4.0, 0.0], [3.0, h], 1.2 * U);
     d.text(
         ink(),
         [48.0, h + 6.0 * U],

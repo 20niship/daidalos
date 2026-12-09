@@ -131,7 +131,8 @@ impl App {
         else {
             return false;
         };
-        if d.args.iter().any(|a| args.get(a).is_some()) {
+        // `index`(キーフレームなど既存の点の編集)・`clear` はクリックを待たずに実行する
+        if d.args.iter().any(|a| args.get(a).is_some()) || args.get("index").is_some() || args.get("clear").is_some() {
             return false;
         }
         self.tool = Some(Tool::new(ToolKind::Points(id.into())));

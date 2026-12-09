@@ -390,7 +390,13 @@ default = false
 name = "combo"
 type = "json"
 title = "荷重ケースの組合せ係数"
-description = "[[G, P, K] × 3 ケース]。省略は [[1,1,0],[1,1,1],[1,1,-1]]"
+description = "[[G, P, K], ...](任意の数)か [{name, g, p, k}, ...]。省略は標準 3 ケース"
+
+[[contributes.commands.args]]
+name = "preset"
+type = "string"
+title = "組合せのプリセット"
+description = "令82条 標準 / 令82条 標準+固定のみ / 標準+終局(1.25G+1.5P)。combo より優先"
 
 
 [[contributes.commands]]
@@ -419,6 +425,24 @@ type = "string"
 title = "色分け"
 description = "軸組図の部材の色: 検定比 / 変位 / M図"
 enum = ["検定比", "変位", "M図"]
+
+[[contributes.commands.args]]
+name = "deform"
+type = "boolean"
+title = "3D に変形図を重ねる"
+description = ""
+
+[[contributes.commands.args]]
+name = "deform_scale"
+type = "number"
+title = "変形図の倍率"
+description = "0 は自動(最大変位が建物の 5% になる倍率)"
+
+[[contributes.commands.args]]
+name = "anim"
+type = "boolean"
+title = "変形図を往復させる"
+description = ""
 
 [[contributes.commands]]
 id = "struct.steel"

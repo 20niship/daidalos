@@ -200,7 +200,7 @@ pub fn elevation(doc: &Document, view: &View, scale: f64) -> Drawing {
         .iter()
         .filter_map(|i| doc.get::<MemberResult>(fr.mem[*i].id).map(|r| (*i, r)))
         .collect();
-    let case = view.case.min(CASES.len() - 1);
+    let case = view.case.min(case_names(doc).len().saturating_sub(1));
     let mut diag = Vec::new();
     for (i, r) in &results {
         let (m, cr) = (&fr.mem[*i], &r.cases[case]);
@@ -297,7 +297,11 @@ pub fn elevation(doc: &Document, view: &View, scale: f64) -> Drawing {
         ink,
         [(xmin + xmax) / 2.0, zmin - 3.2],
         3.0 * mm,
-        &format!("{} 通り軸組図 応力図 M [kN·m] {}", view.grid, CASES[case]),
+        &format!(
+            "{} 通り軸組図 応力図 M [kN·m] {}",
+            view.grid,
+            case_names(doc).get(case).cloned().unwrap_or_default()
+        ),
         Anchor::Center,
     );
     d
@@ -326,7 +330,7 @@ pub fn summary(doc: &Document, case: usize) -> Option<Summary> {
             continue;
         };
         s.n += 1;
-        let out = crate::check::to_out(&r.cases[case.min(CASES.len() - 1)]);
+        let out = crate::check::to_out(&r.cases[case.min(r.cases.len() - 1)]);
         let st = fem::stations(&fr.model.members[i], m.len(), &out, local_q(&fr, i), 20);
         let mm = st.iter().fold(0.0f64, |a, x| a.max(x.ms.abs()));
         match m.kind {
@@ -363,7 +367,7 @@ pub fn summary(doc: &Document, case: usize) -> Option<Summary> {
 /// 宣言的 UI: 構造解析パネル(荷重ケースの切替・結果の要約・ボタン)
 pub fn panel(doc: &Document, view: &View) -> Value {
     let mut ch: Vec<Value> = vec![json!({"type": "kv", "rows": [["荷重ケース", "(下で切替)"]]})];
-    for (i, n) in CASES.iter().enumerate() {
+    for (i, n) in case_names(doc).iter().enumerate() {
         ch.push(json!({"type": "button",
             "label": format!("{} {n}", if i == view.case { "●" } else { "○" }),
             "command": format!("struct.view {}", json!({"case": i}))}));
@@ -480,4 +484,101 @@ pub fn describe_opt(doc: &Document, id: ElementId) -> Option<Vec<(&'static str, 
         ("opt.ratio", format!("{:.2}", o.ratio)),
         ("opt.saved_kg", format!("{:.0}", o.saved_kg)),
     ])
+}
+
+/// 変形図の 1 部材分: 変形後の折れ線(10 分割)と、各点の変位の大きさ(m)。`scale` は倍率(1 = 実寸)
+fn deformed_member(fr: &Frame, mi: usize, cr: &CaseRes, scale: f64) -> Vec<([f64; 3], f64)> {
+    let m = &fr.mem[mi];
+    let out = crate::check::to_out(cr);
+    let r = fem::axes(m.p[0], m.p[1]);
+    let st = fem::stations(&fr.model.members[mi], m.len(), &out, local_q(fr, mi), 10);
+    let u = &out.u;
+    st.iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let xi = i as f64 / 10.0;
+            let ch = |a: usize| u[a] + (u[a + 6] - u[a]) * xi;
+            let d = [ch(0), ch(1) + s.dy, ch(2) + s.dz];
+            let g: V3 = [0, 1, 2].map(|c| r[0][c] * d[0] + r[1][c] * d[1] + r[2][c] * d[2]);
+            let p: V3 = [0, 1, 2].map(|c| m.p[0][c] + (m.p[1][c] - m.p[0][c]) * xi + g[c] * scale);
+            (p, g.iter().map(|v| v * v).sum::<f64>().sqrt())
+        })
+        .collect()
+}
+
+/// 変形図で最大の変位(m)。解析していなければ 0
+pub fn max_displacement(doc: &Document, case: usize) -> f64 {
+    let Ok(fr) = build(doc, false) else { return 0.0 };
+    (0..fr.mem.len())
+        .filter_map(|mi| {
+            let r = doc.get::<MemberResult>(fr.mem[mi].id)?;
+            let cr = r.cases.get(case.min(r.cases.len().saturating_sub(1)))?;
+            Some(
+                deformed_member(&fr, mi, cr, 0.0)
+                    .iter()
+                    .map(|p| p.1)
+                    .fold(0.0, f64::max),
+            )
+        })
+        .fold(0.0, f64::max)
+}
+
+/// 倍率を自動で決める(最大変位が建物の大きさの 5% になる倍率)
+pub fn auto_deform_scale(doc: &Document, case: usize) -> f64 {
+    let d = max_displacement(doc, case);
+    let Ok(fr) = build(doc, false) else { return 1.0 };
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for m in &fr.mem {
+        for p in m.p {
+            for c in 0..3 {
+                (lo[c], hi[c]) = (lo[c].min(p[c]), hi[c].max(p[c]));
+            }
+        }
+    }
+    let size = (0..3).map(|c| (hi[c] - lo[c]).max(0.0).powi(2)).sum::<f64>().sqrt();
+    if d > 1e-9 && size.is_finite() {
+        (0.05 * size / d).round().max(1.0)
+    } else {
+        1.0
+    }
+}
+
+/// 3D に重ねる変形図。部材を変位の大きさ(mm)でカラーマップに塗る。`cs` の範囲は呼び出し側が決める(`None` なら最大変位に合わせる)
+pub fn deformed(
+    doc: &Document,
+    case: usize,
+    scale: f64,
+    cs: Option<&daidalos_view::ColorScale>,
+) -> (Vec<daidalos_view::Line3>, daidalos_view::ColorScale) {
+    let mut cs = cs.cloned().unwrap_or_default();
+    let fit = cs.max <= cs.min || cs.title.is_empty();
+    let Ok(fr) = build(doc, false) else {
+        return (Vec::new(), cs);
+    };
+    let mut polys = Vec::new();
+    for mi in 0..fr.mem.len() {
+        let Some(r) = doc.get::<MemberResult>(fr.mem[mi].id) else {
+            continue;
+        };
+        let Some(cr) = r.cases.get(case.min(r.cases.len().saturating_sub(1))) else {
+            continue;
+        };
+        polys.push(deformed_member(&fr, mi, cr, scale));
+    }
+    cs.title = "変位".into();
+    cs.unit = "mm".into();
+    let mm = |d: f64| d * 1e3;
+    let all: Vec<f64> = polys.iter().flatten().map(|p| mm(p.1)).collect();
+    if fit {
+        cs.fit(all.iter().copied());
+    }
+    let mut lines = Vec::new();
+    for poly in &polys {
+        for w in poly.windows(2) {
+            let mut c = cs.color(mm((w[0].1 + w[1].1) / 2.0));
+            c[3] = 1.0;
+            lines.push((w[0].0, w[1].0, c));
+        }
+    }
+    (lines, cs)
 }

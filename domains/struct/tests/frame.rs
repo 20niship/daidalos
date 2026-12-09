@@ -2,7 +2,7 @@
 
 use daidalos_core::components::Kind;
 use daidalos_core::{Document, ElementId, Op, Source};
-use daidalos_struct::{CASES, Check, MemberResult, build, check, frame_changes};
+use daidalos_struct::{Check, MemberResult, build, check, frame_changes};
 use serde_json::json;
 
 fn solved() -> Document {
@@ -32,7 +32,7 @@ fn factory2_を解くと全部材に_3_ケースの結果が付き_鉛直荷重�
     // 柱脚の端力 = 柱の軸力(自重込み)の合計が全荷重
     assert!((col_n - total).abs() / total < 1e-6, "{col_n} vs {total}");
     assert_eq!(
-        CASES.len(),
+        daidalos_struct::default_combo().len(),
         doc.query::<&MemberResult>().iter().next().unwrap().cases.len()
     );
 }

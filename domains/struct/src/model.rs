@@ -91,7 +91,39 @@ pub fn register(doc: &mut Document) {
     .expect("構造の component は重複しない");
 }
 
-pub const CASES: [&str; 3] = ["長期 G+P", "短期 G+P+K(X+)", "短期 G+P+K(X−)"];
+/// 荷重ケースの組合せ: (名前, [固定 G, 積載 P, 地震 K] の係数)。名前が「長期」で始まるものを長期、それ以外を短期として検定する
+pub type Combo = Vec<(String, [f64; 3])>;
+
+/// 組合せの標準プリセット(法令の標準組合せ。風・雪の荷重は未対応なので G・P・K だけで作れるもの)
+pub const PRESETS: [&str; 3] = ["令82条 標準", "令82条 標準+固定のみ", "標準+終局(1.25G+1.5P)"];
+
+pub fn preset(name: &str) -> Option<Combo> {
+    let c = |n: &str, v: [f64; 3]| (n.to_string(), v);
+    let std = vec![
+        c("長期 G+P", [1.0, 1.0, 0.0]),
+        c("短期 G+P+K(X+)", [1.0, 1.0, 1.0]),
+        c("短期 G+P+K(X−)", [1.0, 1.0, -1.0]),
+    ];
+    match name {
+        "令82条 標準" => Some(std),
+        "令82条 標準+固定のみ" => Some([vec![c("固定のみ G", [1.0, 0.0, 0.0])], std].concat()),
+        "標準+終局(1.25G+1.5P)" => Some([std, vec![c("短期 終局 1.25G+1.5P", [1.25, 1.5, 0.0])]].concat()),
+        _ => None,
+    }
+}
+
+pub fn default_combo() -> Combo {
+    preset(PRESETS[0]).expect("既定のプリセット")
+}
+
+/// 解析済みの荷重ケース名(最初の結果から。なければ既定の組合せ)
+pub fn case_names(doc: &Document) -> Vec<String> {
+    doc.query::<&MemberResult>()
+        .iter()
+        .next()
+        .map(|r| r.cases.iter().map(|c| c.name.clone()).collect())
+        .unwrap_or_else(|| default_combo().into_iter().map(|c| c.0).collect())
+}
 
 pub struct Mem {
     pub id: ElementId,
@@ -250,14 +282,14 @@ pub fn name_of(doc: &Document, id: ElementId) -> String {
 }
 
 /// 地震力の係数。Ci = Z · Rt · Ai · C0
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Seismic {
     pub z: f64,
     /// 地盤の振動特性の周期 Tc(第 1 種 0.4・第 2 種 0.6・第 3 種 0.8)
     pub tc: f64,
     pub c0: f64,
     /// 荷重ケースの組合せ係数(ケースごとに [固定 G, 積載 P, 地震 K])。既定は 長期 G+P / 短期 G+P+K / G+P−K
-    pub combo: [[f64; 3]; 3],
+    pub combo: Combo,
 }
 
 impl Default for Seismic {
@@ -266,7 +298,7 @@ impl Default for Seismic {
             z: 1.0,
             tc: 0.4,
             c0: 0.2,
-            combo: [[1.0, 1.0, 0.0], [1.0, 1.0, 1.0], [1.0, 1.0, -1.0]],
+            combo: default_combo(),
         }
     }
 }
@@ -359,7 +391,7 @@ pub fn analyze(f: &Frame, s: &Seismic) -> Result<(Vec<fem::CaseOut>, Vec<Story>)
             .map(|(n, v)| (n, [c[2] * v, 0.0, 0.0, 0.0, 0.0, 0.0]))
             .collect(),
     };
-    let cases = s.combo.map(case);
+    let cases: Vec<Case> = s.combo.iter().map(|c| case(c.1)).collect();
     Ok((fem::solve(&f.model, &cases)?, stories))
 }
 

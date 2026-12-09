@@ -13,8 +13,13 @@ pub struct RenderUi {
     pub panel: bool,
     pub cmap: bool,
     pub cmap_reset: bool,
-    /// 荷重ケースの組合せ係数 [G, P, K] × 3(None は既定)
-    pub combo: Option<[[f64; 3]; 3]>,
+    /// 荷重ケースの組合せ(名前と係数 [G, P, K]。None は既定)
+    pub combo: Option<daidalos_struct::Combo>,
+    /// 変形図の自動倍率の控え((荷重ケース, 倍率))。解析し直すと消す
+    pub deform_auto: Option<(usize, f64)>,
+    /// ウォークスルーの再生(再生中か・今の時刻 秒)
+    pub walk_play: bool,
+    pub walk_sec: f64,
 }
 
 pub const PLACES: [(&str, f64, f64); 5] = [
@@ -39,8 +44,11 @@ impl Shell {
     pub fn render_dialogs(&mut self, ctx: &Context) {
         self.sun_dialog(ctx);
         self.render_panel(ctx);
+        self.material_browser(ctx);
         self.cmap_dialog(ctx);
         self.sync_sun();
+        self.sync_deform(ctx);
+        self.sync_walk(ctx);
     }
 
     /// 日照の表示(向き・影・サンパス)を 3D のビューに反映する
@@ -147,6 +155,7 @@ impl Shell {
         let mut r = self.app.view.ext.render.clone();
         let p = self.app.render.progress();
         let (mut start, mut cancel, mut export) = (false, false, false);
+        let mut walk_cmds: Vec<serde_json::Value> = Vec::new();
         egui::Window::new("レンダー")
             .collapsible(false)
             .anchor(egui::Align2::RIGHT_TOP, [-330.0, 300.0])
@@ -195,6 +204,9 @@ impl Shell {
                     if ui.button("日照設定...").clicked() {
                         self.ru.sun = true;
                     }
+                    if ui.button("マテリアル...").clicked() {
+                        self.mat.open = true;
+                    }
                     if ui
                         .add_enabled(!p.running, egui::Button::new("レンダリング開始"))
                         .clicked()
@@ -208,6 +220,12 @@ impl Shell {
                         export = true;
                     }
                 });
+                ui.checkbox(&mut r.frame, "撮影範囲の枠(解像度の縦横比でクロップ)を3Dに重ねる");
+                egui::CollapsingHeader::new("ウォークスルー")
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        walk_cmds = self.walk_body(ui);
+                    });
                 let f = if p.spp_total > 0 {
                     p.spp_done as f32 / p.spp_total as f32
                 } else {
@@ -226,11 +244,14 @@ impl Shell {
         if changed {
             self.persist_view();
         }
+        for a in walk_cmds {
+            self.run_args("rd.walkkey", a);
+        }
         if start {
             // 露出・空は rd.env、品質・解像度は開始の引数で渡す
             self.run_args(
                 "rd.env",
-                json!({"exposure": r.exposure, "width": r.width, "height": r.height, "spp": quality_spp(&r.quality)}),
+                json!({"exposure": r.exposure, "width": r.width, "height": r.height, "spp": quality_spp(&r.quality), "lighting": r.lighting, "background": r.background}),
             );
             self.run_args("rd.start", json!({}));
         }
@@ -288,34 +309,267 @@ impl Shell {
                 }
             }
         });
-        let mut combo = self
-            .ru
-            .combo
-            .unwrap_or([[1.0, 1.0, 0.0], [1.0, 1.0, 1.0], [1.0, 1.0, -1.0]]);
-        ui.label("荷重ケースの組合せ(係数 × 固定 G・積載 P・地震 K)");
+        // 表の初期値: 解析済みのケース名から(標準プリセットにある名前はその係数)
+        let mut combo = self.ru.combo.clone().unwrap_or_else(|| {
+            let known: Vec<_> = daidalos_struct::PRESETS
+                .iter()
+                .filter_map(|p| daidalos_struct::preset(p))
+                .flatten()
+                .collect();
+            daidalos_struct::case_names(&self.app.doc)
+                .into_iter()
+                .map(|n| {
+                    let k = known.iter().find(|c| c.0 == n).map_or([1.0, 1.0, 0.0], |c| c.1);
+                    (n, k)
+                })
+                .collect()
+        });
+        ui.horizontal(|ui| {
+            ui.label("プリセット");
+            for p in daidalos_struct::PRESETS {
+                if ui.small_button(p).clicked() {
+                    combo = daidalos_struct::preset(p).unwrap_or_default();
+                }
+            }
+        });
+        ui.label(
+            "荷重ケースの組合せ(係数 × 固定 G・積載 P・地震 K。名前が「長期」で始まるケースは長期の許容応力度で検定)",
+        );
+        let mut del = None;
         egui::Grid::new("combo").striped(true).show(ui, |ui| {
-            for h in ["表示", "ケース", "G", "P", "K"] {
+            for h in ["表示", "ケース名", "G", "P", "K", ""] {
                 ui.strong(h);
             }
             ui.end_row();
-            for (i, name) in daidalos_struct::CASES.iter().enumerate() {
+            for (i, (name, k)) in combo.iter_mut().enumerate() {
                 if ui.radio(case == i, "").clicked() {
                     self.run_args("struct.view", json!({"case": i.to_string()}));
                     self.app.plan = None;
                 }
-                ui.label(*name);
-                for c in &mut combo[i] {
+                ui.add_sized([170.0, 18.0], egui::TextEdit::singleline(name));
+                for c in k.iter_mut() {
                     ui.add(egui::DragValue::new(c).speed(0.05).range(-3.0..=3.0));
+                }
+                if ui.small_button("削除").clicked() {
+                    del = Some(i);
                 }
                 ui.end_row();
             }
         });
+        if let Some(i) = del.filter(|_| combo.len() > 1) {
+            combo.remove(i);
+        }
+        if ui.button("ケースを追加").clicked() {
+            combo.push((format!("ケース{}", combo.len() + 1), [1.0, 1.0, 0.0]));
+        }
+        let rows: Vec<_> = combo
+            .iter()
+            .map(|(n, k)| json!({"name": n, "g": k[0], "p": k[1], "k": k[2]}))
+            .collect();
         self.ru.combo = Some(combo);
-        if ui.button("この係数で骨組解析 → 断面検定").clicked() {
-            self.run_args("struct.frame", json!({"combo": combo}));
+        if ui.button("この組合せで骨組解析 → 断面検定").clicked() {
+            self.run_args("struct.frame", json!({"combo": rows}));
             self.run_args("struct.check", json!({}));
+            self.ru.deform_auto = None;
             self.app.plan = None;
         }
+        ui.separator();
+        let (mut deform, mut scale, mut anim) = {
+            let v = self.app.struct_view.lock().expect("lock");
+            (v.deform, v.deform_scale, v.anim)
+        };
+        let auto = self.deform_auto(case);
+        let before = (deform, scale, anim);
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut deform, "3D に変形図を重ねる");
+            ui.label("倍率");
+            ui.add(
+                egui::DragValue::new(&mut scale)
+                    .speed(1.0)
+                    .range(0.0..=1e6)
+                    .suffix(" 倍"),
+            )
+            .on_hover_text("0 は自動");
+            ui.label(format!("(自動 {auto:.0} 倍)"));
+            ui.checkbox(&mut anim, "アニメーション");
+        });
+        if (deform, scale, anim) != before {
+            self.run_args(
+                "struct.view",
+                json!({"deform": deform, "deform_scale": scale, "anim": anim}),
+            );
+        }
+    }
+
+    /// ウォークスルーの再生バーとキーフレーム表。キーフレームの値は DragValue のドラッグで直す(離したとき 1 回だけ `rd.walkkey` を出す)
+    fn walk_body(&mut self, ui: &mut Ui) -> Vec<serde_json::Value> {
+        let mut cmds = Vec::new();
+        let w = daidalos_rd::walkthrough(&self.app.doc).map(|x| x.1).unwrap_or_default();
+        if w.keys.len() < 2 {
+            ui.label("平面図で「ウォークスルー経路」を2点以上クリックすると、ここで再生・編集できます。");
+            return cmds;
+        }
+        let dur = w.duration();
+        ui.horizontal(|ui| {
+            if ui.button(if self.ru.walk_play { "一時停止" } else { "再生" }).clicked() {
+                self.ru.walk_play = !self.ru.walk_play;
+                if self.ru.walk_sec >= dur {
+                    self.ru.walk_sec = 0.0;
+                }
+            }
+            if ui.button("先頭へ").clicked() {
+                self.ru.walk_sec = 0.0;
+            }
+            if ui
+                .add(
+                    egui::Slider::new(&mut self.ru.walk_sec, 0.0..=dur)
+                        .suffix(" 秒")
+                        .fixed_decimals(1),
+                )
+                .changed()
+            {
+                self.ru.walk_play = false;
+            }
+            ui.label(format!("/ {dur:.1} 秒・{:.0} m", w.length()));
+        });
+        let timed = w.times.len() == w.keys.len();
+        let times: Vec<f64> = if timed {
+            w.times.clone()
+        } else {
+            let mut acc = 0.0;
+            (0..w.keys.len())
+                .map(|k| {
+                    if k > 0 {
+                        acc += (0..3)
+                            .map(|c| (w.keys[k][c] - w.keys[k - 1][c]).powi(2))
+                            .sum::<f64>()
+                            .sqrt()
+                            / daidalos_rd::WALK_SPEED;
+                    }
+                    acc
+                })
+                .collect()
+        };
+        egui::Grid::new("walk-keys").striped(true).show(ui, |ui| {
+            for h in ["#", "x m", "y m", "高さ m", "時刻 秒", ""] {
+                ui.strong(h);
+            }
+            ui.end_row();
+            for (i, k) in w.keys.iter().enumerate() {
+                ui.label((i + 1).to_string());
+                let mut v = [k[0], k[1], k[2], times[i]];
+                let mut sent = false;
+                for (c, name) in ["x0", "y0", "offset", "time"].into_iter().enumerate() {
+                    let r = ui.add(egui::DragValue::new(&mut v[c]).speed(if c == 3 { 0.1 } else { 0.05 }));
+                    if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                        cmds.push(json!({"index": i, name: v[c]}));
+                        sent = true;
+                    }
+                }
+                let _ = sent;
+                if ui.small_button("削除").clicked() {
+                    cmds.push(json!({"index": i, "delete": true}));
+                }
+                ui.end_row();
+            }
+        });
+        cmds
+    }
+
+    /// 再生中のウォークスルーのカメラを 3D のビューに当てる
+    fn sync_walk(&mut self, ctx: &Context) {
+        if !self.ru.panel {
+            self.ru.walk_play = false;
+            return;
+        }
+        let Some((_, w)) = daidalos_rd::walkthrough(&self.app.doc) else {
+            return;
+        };
+        if w.keys.len() < 2 {
+            return;
+        }
+        if self.ru.walk_play {
+            self.ru.walk_sec += ctx.input(|i| i.stable_dt) as f64;
+            if self.ru.walk_sec >= w.duration() {
+                self.ru.walk_sec = w.duration();
+                self.ru.walk_play = false;
+            }
+            ctx.request_repaint();
+            if let Some((pos, target)) = w.pose_at(self.ru.walk_sec) {
+                let cam = daidalos_rd::camera_view(pos, target, 28.0).camera;
+                self.app.view.camera = cam;
+            }
+        }
+    }
+
+    /// 撮影範囲の枠: 解像度の縦横比で 3D の中を切り抜き、外側を暗くする。視野角と解像度を枠の隅に出す
+    pub fn crop_frame(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let r = &self.app.view.ext.render;
+        if !r.frame || r.height == 0 {
+            return;
+        }
+        let asp = r.width as f32 / r.height as f32;
+        let mut size = rect.size();
+        if size.x / size.y > asp {
+            size.x = size.y * asp;
+        } else {
+            size.y = size.x / asp;
+        }
+        let f = egui::Rect::from_center_size(rect.center(), size * 0.96);
+        let dim = egui::Color32::from_black_alpha(110);
+        for part in [
+            egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, f.min.y)),
+            egui::Rect::from_min_max(egui::pos2(rect.min.x, f.max.y), rect.max),
+            egui::Rect::from_min_max(egui::pos2(rect.min.x, f.min.y), egui::pos2(f.min.x, f.max.y)),
+            egui::Rect::from_min_max(egui::pos2(f.max.x, f.min.y), egui::pos2(rect.max.x, f.max.y)),
+        ] {
+            painter.rect_filled(part, 0.0, dim);
+        }
+        painter.rect_stroke(
+            f,
+            0.0,
+            egui::Stroke::new(1.5, egui::Color32::from_rgb(255, 190, 60)),
+            egui::StrokeKind::Inside,
+        );
+        let fov = self.app.view.camera.fov_y.to_degrees();
+        painter.text(
+            f.left_top() + egui::vec2(6.0, 4.0),
+            egui::Align2::LEFT_TOP,
+            format!("FOV {fov:.0}°  {}×{}", r.width, r.height),
+            egui::FontId::proportional(12.0),
+            egui::Color32::from_rgb(255, 210, 120),
+        );
+    }
+
+    /// 変形図の自動倍率(荷重ケースごとに控える)
+    fn deform_auto(&mut self, case: usize) -> f64 {
+        match self.ru.deform_auto {
+            Some((c, s)) if c == case => s,
+            _ => {
+                let s = daidalos_struct::auto_deform_scale(&self.app.doc, case);
+                self.ru.deform_auto = Some((case, s));
+                s
+            }
+        }
+    }
+
+    /// 変形図を 3D のビューに重ねる(アニメーションは時間で ±1 に往復)
+    fn sync_deform(&mut self, ctx: &Context) {
+        let (on, case, scale, anim) = {
+            let v = self.app.struct_view.lock().expect("lock");
+            (v.deform, v.case, v.deform_scale, v.anim)
+        };
+        if !on {
+            self.app.view.lines3d.clear();
+            return;
+        }
+        let mut k = if scale > 0.0 { scale } else { self.deform_auto(case) };
+        if anim {
+            k *= (ctx.input(|i| i.time) * 3.0).sin();
+            ctx.request_repaint();
+        }
+        let (lines, _) = daidalos_struct::deformed(&self.app.doc, case, k, self.app.view.ext.result.as_ref());
+        self.app.view.lines3d = lines;
     }
 
     fn cmap_body(&mut self, ui: &mut Ui, s: &mut ColorScale) {
