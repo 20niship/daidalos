@@ -388,7 +388,13 @@ fn grading(cx: &mut Exec) -> R {
 }
 
 fn landxml(cx: &mut Exec) -> R {
-    let xml = crate::landxml::write(cx.doc());
+    let flag = |cx: &Exec, k: &str| cx.args().get(k).and_then(Value::as_bool).unwrap_or(true);
+    let xml = crate::landxml::write_with(
+        cx.doc(),
+        flag(cx, "surfaces"),
+        flag(cx, "alignments"),
+        flag(cx, "profiles"),
+    );
     let path = text(cx, "path").unwrap_or_else(|| {
         daidalos_io::commands::export_dir()
             .join("civil.xml")

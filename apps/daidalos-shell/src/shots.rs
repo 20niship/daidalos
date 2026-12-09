@@ -242,6 +242,12 @@ impl Shell {
                 }
                 _ => {}
             }
+            if verb == "lx" {
+                if let Err(e) = self.lx_script(rest) {
+                    eprintln!("{line}: {e}");
+                }
+                continue;
+            }
             if verb == "clash" {
                 if let Err(e) = self.clash_script(rest) {
                     eprintln!("{line}: {e}");

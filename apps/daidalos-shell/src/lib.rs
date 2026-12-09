@@ -12,6 +12,7 @@ mod history;
 mod icons;
 pub mod inspector;
 mod io_ui;
+mod landxml_ui;
 mod issues_ui;
 pub mod layout;
 pub mod palette;
