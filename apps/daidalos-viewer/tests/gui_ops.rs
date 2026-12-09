@@ -343,6 +343,27 @@ fn pick_station_returns_the_distance_along_the_alignment() {
 }
 
 #[test]
+fn civil_pi_tool_clicks_build_an_alignment_and_item_view_edits_it() {
+    let mut a = App::dummy(0, (1200, 800));
+    a.workspace = "civil".into();
+    a.run_line("new road").unwrap();
+    a.run_line(r#"cmd civil.tin {"demo": "valley", "name": "現況地盤"}"#)
+        .unwrap();
+    a.set_layout(daidalos_viewer::Layout::Plan);
+    a.command_args("civil.align.pi", serde_json::json!({}));
+    for p in ["20 60", "170 200", "330 110", "440 170"] {
+        a.run_line(&format!("wclick {p}")).unwrap();
+    }
+    let (id, al) = daidalos_civil::alignment(&a.doc).expect("PI のクリックで線形ができる");
+    assert_eq!(al.ips.len(), 4);
+    // Item View の表の編集と同じ経路(R の書き換え)
+    a.command_args("civil.align.edit", serde_json::json!({"index": 1, "radius": 90.0}));
+    assert_eq!(daidalos_civil::alignment(&a.doc).unwrap().1.ips[1].radius, 90.0);
+    let v = daidalos_civil::item_view(&a.doc, &[id]).expect("線形の Item View");
+    assert!(v.to_string().contains("civil.align.edit"));
+}
+
+#[test]
 fn dragging_an_ip_grip_moves_the_alignment_in_one_tx_and_undoes() {
     let mut a = App::dummy(0, (1200, 800));
     a.workspace = "civil".into();

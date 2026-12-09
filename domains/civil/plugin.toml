@@ -1076,4 +1076,11 @@ at = "ribbon/civil/交換"
 command = "civil.align.pi"
 points = 1
 args = ["x", "y"]
-chain = true
+
+[[contributes.menus]]
+command = "civil.assembly"
+at = "ribbon/civil/線形"
+
+[[contributes.menus]]
+command = "civil.sample"
+at = "ribbon/civil/線形"

@@ -3,6 +3,7 @@
 
 pub mod align;
 mod cmd;
+mod item;
 pub mod landxml;
 mod layout;
 mod qty;
@@ -14,6 +15,7 @@ mod view;
 pub mod works;
 
 pub use cmd::{COMMANDS, Civil, civil};
+pub use item::item_view;
 pub use sheets::{KINDS as SHEET_KINDS, build as sheet_of};
 pub use view::{panel, sheet};
 pub use works::{Bridge, Culvert, Lamp, RetWall};

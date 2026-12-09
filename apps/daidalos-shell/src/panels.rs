@@ -89,6 +89,19 @@ fn tree_ui(
         if resp.clicked() && n.id.is_some() {
             *clicked = n.id;
         }
+        if let (true, Some(c)) = (resp.clicked(), &n.cmd) {
+            vx.cmds.push(c.clone());
+        }
+        if !n.menu.is_empty() {
+            resp.context_menu(|ui| {
+                for (label, c) in &n.menu {
+                    if ui.button(label).clicked() {
+                        vx.cmds.push(c.clone());
+                        ui.close();
+                    }
+                }
+            });
+        }
         let p = ui.painter();
         let x0 = r.left() + 2.0 + depth as f32 * 12.0;
         let row = Rect::from_min_max(pos2(x0, r.top()), pos2(r.right() - 2.0, r.bottom()));
@@ -221,15 +234,19 @@ impl Shell {
                         doc.world().read_change_tick().get(),
                         doc.len(),
                         doc.oplog().len(),
-                        self.ws_id == "arch",
+                        match self.ws_id.as_str() {
+                            "arch" => 1,
+                            "civil" => 2,
+                            _ => 0,
+                        },
                     );
                     let nodes = match &self.browser_cache {
                         Some((s, n)) if *s == stamp => n.clone(),
                         _ => {
-                            let n = std::rc::Rc::new(if stamp.3 {
-                                tree::arch_browser(doc)
-                            } else {
-                                tree::browser(doc)
+                            let n = std::rc::Rc::new(match stamp.3 {
+                                1 => tree::arch_browser(doc),
+                                2 => crate::civil_tree::prospector(doc),
+                                _ => tree::browser(doc),
                             });
                             self.browser_cache = Some((stamp, n.clone()));
                             n
@@ -253,7 +270,7 @@ impl Shell {
                             }
                         }
                         if let Some(j) = self.side_domain_panel().or_else(|| {
-                            matches!(self.ws_id.as_str(), "civil" | "pc" | "construct")
+                            matches!(self.ws_id.as_str(), "pc" | "construct")
                                 .then(|| self.domain_panel())
                                 .flatten()
                         }) {
@@ -261,8 +278,30 @@ impl Shell {
                         }
                         ui.add_space(3.0);
                         self.browser_search(ui);
-                        tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked, &mut vx);
+                        // 土木は Prospector だけで高さを区切り、下に Item View を残す
+                        if self.ws_id == "civil" {
+                            ScrollArea::vertical()
+                                .id_salt("prospector")
+                                .max_height(240.0)
+                                .show(ui, |ui| tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked, &mut vx));
+                        } else {
+                            tree_ui(ui, t, &nodes, 0, &cur, &sel, &mut clicked, &mut vx);
+                        }
+                        // 土木: Prospector の下に Item View(選んだオブジェクトの中身。なければ線形・土量の要約)
+                        if self.ws_id == "civil" {
+                            ui.add_space(6.0);
+                            if let Some(j) =
+                                daidalos_civil::item_view(&self.app.doc, &sel).or_else(|| self.domain_panel())
+                            {
+                                self.declui(ui, t, &j, &mut acts);
+                            }
+                        }
                     });
+                    acts.extend(
+                        std::mem::take(&mut vx.cmds)
+                            .into_iter()
+                            .map(daidalos_declui::Action::Command),
+                    );
                     self.tree_done(vx);
                     if let Some(id) = clicked {
                         self.app.view.click(Some(id), false);

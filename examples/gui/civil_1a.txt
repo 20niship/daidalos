@@ -1,0 +1,10 @@
+# Civil 3D 風の縦スライス(1/3): 合成地形・線形・縦断を LandXML に書き出し、新規プロジェクトにダイアログから読み込む。$DATA は書き出し先
+new road
+cmd civil.tin {"demo": "valley", "name": "現況地盤"}
+cmd civil.align {"ips": "20,60 170,200,100,40 330,110,100,40 440,170", "name": "本線"}
+cmd civil.profile {"pvis": "0,26,0 150,22,80 330,30,100 600,24,0"}
+cmd civil.landxml {"path": "$DATA/civil-src.xml"}
+new road
+open civil.landxml.import
+fill path $DATA/civil-src.xml
+submit
