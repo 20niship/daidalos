@@ -60,16 +60,16 @@ pub fn sheet(doc: &Document, kind: &str) -> Vec<Item> {
     for r in &regs {
         r.points.iter().for_each(|p| grow(&mut bb, *p));
     }
-    // 最低 60 m × 40 m の作図範囲(クリックで敷地を置ける広さ)。格子は 10 m(広ければ粗く)
+    // 最低 40 m × 30 m の作図範囲(クリックで敷地を置ける広さ)。格子は 10 m(広ければ粗く)
     let (mut lo, mut hi) = bb.unwrap_or(([0.0, 0.0], [40.0, 30.0]));
     for k in 0..2 {
-        let min = [60.0, 40.0][k];
-        let pad = 10.0;
+        let min = [40.0, 30.0][k];
+        let pad = 6.0;
         let (c, w) = ((lo[k] + hi[k]) / 2.0, (hi[k] - lo[k] + 2.0 * pad).max(min));
         (lo[k], hi[k]) = (c - w / 2.0, c + w / 2.0);
     }
     let step = ((hi[0] - lo[0]).max(hi[1] - lo[1]) / 20.0).max(10.0).round();
-    let u = ((hi[0] - lo[0]).max(hi[1] - lo[1]) / 55.0).max(0.8); // 文字の大きさ(m)
+    let u = ((hi[0] - lo[0]).max(hi[1] - lo[1]) / 32.0).max(0.8); // 文字の大きさ(m)
     let grid = [0.5, 0.5, 0.55, 0.3];
     let (mut x, mut y) = ((lo[0] / step).floor() * step, (lo[1] / step).floor() * step);
     while x <= hi[0] {
@@ -361,6 +361,7 @@ pub fn tables(doc: &Document) -> Vec<Value> {
         "rows": rows,
         "edit": {"command": "env.block.set", "args": [null, "kind", "floors", "top", "base", "slant", "shade", "roof_slope", null],
             "row_args": (1..=n).map(|i| json!({"block": i})).collect::<Vec<_>>()}}]}));
+    let at = out.len();
     if let Some((rs, rows)) = ads::sky_all(doc) {
         let bad = rows.iter().filter(|r| !r.ok()).count();
         let sum = rs
@@ -369,14 +370,14 @@ pub fn tables(doc: &Document) -> Vec<Value> {
                 vec![
                     format!("{}", r.edge + 1),
                     format!("{:.1}", r.width),
-                    format!("1:{:.2}", 1.0 / r.k),
+                    format!("{:.2}", r.k),
                     format!("{:.2}", r.setback),
                     format!("{}", r.points.len()),
                 ]
             })
             .collect::<Vec<_>>();
         out.push(json!({"type": "section", "title": "算定領域(道路斜線)", "children": [{
-            "type": "table", "columns": ["境界線", "幅員 m", "勾配", "後退距離 m", "測定点"], "rows": sum}]}));
+            "type": "table", "columns": ["境界線", "幅員 m", "斜線勾配", "後退距離 m", "測定点"], "rows": sum}]}));
         let rows: Vec<Vec<String>> = rows
             .iter()
             .map(|r| {
@@ -393,6 +394,9 @@ pub fn tables(doc: &Document) -> Vec<Value> {
         out.push(json!({"type": "section", "title": format!("天空率の結果: {}", if bad == 0 { "すべて適合".to_string() } else { format!("{bad} 点が不適合") }), "children": [{
             "type": "table", "columns": ["境界線", "測定点", "計画 %", "適合 %", "差 %", "判定"], "rows": rows}]}));
     }
+    // 結果(天空率)は最新の成果なので、表の先頭に出す
+    out[at..].reverse();
+    out.rotate_left(at);
     out
 }
 

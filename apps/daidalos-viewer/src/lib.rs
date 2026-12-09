@@ -2137,7 +2137,12 @@ impl App {
                     {
                         let kind = v["view"].as_str().map(String::from);
                         // 同じ図のまま作図(敷地入力など)を続けるときは、表示位置を動かさない
-                        if self.sheet_kind != kind {
+                        // (環境の既定の図は ADS の平面図なので、最初の `env:ads` では動かさない)
+                        let same = self.sheet_kind == kind
+                            || (self.sheet_kind.is_none()
+                                && self.workspace == "env"
+                                && kind.as_deref() == Some("env:ads"));
+                        if !same {
                             self.sheet = None;
                         }
                         self.sheet_kind = kind;

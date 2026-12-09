@@ -100,12 +100,18 @@ fn dxf_の線分を下図にして_端点にスナップして敷地をトレー
     let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
     for i in 0..4 {
         let (p, q) = (pts[i], pts[(i + 1) % 4]);
-        dxf += &format!("0\nLINE\n8\n0\n10\n{}\n20\n{}\n30\n0.0\n11\n{}\n21\n{}\n31\n0.0\n", p[0], p[1], q[0], q[1]);
+        dxf += &format!(
+            "0\nLINE\n8\n0\n10\n{}\n20\n{}\n30\n0.0\n11\n{}\n21\n{}\n31\n0.0\n",
+            p[0], p[1], q[0], q[1]
+        );
     }
     dxf += "0\nENDSEC\n0\nEOF\n";
     let path = std::env::temp_dir().join(format!("ads-trace-{}.dxf", std::process::id()));
     std::fs::write(&path, dxf).unwrap();
-    a.command_args("env.lot.dxf", serde_json::json!({"path": path.to_string_lossy(), "unit": 0.001}));
+    a.command_args(
+        "env.lot.dxf",
+        serde_json::json!({"path": path.to_string_lossy(), "unit": 0.001}),
+    );
     let _ = std::fs::remove_file(&path);
     assert_eq!(daidalos_env::ads::traces(&a.doc).len(), 4, "{}", a.status);
     // 端点にスナップしてクリック(少しずれた所を押しても、端点の座標になる)
@@ -115,5 +121,10 @@ fn dxf_の線分を下図にして_端点にスナップして敷地をトレー
     }
     a.event(Input::Key("Esc".into()));
     let l = lot(&a);
-    assert_eq!(l.boundary, vec![[0.0, 0.0], [10.0, 0.0], [10.0, 20.0], [0.0, 20.0]], "{}", a.status);
+    assert_eq!(
+        l.boundary,
+        vec![[0.0, 0.0], [10.0, 0.0], [10.0, 20.0], [0.0, 20.0]],
+        "{}",
+        a.status
+    );
 }
