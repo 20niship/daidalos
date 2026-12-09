@@ -10,6 +10,7 @@ mod history;
 mod icons;
 pub mod inspector;
 mod io_ui;
+mod issues_ui;
 pub mod layout;
 mod material_ui;
 pub mod palette;

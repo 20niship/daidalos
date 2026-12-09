@@ -5,6 +5,39 @@ use std::f64::consts::PI;
 /// 冬至の赤緯(日影規制は冬至日の真太陽時 8〜16 時で測る)
 pub const WINTER_SOLSTICE_DECL: f64 = -23.4333 * PI / 180.0;
 
+/// 日照条件: 赤緯(°)・時刻法・計算時間範囲。既定は冬至日の真太陽時 8〜16 時
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SunCond {
+    pub decl_deg: f64,
+    /// true なら日本標準時(経度補正あり)、false なら真太陽時
+    pub standard_time: bool,
+    pub t0: f64,
+    pub t1: f64,
+}
+
+impl Default for SunCond {
+    fn default() -> SunCond {
+        SunCond {
+            decl_deg: -23.4333,
+            standard_time: false,
+            t0: 8.0,
+            t1: 16.0,
+        }
+    }
+}
+
+impl SunCond {
+    /// 計算時刻 `t`(時刻法の時刻)の太陽の方向。均時差は無視する(ponytail: 日影規制の通常の精度では 15 分以内)
+    pub fn dir(&self, lat: f64, lon: f64, t: f64) -> [f64; 3] {
+        let solar = if self.standard_time {
+            t + (lon - 135.0) / 15.0
+        } else {
+            t
+        };
+        direction(lat, self.decl_deg.to_radians(), solar)
+    }
+}
+
 /// 通日(1〜365)から赤緯(rad)。Spencer の式
 pub fn declination(doy: f64) -> f64 {
     let g = 2.0 * PI * (doy - 1.0) / 365.0;
@@ -58,6 +91,17 @@ mod tests {
         // 午前は東、午後は西
         assert!(direction(35.68, WINTER_SOLSTICE_DECL, 9.0)[0] > 0.0);
         assert!(direction(35.68, WINTER_SOLSTICE_DECL, 15.0)[0] < 0.0);
+    }
+
+    #[test]
+    fn 日本標準時は経度補正ぶんずらすと真太陽時と同じ位置() {
+        let c = SunCond {
+            standard_time: true,
+            ..SunCond::default()
+        };
+        let a = c.dir(35.68, 139.77, 12.0 - (139.77 - 135.0) / 15.0);
+        let b = SunCond::default().dir(35.68, 139.77, 12.0);
+        assert!((a[0] - b[0]).abs() < 1e-9 && (a[2] - b[2]).abs() < 1e-9);
     }
 
     #[test]

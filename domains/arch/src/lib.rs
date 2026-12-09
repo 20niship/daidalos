@@ -2,14 +2,18 @@
 //! すべての変更は `daidalos_command::execute`(= `Host::execute`)を通る。
 
 mod cmd;
+mod dim;
 mod model;
+pub mod note;
 mod rebar;
 mod room;
+pub mod schedule;
 mod snap;
 mod view;
 
 pub use cmd::{Arch, COMMANDS, by_name, grid_lines, levels, offset, parse_points, walls};
+pub use dim::{DimDef, length_locked, solve};
 pub use model::*;
 pub use room::detect as detect_rooms;
 pub use snap::{Opts as SnapOpts, Snap, SnapKind, candidates as snap_candidates, intersect, snap, snap_with};
-pub use view::{panel, plan_items, rooms, schedule_ids, schedule_table, section_drawing};
+pub use view::{box_drawing, panel, plan_items, rooms, schedule_ids, schedule_table, section_drawing};

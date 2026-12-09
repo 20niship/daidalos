@@ -1,0 +1,14 @@
+# 壁を描く → 長さをロック → 永続寸法(整列)を置く(ロックの錠・寸法線が出る)
+new arch
+cmd arch.wall
+wclick 0 0
+wclick 8 0
+wclick 8 6
+key Esc
+select 壁 1
+cmd arch.lock
+cmd arch.door {"host":"壁 1","offset":4.0}
+cmd arch.dim
+wclick 8 0
+wclick 8 6
+whover 10 3

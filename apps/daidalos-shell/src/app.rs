@@ -120,6 +120,8 @@ pub(crate) struct Shell {
     pub mat: crate::material_ui::MaterialUi,
     /// 取り込み・書き出し・リンク管理などの画面
     pub io: crate::io_ui::IoUi,
+    /// 計測・課題(BCF)
+    pub iss: crate::issues_ui::IssuesUi,
     pub py_code: String,
     /// アプリ内の Python コンソール(最初の実行で CPython を起動する)
     pub py: daidalos_py::Console,
@@ -156,6 +158,8 @@ pub(crate) fn implemented(id: &str) -> bool {
                 | "io.import"
                 | "io.export"
                 | "io.links"
+                | "io.issues"
+                | "io.measure"
         )
         || daidalos_civil::COMMANDS.contains(&id)
         || daidalos_pointcloud::COMMANDS.contains(&id)
@@ -254,6 +258,7 @@ impl Shell {
             ru: Default::default(),
             mat: Default::default(),
             io: Default::default(),
+            iss: Default::default(),
             py_code: crate::panels::PY_SAMPLES[0].1.into(),
             py: daidalos_py::Console::new(),
             py_out: Vec::new(),
@@ -321,7 +326,7 @@ impl Shell {
             self.app.tool_action(id);
             return;
         }
-        if self.io_open(id) {
+        if self.io_open(id) || self.iss_open(id) {
             return;
         }
         if !self.open_dialog(id, None) {
@@ -408,6 +413,7 @@ impl Shell {
         if matches!(
             id,
             "arch.schedule"
+                | "arch.fschedule"
                 | "plant.validate"
                 | "arch.room"
                 | "fac.des"
@@ -683,6 +689,7 @@ impl eframe::App for Shell {
         self.views_dialogs(&ctx, &t);
         self.render_dialogs(&ctx);
         self.io_dialogs(&ctx);
+        self.iss_dialogs(&ctx);
         self.sheet_dialogs(&ctx);
         self.file_menu_ui(&ctx);
         if let Some(mut d) = self.dialog.take() {

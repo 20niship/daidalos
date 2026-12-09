@@ -1344,6 +1344,7 @@ dependencies = [
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-elec",
+ "daidalos-geom",
  "daidalos-io",
  "daidalos-mep",
  "daidalos-testkit",
@@ -1404,6 +1405,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]
@@ -1610,6 +1612,7 @@ dependencies = [
  "daidalos-elec",
  "daidalos-env",
  "daidalos-factory",
+ "daidalos-geom",
  "daidalos-io",
  "daidalos-job",
  "daidalos-mech",

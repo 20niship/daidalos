@@ -1,0 +1,26 @@
+# ADS 風の工程(第2版) 1/3: 敷地 → 与条件(用途地域・取扱方式・日照条件)→ 分割線で日影規制領域。ws:env で流す
+# DAIDALOS_SHOTS_STEPS=new:empty,ws:env,run:examples/gui/ads_4.txt,bottom:table,run:examples/gui/ads_5.txt,run:examples/gui/ads_6.txt
+new empty
+cmd env.lot.point
+wclick 0 0
+wclick 12 0
+wclick 12 24
+wclick 0 24
+key Esc
+# 境界線条件: 南は幅員 6 m の道路、他は隣地
+cmd env.lot.edge {"edge":1,"kind":"道路","width":6}
+# 与条件ダイアログ(GUI の経路): 用途地域・取扱方式・日照条件
+open env.lot.set
+fill zone 第一種低層住居専用地域
+fill method 東京方式
+fill decl -23.4333
+fill time_method 日本標準時
+fill t0 8
+fill t1 16
+submit
+# 分割線(2 点クリック)で敷地の東西を分け、領域2(東)を商業地域・地盤面 +1 m にする
+cmd env.lot.divide
+wclick 6 3
+wclick 6 20
+key Esc
+cmd env.lot.region {"region":2,"zone":"第一種中高層住居専用地域","ground":1.0}

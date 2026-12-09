@@ -409,6 +409,13 @@ impl Shell {
                     self.repeat_last();
                     continue;
                 }
+                if let Input::Down(Button::Left, x, y) = i
+                    && self.iss.measure
+                    && let Some(w) = self.app.world_at([x, y]).or_else(|| self.world_at(x, y))
+                {
+                    self.measure_click(w);
+                    continue;
+                }
                 self.app.event(i);
             }
         }
@@ -480,6 +487,7 @@ impl Shell {
         if let Some(id) = picked {
             self.run(&id);
         }
+        self.measure_overlay(ui, rect);
         self.vertical_tools(ui, t, rect);
         self.nav_cube(ui, t, rect);
     }

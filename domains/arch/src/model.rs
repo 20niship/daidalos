@@ -203,6 +203,9 @@ pub struct OpeningDef {
     pub kind: OpeningKind,
     /// 開き勝手(左・右・両)。ドア以外は空
     pub swing: String,
+    /// 開く向きの反転(true なら壁の法線の逆側=内外を入れ替える)
+    #[serde(default)]
+    pub flip: bool,
     /// 符号(D1・SD2 など)
     pub mark: String,
 }
@@ -270,6 +273,9 @@ pub fn register(doc: &mut Document) {
             ("dir", daidalos_core::Coord::RotZ),
         ])),
         doc.register::<OpeningDef>(c("Opening")),
+        doc.register::<crate::dim::DimDef>(c("Dim")),
+        doc.register::<crate::note::NoteDef>(c("Note")),
+        doc.register::<crate::schedule::ScheduleDef>(c("FieldSchedule")),
         doc.register::<Finish>(c("Finish")),
         doc.register::<RoomDef>(c("Room")),
         doc.register::<RoomMetrics>(c("RoomMetrics").unit(daidalos_units::Unit::M)),

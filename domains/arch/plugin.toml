@@ -10,7 +10,7 @@ activation = ["onWorkspace:arch", "onCommand:arch.*"]
 
 [permissions]
 read = ["Kind", "Level", "Transform"]
-write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet"]
+write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Dim", "Note", "FieldSchedule", "Sheet", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet"]
 net = false
 fs = []
 
@@ -371,6 +371,15 @@ type = "string"
 title = "開き勝手"
 default = "左"
 enum = ["左", "右", "両"]
+option = true
+
+[[contributes.commands.args]]
+name = "flip"
+type = "boolean"
+title = "内外を反転"
+description = "壁の法線の逆側へ開く"
+default = false
+option = true
 
 [[contributes.commands.args]]
 name = "name"
@@ -604,30 +613,27 @@ title = "断面図を作成"
 yomi = "だんめんずをさくせい"
 group = "図面"
 workspaces = ["arch", "struct"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "x0"
 type = "number"
 title = "切断線の始点 X"
-required = true
 
 [[contributes.commands.args]]
 name = "y0"
 type = "number"
 title = "切断線の始点 Y"
-required = true
 
 [[contributes.commands.args]]
 name = "x1"
 type = "number"
 title = "切断線の終点 X"
-required = true
 
 [[contributes.commands.args]]
 name = "y1"
 type = "number"
 title = "切断線の終点 Y"
-required = true
 
 [[contributes.commands.args]]
 name = "scale"
@@ -635,6 +641,7 @@ type = "number"
 title = "縮尺の分母"
 default = 100
 minimum = 1
+option = true
 
 [[contributes.commands.args]]
 name = "name"
@@ -648,6 +655,49 @@ yomi = "たてぐひょう"
 group = "図面"
 workspaces = ["arch"]
 undo = false
+
+[[contributes.commands]]
+id = "arch.fschedule"
+title = "集計表を作成"
+yomi = "しゅうけいひょうをさくせい"
+group = "図面"
+workspaces = ["arch"]
+
+[[contributes.commands.args]]
+name = "category"
+type = "string"
+title = "カテゴリ"
+default = "Wall"
+enum = ["Wall", "Opening", "Room", "Slab", "Roof", "Stair", "Column", "Beam", "Brace", "Equipment", "Pipe", "Duct", "Level", "Grid"]
+
+[[contributes.commands.args]]
+name = "fields"
+type = "string"
+title = "フィールド"
+description = "カンマ区切り。name・id・length(壁)・各 component のフィールド名(thickness・width・area など)。空ならカテゴリの既定"
+
+[[contributes.commands.args]]
+name = "sort"
+type = "string"
+title = "並べ替え"
+description = "フィールド名"
+
+[[contributes.commands.args]]
+name = "desc"
+type = "boolean"
+title = "降順"
+default = false
+
+[[contributes.commands.args]]
+name = "totals"
+type = "string"
+title = "合計するフィールド"
+description = "カンマ区切り"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
 
 [[contributes.commands]]
 id = "arch.edit"
@@ -704,6 +754,551 @@ name = "dim"
 type = "string"
 title = "寸法(幅×高さ mm)"
 description = "建具表のセル編集で使う。選択した建具の幅と高さをまとめて変える"
+
+[[contributes.commands]]
+id = "arch.flip"
+title = "ドアの左右を反転"
+yomi = "どあをはんてん"
+group = "開口"
+workspaces = ["arch"]
+dialog = false
+ctx = true
+when = "selection.any(Opening)"
+
+[[contributes.commands.args]]
+name = "axis"
+type = "string"
+title = "反転する向き"
+description = "hand = 開き勝手(左右)、facing = 開く向き(内外)"
+default = "hand"
+enum = ["hand", "facing"]
+
+[[contributes.commands]]
+id = "arch.flipface"
+title = "ドアの内外を反転"
+yomi = "どあのないがいをはんてん"
+group = "開口"
+workspaces = ["arch"]
+dialog = false
+ctx = true
+when = "selection.any(Opening)"
+
+[[contributes.commands]]
+id = "arch.dim"
+title = "整列寸法"
+yomi = "せいれつすんぽう"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "点1 X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "点1 Y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "点2 X"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "点2 Y"
+
+[[contributes.commands.args]]
+name = "kind"
+type = "string"
+title = "種類"
+default = "aligned"
+enum = ["aligned", "linear", "radius", "angle"]
+
+[[contributes.commands.args]]
+name = "offset"
+type = "number"
+title = "寸法線の距離"
+description = "m"
+default = 0.8
+option = true
+
+[[contributes.commands.args]]
+name = "style"
+type = "string"
+title = "書式"
+default = "mm"
+enum = ["mm", "m"]
+option = true
+
+[[contributes.commands.args]]
+name = "prefix"
+type = "string"
+title = "接頭語"
+option = true
+
+[[contributes.commands.args]]
+name = "lock"
+type = "boolean"
+title = "ロック"
+default = false
+option = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
+id = "arch.dimeq"
+title = "EQ 寸法"
+yomi = "いーきゅーすんぽう"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "点1 X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "点1 Y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "点2 X"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "点2 Y"
+
+[[contributes.commands.args]]
+name = "x2"
+type = "number"
+title = "点3 X"
+
+[[contributes.commands.args]]
+name = "y2"
+type = "number"
+title = "点3 Y"
+
+[[contributes.tools]]
+command = "arch.dimeq"
+points = 3
+args = ["x0", "y0", "x1", "y1", "x2", "y2"]
+
+[[contributes.menus]]
+command = "arch.dimeq"
+at = "ribbon/arch/注釈"
+
+[[contributes.commands]]
+id = "arch.dimlinear"
+title = "直列寸法"
+yomi = "ちょくれつすんぽう"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "点1 X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "点1 Y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "点2 X"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "点2 Y"
+
+[[contributes.commands.args]]
+name = "offset"
+type = "number"
+title = "寸法線の距離"
+description = "m"
+default = 0.8
+option = true
+
+[[contributes.commands.args]]
+name = "style"
+type = "string"
+title = "書式"
+default = "mm"
+enum = ["mm", "m"]
+option = true
+
+[[contributes.commands.args]]
+name = "prefix"
+type = "string"
+title = "接頭語"
+option = true
+
+[[contributes.commands.args]]
+name = "lock"
+type = "boolean"
+title = "ロック"
+default = false
+option = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
+id = "arch.dimradius"
+title = "半径寸法"
+yomi = "はんけいすんぽう"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "点1 X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "点1 Y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "点2 X"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "点2 Y"
+
+[[contributes.commands.args]]
+name = "offset"
+type = "number"
+title = "寸法線の距離"
+description = "m"
+default = 0.8
+option = true
+
+[[contributes.commands.args]]
+name = "style"
+type = "string"
+title = "書式"
+default = "mm"
+enum = ["mm", "m"]
+option = true
+
+[[contributes.commands.args]]
+name = "prefix"
+type = "string"
+title = "接頭語"
+option = true
+
+[[contributes.commands.args]]
+name = "lock"
+type = "boolean"
+title = "ロック"
+default = false
+option = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
+id = "arch.dimangle"
+title = "角度寸法"
+yomi = "かくどすんぽう"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "点1 X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "点1 Y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "点2 X"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "点2 Y"
+
+[[contributes.commands.args]]
+name = "x2"
+type = "number"
+title = "点3 X"
+
+[[contributes.commands.args]]
+name = "y2"
+type = "number"
+title = "点3 Y"
+
+[[contributes.commands.args]]
+name = "offset"
+type = "number"
+title = "寸法線の距離"
+description = "m"
+default = 0.8
+option = true
+
+[[contributes.commands.args]]
+name = "style"
+type = "string"
+title = "書式"
+default = "mm"
+enum = ["mm", "m"]
+option = true
+
+[[contributes.commands.args]]
+name = "prefix"
+type = "string"
+title = "接頭語"
+option = true
+
+[[contributes.commands.args]]
+name = "lock"
+type = "boolean"
+title = "ロック"
+default = false
+option = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
+id = "arch.lock"
+title = "ロック切替"
+yomi = "ろっくきりかえ"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+ctx = true
+when = "selection.any(Wall)"
+
+[[contributes.commands]]
+id = "arch.eq"
+title = "EQ 切替"
+yomi = "いーきゅー"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+ctx = true
+when = "selection.any(Wall)"
+
+[[contributes.commands]]
+id = "arch.dimedit"
+title = "寸法値を編集"
+yomi = "すんぽうちをへんしゅう"
+group = "注釈"
+workspaces = ["arch"]
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値 m"
+
+[[contributes.commands]]
+id = "arch.solve"
+title = "拘束を解く"
+yomi = "こうそくをとく"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.tools]]
+command = "arch.dim"
+points = 2
+args = ["x0", "y0", "x1", "y1"]
+
+[[contributes.tools]]
+command = "arch.dimlinear"
+points = 2
+args = ["x0", "y0", "x1", "y1"]
+
+[[contributes.tools]]
+command = "arch.dimradius"
+points = 2
+args = ["x0", "y0", "x1", "y1"]
+
+[[contributes.tools]]
+command = "arch.dimangle"
+points = 3
+args = ["x0", "y0", "x1", "y1", "x2", "y2"]
+
+[[contributes.tools]]
+command = "arch.sectionview"
+points = 2
+args = ["x0", "y0", "x1", "y1"]
+
+[[contributes.menus]]
+command = "arch.dim"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.dimlinear"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.dimradius"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.dimangle"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.lock"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.eq"
+at = "ribbon/arch/注釈"
+
+[[contributes.commands.args]]
+name = "before"
+type = "json"
+title = "動かす前の壁"
+description = "[[壁ID, [始点], [終点]], ...]"
+
+[[contributes.commands]]
+id = "arch.text"
+title = "文字"
+yomi = "もじ"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args]]
+name = "text"
+type = "string"
+title = "文字"
+option = true
+
+[[contributes.tools]]
+command = "arch.text"
+points = 1
+args = ["x0", "y0"]
+
+[[contributes.menus]]
+command = "arch.text"
+at = "ribbon/arch/注釈"
+
+[[contributes.commands]]
+id = "arch.tag"
+title = "タグ"
+yomi = "たぐ"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y"
+
+[[contributes.tools]]
+command = "arch.tag"
+points = 1
+args = ["x0", "y0"]
+
+[[contributes.menus]]
+command = "arch.tag"
+at = "ribbon/arch/注釈"
+
+[[contributes.commands]]
+id = "arch.keynote"
+title = "キーノート"
+yomi = "きーのーと"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args]]
+name = "key"
+type = "string"
+title = "番号"
+option = true
+
+[[contributes.commands.args]]
+name = "text"
+type = "string"
+title = "内容"
+option = true
+
+[[contributes.commands.args]]
+name = "lx"
+type = "number"
+title = "引出線の先 X"
+
+[[contributes.commands.args]]
+name = "ly"
+type = "number"
+title = "引出線の先 Y"
+
+[[contributes.tools]]
+command = "arch.keynote"
+points = 1
+args = ["x0", "y0"]
+
+[[contributes.menus]]
+command = "arch.keynote"
+at = "ribbon/arch/注釈"
 
 [[contributes.commands]]
 id = "arch.level"
@@ -987,6 +1582,10 @@ command = "arch.sectionview"
 at = "ribbon/struct/図面"
 
 [[contributes.menus]]
+command = "arch.fschedule"
+at = "ribbon/arch/図面"
+
+[[contributes.menus]]
 command = "arch.schedule"
 at = "ribbon/arch/図面"
 
@@ -1013,6 +1612,22 @@ fields = ["width", "height", "sill"]
 component = "RoomMetrics"
 title = "室"
 fields = ["area", "perimeter", "ceiling_h"]
+
+[[contributes.menus]]
+command = "arch.dimedit"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.solve"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.flip"
+at = "ribbon/arch/開口"
+
+[[contributes.menus]]
+command = "arch.flipface"
+at = "ribbon/arch/開口"
 
 [[contributes.menus]]
 command = "arch.level"
@@ -1062,3 +1677,42 @@ title = "室"
 [[contributes.workflows.steps]]
 command = "arch.schedule"
 title = "建具表"
+
+[[contributes.commands]]
+id = "arch.sheettable"
+title = "表をシートに置く"
+yomi = "ひょうをしーとにおく"
+group = "図面"
+workspaces = ["arch"]
+
+[[contributes.commands.args]]
+name = "sheet"
+type = "string"
+title = "シート名"
+
+[[contributes.commands.args]]
+name = "schedule"
+type = "string"
+title = "集計表名"
+
+[[contributes.commands.args]]
+name = "legend"
+type = "boolean"
+title = "凡例にする"
+default = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X (mm)"
+option = true
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y (mm)"
+option = true
+
+[[contributes.menus]]
+command = "arch.sheettable"
+at = "ribbon/arch/図面"

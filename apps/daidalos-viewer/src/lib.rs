@@ -1818,6 +1818,24 @@ impl App {
             self.status = "作図を終了".into();
             return;
         }
+        // ドア配置中の Space: 開く向き(内外)を反転。Shift+Space: 開き勝手(左右)
+        if matches!(k, "Space" | "Shift Space")
+            && let Some(Tool {
+                kind: ToolKind::Opening(kk),
+                ..
+            }) = &self.tool
+            && kk == "Door"
+        {
+            let (key, a, b) = if k == "Space" {
+                ("flip", serde_json::json!(false), serde_json::json!(true))
+            } else {
+                ("swing", serde_json::json!("左"), serde_json::json!("右"))
+            };
+            let cur = self.tool_opts.get(key).cloned().unwrap_or(a.clone());
+            self.tool_opts.insert(key.into(), if cur == a { b } else { a });
+            self.status = "ドアの向きを反転(Space: 内外、Shift+Space: 左右)".into();
+            return;
+        }
         if k == "Tab"
             && self
                 .tool
@@ -2110,11 +2128,37 @@ impl App {
         }
         self.note_selection();
         self.last_error = None;
+        // 壁を動かす・回す修正ツールの後は、接続壁とロックした寸法を追従させる(動かす前の壁を覚えておく)
+        let follow = matches!(id, "core.move" | "core.rotate" | "core.mirror").then(|| {
+            self.view
+                .selection
+                .iter()
+                .filter_map(|i| {
+                    Some(serde_json::json!([
+                        i.0,
+                        self.doc.get::<daidalos_arch::WallDef>(*i)?.start,
+                        self.doc.get::<daidalos_arch::WallDef>(*i)?.end
+                    ]))
+                })
+                .collect::<Vec<_>>()
+        });
         let cx = self.context();
         let args_n = args.clone();
         let r = self
             .host
             .execute(dm(&mut self.doc, &mut self.plan_job), &cx, id, args, Source::Ui);
+        if matches!(r, Ok(Dispatch::Done(_))) && follow.as_ref().is_some_and(|f| !f.is_empty()) {
+            // ponytail: 追従は別 Tx(Undo は 2 段)。移動と同じ Tx にするなら core.move 側にフックを足す
+            let cx = self.context();
+            let r2 = self.host.execute(
+                dm(&mut self.doc, &mut self.plan_job),
+                &cx,
+                "arch.solve",
+                serde_json::json!({ "before": follow }),
+                Source::Ui,
+            );
+            let _ = r2;
+        }
         match r {
             Ok(Dispatch::Done(v)) => {
                 match id {
@@ -2535,6 +2579,24 @@ impl App {
                 a,
                 b,
                 scale as f64,
+            )),
+            ViewKind::Elevation { azimuth } => {
+                let a = azimuth.to_radians();
+                Some(daidalos_arch::box_drawing(
+                    &self.doc,
+                    [a.sin(), a.cos(), 0.0],
+                    scale as f64,
+                    "立面図",
+                    vs.section,
+                ))
+            }
+            // 北東上から見たアクソメ(外形のみ)
+            ViewKind::ThreeD => Some(daidalos_arch::box_drawing(
+                &self.doc,
+                [0.5, 0.7, 0.55],
+                scale as f64,
+                "アクソメ図",
+                vs.section,
             )),
             _ => None,
         }
