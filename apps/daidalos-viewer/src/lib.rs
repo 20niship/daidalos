@@ -2,6 +2,7 @@
 
 pub mod domains;
 pub mod large;
+mod modify;
 mod plugins;
 pub mod sample;
 pub mod script;
@@ -222,6 +223,9 @@ pub struct App {
     snap_cycle: usize,
 }
 
+/// コンテキストタブのボタン(グループ・ID・名前)
+pub type ToolAction = (&'static str, &'static str, &'static str);
+
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tool {
@@ -237,6 +241,23 @@ pub struct Tool {
     pub field: usize,
     /// ドア・窓: ホバー中の壁の名前と、壁の始点から開口の中心までの距離
     pub opening: Option<(String, f64)>,
+    /// 修正ツール: 拾った壁の名前とクリックした点
+    pub picks: Vec<(String, [f64; 2])>,
+}
+
+impl Tool {
+    fn new(kind: ToolKind) -> Tool {
+        Tool {
+            kind,
+            from: None,
+            hover: None,
+            pts: Vec::new(),
+            input: Default::default(),
+            field: 0,
+            opening: None,
+            picks: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -249,6 +270,8 @@ pub enum ToolKind {
     Pick(String),
     /// `arch.door` / `arch.opening`: 壁にホバーしてクリックで配置(種類は `Door`・`Window`・`Shutter`・`Void`)
     Opening(String),
+    /// 修正ツール(`core.move`・`core.copy`・`core.rotate`・`core.mirror`・`core.array`・`arch.offset`・`arch.align`・`arch.trim`)
+    Modify(String),
 }
 
 impl App {
@@ -1030,7 +1053,7 @@ impl App {
     fn dynamic_input(&mut self, k: &str) -> bool {
         let Some(t) = &mut self.tool else { return false };
         let start = match t.kind {
-            ToolKind::Wall => t.from,
+            ToolKind::Wall | ToolKind::Modify(_) => t.from,
             ToolKind::Pick(_) => t.pts.last().copied(),
             ToolKind::Place(_) | ToolKind::Opening(_) => None,
         };
@@ -1074,18 +1097,20 @@ impl App {
             ToolKind::Pick(_) => None,
             ToolKind::Opening(k) if k == "Door" => Some("arch.door"),
             ToolKind::Opening(_) => Some("arch.opening"),
+            ToolKind::Modify(id) => modify::TOOLS.iter().find(|t| t.0 == id).map(|t| t.0),
         }
     }
 
     /// 作図・修正ツール中に出るコンテキストタブ(`配置 | 壁` など)の名前と、そこに並べる操作(グループ・ID・名前)。
     /// ID が `tool.` で始まるものは `App::tool_action` が処理する
-    pub fn tool_context(&self) -> Option<(String, Vec<(&'static str, &'static str, &'static str)>)> {
+    pub fn tool_context(&self) -> Option<(String, Vec<ToolAction>)> {
         let t = self.tool.as_ref()?;
         let name = match &t.kind {
             ToolKind::Pick(_) => return None,
             ToolKind::Wall => "配置 | 壁".to_string(),
             ToolKind::Place(c) => format!("配置 | {c}"),
             ToolKind::Opening(k) => format!("配置 | {}", if k == "Door" { "ドア" } else { "窓" }),
+            ToolKind::Modify(id) => format!("修正 | {}", modify::label(id)),
         };
         Some((
             name,
@@ -1165,7 +1190,6 @@ impl App {
                 Some(
                     tempdim::ArchDims::opening_dims(&w, *off, width)
                         .into_iter()
-                        .map(|(a, b, value)| (a, b, value))
                         .collect::<Vec<_>>(),
                 )
             }
@@ -1374,15 +1398,7 @@ impl App {
     /// 引数ダイアログの「図面で指定」を始める。結果は `pick_result` に出る
     pub fn start_pick(&mut self, mode: &str) {
         self.pick_result = None;
-        self.tool = Some(Tool {
-            kind: ToolKind::Pick(mode.into()),
-            from: None,
-            hover: None,
-            pts: Vec::new(),
-            input: Default::default(),
-            field: 0,
-            opening: None,
-        });
+        self.tool = Some(Tool::new(ToolKind::Pick(mode.into())));
         // 図面の座標でクリックを受けるので、専用の図面(線形・縦断など)から通常の平面図に戻す
         if self.sheet_kind.take().is_some() {
             self.invalidate_plan();
@@ -1417,7 +1433,7 @@ impl App {
         let (w, from, wall) = (
             self.world_at(p),
             t.pts.last().copied().or(t.from),
-            matches!(t.kind, ToolKind::Wall | ToolKind::Pick(_)),
+            matches!(t.kind, ToolKind::Wall | ToolKind::Pick(_) | ToolKind::Modify(_)),
         );
         if let ToolKind::Opening(k) = &t.kind {
             let op = w.and_then(|w| self.opening_hover(w, k));
@@ -1494,6 +1510,7 @@ impl App {
                     self.note_selection();
                 }
             }
+            ToolKind::Modify(id) => self.modify_click(&id, w),
             ToolKind::Place(c) => {
                 let mut args = self.tool_opts.clone();
                 for (k, v) in [("x", w[0]), ("y", w[1])] {
@@ -1600,7 +1617,7 @@ impl App {
             if let Some(&a) = t.pts.last() {
                 d.line(None, col, a, h.point, 0.5 * mm);
             }
-            if let (ToolKind::Wall, Some(a)) = (&t.kind, t.from) {
+            if let (ToolKind::Wall | ToolKind::Modify(_), Some(a)) = (&t.kind, t.from) {
                 d.line(None, col, a, h.point, 0.5 * mm);
                 d.text(
                     col,
@@ -1979,6 +1996,12 @@ impl App {
         }
         // 座標のない arch.wall / fac.place は、平面図でクリックして作図するツールを始める
         let has = |k: &str| args.get(k).is_some();
+        if self.modify_start(id, &args) {
+            if self.layout == Layout::ThreeD {
+                self.set_layout(Layout::Plan);
+            }
+            return;
+        }
         let tool = match id {
             "arch.wall" if !has("x1") => Some(ToolKind::Wall),
             "arch.door" | "arch.opening" if !has("host") && !has("offset") => {
@@ -1994,18 +2017,11 @@ impl App {
             _ => None,
         };
         if let Some(kind) = tool {
-            self.tool = Some(Tool {
-                kind: kind.clone(),
-                from: None,
-                hover: None,
-                pts: Vec::new(),
-                input: Default::default(),
-                field: 0,
-                opening: None,
-            });
+            self.tool = Some(Tool::new(kind.clone()));
             self.status = match kind {
                 ToolKind::Pick(_) => unreachable!("Pick は start_pick から始める"),
                 ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc・右クリックで終了)".into(),
+                ToolKind::Modify(_) => unreachable!("modify_start で始める"),
                 ToolKind::Opening(k) => format!("{k}: 壁にカーソルを合わせてクリックで配置(Esc・右クリックで終了)"),
                 ToolKind::Place(c) => format!("設備 {c}: 平面図をクリックして配置(Esc で終了)"),
             };

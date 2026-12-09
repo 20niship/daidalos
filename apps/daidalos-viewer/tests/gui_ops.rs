@@ -472,3 +472,80 @@ fn temp_dim_of_a_wall_edits_its_length_and_providers_can_be_added() {
     let w = daidalos_arch::walls(&a.doc);
     assert!((w[0].1.length() - 5.0).abs() < 1e-9, "{}", a.status);
 }
+
+fn wall_pts(a: &App) -> Vec<([f64; 2], [f64; 2])> {
+    daidalos_arch::walls(&a.doc)
+        .iter()
+        .map(|w| (w.1.start, w.1.end))
+        .collect()
+}
+
+#[test]
+fn modify_tools_work_by_clicks() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}"#)
+        .unwrap();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":3,"x1":3,"y1":3,"snap":false}"#)
+        .unwrap();
+    a.run_line(r#"cmd arch.wall {"x0":5,"y0":-1,"x1":5,"y1":2,"snap":false}"#)
+        .unwrap();
+    a.set_layout(daidalos_viewer::Layout::Plan);
+    // 移動: 壁 1 を選んで (0,0) → (0,1)
+    a.run_line("select 壁 1").unwrap();
+    a.command_args("core.move", serde_json::json!({}));
+    assert!(a.tool.is_some(), "{}", a.status);
+    a.run_line("wclick 0 0").unwrap();
+    a.run_line("wclick 0 1").unwrap();
+    assert!(a.tool.is_none());
+    assert_eq!(wall_pts(&a)[0], ([0.0, 1.0], [4.0, 1.0]));
+    // 複写(連続): 2 回
+    a.command_args("core.copy", serde_json::json!({}));
+    a.run_line("wclick 0 1").unwrap();
+    a.run_line("wclick 0 -4").unwrap();
+    a.run_line("wclick 0 -5").unwrap();
+    assert_eq!(wall_pts(&a).len(), 5, "{}", a.status);
+    a.event(Input::Key("Esc".into()));
+    // 回転: 壁 1 を (0,1) まわりに 90 度(基準 (1,1)→(0,2))
+    a.run_line("select 壁 1").unwrap();
+    a.command_args("core.rotate", serde_json::json!({}));
+    for (x, y) in [(0, 1), (1, 1), (0, 2)] {
+        a.run_line(&format!("wclick {x} {y}")).unwrap();
+    }
+    let p = wall_pts(&a)[0];
+    assert!((p.1[0] - 0.0).abs() < 1e-6 && (p.1[1] - 5.0).abs() < 1e-6, "{p:?}");
+    // 鏡像: 壁 2 を y=3 の水平線に対して(複写)
+    a.run_line("select 壁 2").unwrap();
+    a.command_args("core.mirror", serde_json::json!({}));
+    a.run_line("wclick 0 3").unwrap();
+    a.run_line("wclick 1 3").unwrap();
+    assert_eq!(wall_pts(&a).len(), 6);
+    // 位置合わせ: 壁 2(y=3)を壁 2 の鏡像(同じ位置)へ — 平行なので通る。壁 3 は直角で拒否
+    a.command_args("arch.align", serde_json::json!({}));
+    a.run_line("wclick 1.5 3").unwrap();
+    a.run_line("wclick 5 0").unwrap();
+    assert!(a.status.contains("平行"), "{}", a.status);
+    a.event(Input::Key("Esc".into()));
+}
+
+#[test]
+fn offset_and_trim_tools_work_by_clicks() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}"#)
+        .unwrap();
+    a.run_line(r#"cmd arch.wall {"x0":5,"y0":-1,"x1":5,"y1":3,"snap":false}"#)
+        .unwrap();
+    a.set_layout(daidalos_viewer::Layout::Plan);
+    a.tool_opts.insert("dist".into(), serde_json::json!(2.0));
+    a.command_args("arch.offset", serde_json::json!({}));
+    a.run_line("wclick 2 0").unwrap(); // 壁 1
+    a.run_line("wclick 2 -1").unwrap(); // 右側(進行方向に向かって右)= 負
+    assert_eq!(wall_pts(&a).len(), 3, "{}", a.status);
+    assert_eq!(wall_pts(&a)[2], ([0.0, -2.0], [4.0, -2.0]));
+    a.event(Input::Key("Esc".into()));
+    // トリム: 壁 1 の左側・壁 2 の上側をクリック → 壁 1 の右端が (5,0) へ、壁 2 の始点側が (5,0) へ
+    a.command_args("arch.trim", serde_json::json!({}));
+    a.run_line("wclick 0.5 0").unwrap();
+    a.run_line("wclick 5 2").unwrap();
+    let w = wall_pts(&a);
+    assert_eq!((w[0].1, w[1].0), ([5.0, 0.0], [5.0, 0.0]), "{}", a.status);
+}
