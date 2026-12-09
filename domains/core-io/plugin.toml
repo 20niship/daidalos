@@ -634,6 +634,10 @@ command = "io.clash"
 at = "ribbon/*/交換"
 
 [[contributes.menus]]
+command = "io.issues.store"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
 command = "io.publish"
 at = "ribbon/*/交換"
 

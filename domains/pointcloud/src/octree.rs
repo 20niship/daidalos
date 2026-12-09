@@ -116,7 +116,15 @@ pub fn write_with(c: &Cloud, path: &str, prog: &mut dyn FnMut(f32) -> bool) -> R
     if let Some(d) = std::path::Path::new(path).parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(path, out).map_err(|e| format!("{path}: {e}"))?;
+    // 読んでいる最中の別の処理に壊れたファイルを見せないよう、書いてから置き換える
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = format!(
+        "{path}.{}.{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    std::fs::write(&tmp, out).map_err(|e| format!("{tmp}: {e}"))?;
+    std::fs::rename(&tmp, path).map_err(|e| format!("{path}: {e}"))?;
     Ok(nodes.len())
 }
 

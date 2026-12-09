@@ -263,5 +263,9 @@ command = "pc.gs"
 at = "ribbon/pc/出力"
 
 [[contributes.menus]]
+command = "pc.remove"
+at = "ribbon/pc/入力"
+
+[[contributes.menus]]
 command = "pc.display"
 at = "ribbon/pc/入力"
