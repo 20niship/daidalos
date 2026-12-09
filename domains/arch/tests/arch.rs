@@ -512,3 +512,15 @@ fn factory2_の外壁と開口はコマンドの列で再現できる() {
         }
     }
 }
+
+#[test]
+fn editing_a_wall_type_updates_every_wall_of_that_type() {
+    let mut w = world();
+    w.run("arch.wall", json!({"x0":0,"y0":0,"x1":4,"y1":0,"type":"RC200","snap":false})).unwrap();
+    w.run("arch.wall", json!({"x0":0,"y0":3,"x1":4,"y1":3,"type":"RC200","snap":false})).unwrap();
+    let first = walls(&w.doc)[0].0;
+    *w.sel.lock().unwrap() = vec![first];
+    w.run("arch.type_edit", json!({"name":"RC200","thickness":0.25})).unwrap();
+    let t: Vec<f64> = walls(&w.doc).iter().map(|x| x.1.thickness).collect();
+    assert_eq!(t, vec![0.25, 0.25]);
+}

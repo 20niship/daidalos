@@ -14,7 +14,7 @@ use crate::room;
 use crate::snap::snap;
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 15] = [
+pub const COMMANDS: [&str; 16] = [
     "arch.rebar",
     "arch.level",
     "arch.grid",
@@ -30,6 +30,7 @@ pub const COMMANDS: [&str; 15] = [
     "arch.sectionview",
     "arch.schedule",
     "arch.edit",
+    "arch.type_edit",
 ];
 
 type P = [f64; 2];
@@ -210,6 +211,7 @@ impl Handler for Arch {
                 self.opening(cx, k)
             }
             "arch.finish" => self.finish(cx),
+            "arch.type_edit" => self.type_edit(cx),
             "arch.room" => self.room(cx),
             "arch.plan" | "arch.sectionview" => self.view(cx, command == "arch.sectionview"),
             "arch.schedule" => {
@@ -548,6 +550,53 @@ impl Arch {
             },
         )?;
         msg(format!("{name} を配置({width:.2} × {height:.2} m、符号 {mark})"), id)
+    }
+
+    /// タイププロパティの編集。壁タイプの厚さ・構成を直し、そのタイプの壁すべてに反映する(1 つの Undo)
+    fn type_edit(&self, cx: &mut Exec) -> R {
+        let sel = self.selection.lock().expect("lock").clone();
+        let name = match text(cx, "name").filter(|n| !n.is_empty()) {
+            Some(n) => n,
+            None => sel
+                .iter()
+                .find_map(|i| {
+                    let t = cx.doc().get::<TypeRef>(*i)?;
+                    Some(cx.doc().get::<Name>(t.0)?.0.clone())
+                })
+                .ok_or_else(|| CommandError::Failed("タイプ名を渡すか、タイプを持つ壁を選んでください".into()))?,
+        };
+        let (tid, mut wt) = ensure_wall_type(cx, &name)?;
+        if let Some(t) = num(cx, "thickness") {
+            if t <= 0.0 {
+                return fail("厚さは正にしてください");
+            }
+            wt.thickness = t;
+        }
+        if let Some(l) = text(cx, "layers").filter(|l| !l.is_empty()) {
+            wt.layers = l
+                .split(['/', ','])
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
+        cx.set(tid, wt.clone())?;
+        let users: Vec<ElementId> = cx
+            .doc()
+            .query::<(&ElementId, &TypeRef, &WallDef)>()
+            .iter()
+            .filter(|(_, t, _)| t.0 == tid)
+            .map(|(i, _, _)| *i)
+            .collect();
+        for id in &users {
+            let mut w = *cx.doc().get::<WallDef>(*id).expect("壁");
+            w.thickness = wt.thickness;
+            cx.set(*id, w)?;
+        }
+        Ok(json!(format!(
+            "タイプ {name}: 厚さ {:.3} m、{} 枚の壁に反映",
+            wt.thickness,
+            users.len()
+        )))
     }
 
     fn finish(&self, cx: &mut Exec) -> R {

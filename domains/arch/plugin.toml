@@ -378,6 +378,36 @@ type = "string"
 title = "名前"
 
 [[contributes.commands]]
+id = "arch.type_edit"
+title = "タイプを編集"
+yomi = "たいぷをへんしゅう"
+group = "仕上げ"
+workspaces = ["arch"]
+when = "selection.any(Wall)"
+ctx = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "壁タイプ"
+description = "省略すると選択した壁のタイプ"
+default = ""
+enum = ["", "RC200", "ALC100", "CB150", "LGS100", "木外壁", "木内壁", "基礎立上り", "塀", "手すり"]
+
+[[contributes.commands.args]]
+name = "thickness"
+type = "number"
+title = "厚さ"
+description = "m。そのタイプの壁すべてに反映する"
+minimum = 0.01
+
+[[contributes.commands.args]]
+name = "layers"
+type = "string"
+title = "構成"
+description = "/ 区切り(例: モルタル 15/RC 170/モルタル 15)"
+
+[[contributes.commands]]
 id = "arch.finish"
 title = "仕上げを変更"
 yomi = "しあげをへんこう"
@@ -780,6 +810,10 @@ at = "ribbon/arch/開口"
 [[contributes.menus]]
 command = "arch.door"
 at = "ribbon/arch/開口"
+
+[[contributes.menus]]
+command = "arch.type_edit"
+at = "ribbon/arch/仕上げ"
 
 [[contributes.menus]]
 command = "arch.finish"
