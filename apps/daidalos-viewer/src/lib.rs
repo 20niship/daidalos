@@ -1074,6 +1074,36 @@ impl App {
         }
     }
 
+    /// 作図・修正ツール中に出るコンテキストタブ(`配置 | 壁` など)の名前と、そこに並べる操作(グループ・ID・名前)。
+    /// ID が `tool.` で始まるものは `App::tool_action` が処理する
+    pub fn tool_context(&self) -> Option<(String, Vec<(&'static str, &'static str, &'static str)>)> {
+        let t = self.tool.as_ref()?;
+        let name = match &t.kind {
+            ToolKind::Pick(_) => return None,
+            ToolKind::Wall => "配置 | 壁".to_string(),
+            ToolKind::Place(c) => format!("配置 | {c}"),
+            ToolKind::Opening(k) => format!("配置 | {}", if k == "Door" { "ドア" } else { "窓" }),
+        };
+        Some((
+            name,
+            vec![
+                ("ツール", "tool.end", "ツールを終了(Esc)"),
+                ("スナップ", "tool.snap", "スナップ入切(F3)"),
+                ("スナップ", "tool.ortho", "直交(F8)"),
+            ],
+        ))
+    }
+
+    /// `tool.*` の操作(コンテキストタブのボタン)
+    pub fn tool_action(&mut self, id: &str) {
+        match id {
+            "tool.end" => self.key("Esc"),
+            "tool.snap" => self.key("F3"),
+            "tool.ortho" => self.key("F8"),
+            _ => {}
+        }
+    }
+
     /// 開口の既定の幅(オプションバーの値があればそれ)
     fn opening_width(&self, kind: &str) -> f64 {
         self.tool_opts
