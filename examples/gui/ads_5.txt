@@ -1,0 +1,14 @@
+# ADS 風の工程(第2版) 2/3: 建物ブロックと、道路・隣地・北側斜線の天空率(ads_4 の続き)
+cmd env.block.rect
+wclick 1.5 3
+wclick 10.5 14
+key Esc
+cmd env.block.set {"block":1,"field":"floors","value":"2"}
+cmd env.skyrate
+# 北側の境界線ぎわに高い 2 つ目のブロック(北側斜線を超えて不適合)
+cmd env.block.rect
+wclick 1.5 15
+wclick 10.5 23
+key Esc
+cmd env.block.set {"block":2,"field":"top","value":"12"}
+cmd env.skyrate
