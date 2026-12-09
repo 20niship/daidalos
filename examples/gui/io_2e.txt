@@ -1,0 +1,9 @@
+# シート一括パブリッシュ: 設定セットで PDF・DXF・IFC をまとめて出力(進捗バー付き)
+pub open
+pub dir /home/owner/Desktop/programs/daidalos-shots/io-2/publish
+pub scale 200
+pub fmt pdf on
+pub fmt dxf on
+pub fmt ifc on
+pub save A案(PDF・DXF・IFC)
+pub go

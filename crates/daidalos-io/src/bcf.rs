@@ -2,6 +2,8 @@
 
 use std::io::{Read, Write};
 
+use daidalos_core::bevy_ecs::component::Component;
+use daidalos_core::{Document, bevy_ecs};
 use serde::{Deserialize, Serialize};
 
 pub const STATUSES: [&str; 4] = ["Open", "In Progress", "Resolved", "Closed"];
@@ -48,6 +50,19 @@ pub struct Issue {
     pub viewpoint: Option<Viewpoint>,
     /// 計測の結果などの注記(説明に含めて出す)
     pub note: String,
+}
+
+/// プロジェクト(.dai)に保存する課題の一覧(JSON。文書に 1 つ)
+#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct IssueBook(pub String);
+
+/// 文書の課題(なければ空)
+pub fn stored_issues(doc: &Document) -> Vec<Issue> {
+    doc.query::<&IssueBook>()
+        .iter()
+        .next()
+        .and_then(|b| serde_json::from_str(&b.0).ok())
+        .unwrap_or_default()
 }
 
 /// 疑似 GUID(連番とナノ秒から。重複しなければよい)

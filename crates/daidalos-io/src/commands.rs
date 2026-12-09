@@ -12,7 +12,8 @@ use daidalos_view::ViewState;
 use serde_json::{Value, json};
 
 /// 実装しているコマンド
-pub const COMMANDS: [&str; 16] = [
+pub const COMMANDS: [&str; 17] = [
+    "io.issues.store",
     "io.link",
     "io.link.reload",
     "io.link.unload",
@@ -259,7 +260,14 @@ impl Io {
         let step = |v: f32| job.map_or(Ok(()), |j| j.progress(v).map_err(|e| e.to_string()));
         step(0.05)?;
         let msg = match command {
-            "io.ifc" => write_ifc_with(doc, &geom, &out_path(args, "daidalos.ifc"), &ifc_opts(args))?,
+            "io.ifc" => {
+                let p = out_path(args, "daidalos.ifc");
+                if p.to_string_lossy().to_lowercase().ends_with(".ifczip") {
+                    ifczip(doc, &geom, &p.to_string_lossy(), args)?
+                } else {
+                    write_ifc_with(doc, &geom, &p, &ifc_opts(args))?
+                }
+            }
             "io.gltf" => write_glb(doc, &geom, &out_path(args, "daidalos.glb"))?,
             "io.dxf" => {
                 let num = |k: &str, d: f64| args.get(k).and_then(Value::as_f64).unwrap_or(d);
@@ -337,7 +345,7 @@ impl Handler for Io {
         if !COMMANDS.contains(&command) {
             return Err(CommandError::NotImplemented(command.into()));
         }
-        if command.starts_with("io.link") || command == "io.coords" {
+        if command.starts_with("io.link") || command == "io.coords" || command == "io.issues.store" {
             return crate::link_cmd::call(command, cx);
         }
         self.run(command, cx.doc(), cx.args(), None)
@@ -374,4 +382,20 @@ pub fn register_with_sheets(geom: Arc<Mutex<Geom>>, sheets: Arc<dyn SheetSet>) -
         geom,
         sheets: Some(sheets),
     })
+}
+
+/// `.ifczip`: IFC を書いて zip(deflate)に 1 ファイルとして収める
+fn ifczip(doc: &Document, geom: &Geom, path: &str, args: &Value) -> Result<String, String> {
+    use std::io::Write;
+    let tmp = format!("{path}.tmp.ifc");
+    let msg = write_ifc_with(doc, geom, Path::new(&tmp), &ifc_opts(args))?;
+    let body = std::fs::read(&tmp).map_err(|e| format!("{tmp}: {e}"))?;
+    let _ = std::fs::remove_file(&tmp);
+    let stem = Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or("model");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(path).map_err(|e| format!("{path}: {e}"))?);
+    z.start_file(format!("{stem}.ifc"), zip::write::SimpleFileOptions::default())
+        .map_err(|e| e.to_string())?;
+    z.write_all(&body).map_err(|e| e.to_string())?;
+    z.finish().map_err(|e| e.to_string())?;
+    Ok(format!("{msg}(ifczip に圧縮: {path})"))
 }

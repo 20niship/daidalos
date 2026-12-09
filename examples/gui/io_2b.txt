@@ -1,0 +1,8 @@
+# ViewCube(ホーム設定・向き固定・投影)と断面ボックスの面ドラッグ(3D ビュー)
+key P
+key 9
+cmd core.section
+iss cube sethome
+iss secdrag 1 -90 0
+iss secdrag 5 0 -30
+iss cube lock

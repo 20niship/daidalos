@@ -409,9 +409,12 @@ impl Shell {
                     self.repeat_last();
                     continue;
                 }
+                if self.section_event(&i) {
+                    continue;
+                }
                 if let Input::Down(Button::Left, x, y) = i
                     && self.iss.measure
-                    && let Some(w) = self.app.world_at([x, y]).or_else(|| self.world_at(x, y))
+                    && let Some(w) = self.world_at(x, y)
                 {
                     self.measure_click(w);
                     continue;
@@ -487,6 +490,8 @@ impl Shell {
         if let Some(id) = picked {
             self.run(&id);
         }
+        self.cube_enforce();
+        self.section_overlay(ui, rect);
         self.measure_overlay(ui, rect);
         self.vertical_tools(ui, t, rect);
         self.nav_cube(ui, t, rect);
@@ -508,7 +513,7 @@ impl Shell {
             );
         }
         r2.and_then(inside)?;
-        self.app.sheet.map(|s| viewgeom::plan_point(&s, SCALE, x, y))
+        self.app.sheet.map(|s| viewgeom::plan_point(&s, x, y))
     }
 
     /// 右端の縦ツール(`.navbar`: 全体表示・選択にズーム・ズーム ±)
@@ -576,8 +581,68 @@ impl Shell {
             Some(t.line.color()),
         );
         icons::draw(painter, "target", home.center(), 14.0, t.ic.color());
+        let mut go_home = false;
         if clicked && pointer.is_some_and(|p| home.contains(p)) {
-            press = Some("9");
+            go_home = true;
+        }
+        // 右クリックメニュー(ホーム・向き固定・投影)
+        let menu_rect = home.union(Rect::from_min_size(origin, vec2(size, size)));
+        let menu_resp = ui.interact(menu_rect, ui.scope_id().with("cube-menu"), Sense::click());
+        let mut act: Option<&str> = None;
+        menu_resp.context_menu(|ui| {
+            for (k, l) in [
+                ("home", "ホームに戻る"),
+                ("sethome", "現在のビューをホームに設定"),
+                ("resethome", "ホームを既定(等角)に戻す"),
+                (
+                    "lock",
+                    if self.cube.lock.is_some() {
+                        "向きの固定を解除"
+                    } else {
+                        "向きを固定"
+                    },
+                ),
+                (
+                    "ortho",
+                    if self.app.view.camera.ortho {
+                        "透視投影にする"
+                    } else {
+                        "平行投影にする"
+                    },
+                ),
+                ("fit", "全体表示"),
+            ] {
+                if ui.button(l).clicked() {
+                    act = Some(k);
+                    ui.close();
+                }
+            }
+        });
+        match act {
+            Some("home") => go_home = true,
+            Some("sethome") => self.cube.home = Some(self.app.view.camera),
+            Some("resethome") => self.cube.home = None,
+            Some("lock") => {
+                let c = &self.app.view.camera;
+                self.cube.lock = if self.cube.lock.is_some() {
+                    None
+                } else {
+                    Some((c.yaw, c.pitch))
+                };
+            }
+            Some("ortho") => self.app.view.camera.ortho = !self.app.view.camera.ortho,
+            Some("fit") => self.app.event(Input::Key("F".into())),
+            _ => {}
+        }
+        if go_home {
+            match self.cube.home {
+                Some(h) if self.cube.lock.is_none() => self.app.view.camera = h,
+                Some(h) => {
+                    self.app.view.camera = h;
+                    self.cube.lock = Some((h.yaw, h.pitch));
+                }
+                None => press = Some("9"),
+            }
         }
         for f in &faces {
             let pts: Vec<Pos2> = f.poly.iter().map(|p| to(*p)).collect();
