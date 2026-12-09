@@ -40,6 +40,8 @@ pub struct TreeCx {
     pub tpls: Vec<(ElementId, String)>,
     pub sheets: Vec<(ElementId, String)>,
     pub acts: Vec<ViewAct>,
+    /// ツリーの行から出たコマンド(Prospector)
+    pub cmds: Vec<String>,
 }
 
 impl TreeCx {
@@ -221,6 +223,7 @@ impl Shell {
                 .map(|s| (s.0, format!("{} {}", s.2.number, s.1)))
                 .collect(),
             acts: Vec::new(),
+            cmds: Vec::new(),
         }
     }
 

@@ -58,6 +58,19 @@ type = "number"
 title = "Z"
 
 [[contributes.commands.args]]
+name = "contours"
+type = "string"
+title = "等高線"
+description = "折れ線を | で区切り、点は x,y,z(空白区切り)"
+
+[[contributes.commands.args]]
+name = "boundary"
+type = "string"
+title = "外部境界"
+description = "x,y x,y ...(多角形の外の三角形を捨てる)"
+pick = "polyline"
+
+[[contributes.commands.args]]
 name = "demo"
 type = "string"
 title = "合成地形"
@@ -153,6 +166,11 @@ title = "測点"
 name = "z"
 type = "number"
 title = "計画高"
+
+[[contributes.commands.args]]
+name = "curve"
+type = "number"
+title = "縦断曲線長"
 
 [[contributes.commands.args.columns]]
 name = "vcl"
@@ -839,13 +857,21 @@ required = true
 name = "x"
 type = "number"
 title = "X"
-required = true
 
 [[contributes.commands.args]]
 name = "y"
 type = "number"
 title = "Y"
-required = true
+
+[[contributes.commands.args]]
+name = "radius"
+type = "number"
+title = "R(半径)"
+
+[[contributes.commands.args]]
+name = "spiral"
+type = "number"
+title = "Ls(緩和曲線長)"
 
 [[contributes.commands]]
 id = "civil.profile.edit"
@@ -876,4 +902,185 @@ at = "ribbon/civil/線形"
 
 [[contributes.menus]]
 command = "civil.profile.edit"
+at = "ribbon/civil/線形"
+
+[[contributes.commands]]
+id = "civil.align.pi"
+title = "PI を追加(Layout Tools)"
+yomi = "ぴーあいをついか"
+group = "線形"
+workspaces = ["civil"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args]]
+name = "radius"
+type = "number"
+title = "曲線半径 R"
+description = "m"
+default = 100.0
+option = true
+
+[[contributes.commands.args]]
+name = "spiral"
+type = "number"
+title = "緩和曲線長 Ls"
+description = "m(0 で円曲線だけ)"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+default = "本線"
+
+[[contributes.menus]]
+command = "civil.align.pi"
+at = "ribbon/civil/線形"
+
+[[contributes.commands]]
+id = "civil.align.del"
+title = "PI を削除"
+yomi = "ぴーあいをさくじょ"
+group = "線形"
+workspaces = ["civil"]
+
+
+[[contributes.commands.args]]
+name = "index"
+type = "integer"
+title = "IP の番号(省略は最後)"
+
+[[contributes.menus]]
+command = "civil.align.del"
+at = "ribbon/civil/線形"
+
+[[contributes.commands]]
+id = "civil.profile.pvi"
+title = "PVI を追加"
+yomi = "ぴーぶいあいをついか"
+group = "線形"
+workspaces = ["civil"]
+
+
+[[contributes.commands.args]]
+name = "sta"
+type = "number"
+title = "測点"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "計画高"
+
+[[contributes.commands.args]]
+name = "curve"
+type = "number"
+title = "縦断曲線長"
+description = "m"
+default = 0.0
+
+[[contributes.menus]]
+command = "civil.profile.pvi"
+at = "ribbon/civil/線形"
+
+[[contributes.commands]]
+id = "civil.profile.ground"
+title = "地盤線から縦断を作成"
+yomi = "じばんせんからじゅうだんをさくせい"
+group = "線形"
+workspaces = ["civil"]
+
+
+[[contributes.commands.args]]
+name = "step"
+type = "number"
+title = "PVI の間隔"
+description = "m"
+default = 100.0
+
+[[contributes.menus]]
+command = "civil.profile.ground"
+at = "ribbon/civil/線形"
+
+[[contributes.commands]]
+id = "civil.assembly"
+title = "アセンブリの値"
+yomi = "あせんぶりのあたい"
+group = "線形"
+workspaces = ["civil"]
+
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "項目"
+enum = ["lane", "shoulder", "crossfall", "cut_slope", "fill_slope", "ditch", "c"]
+required = true
+
+[[contributes.commands.args]]
+name = "value"
+type = "number"
+title = "値"
+
+[[contributes.commands]]
+id = "civil.sample"
+title = "サンプルライン"
+yomi = "さんぷるらいん"
+group = "線形"
+workspaces = ["civil"]
+
+
+[[contributes.commands.args]]
+name = "at"
+type = "number"
+title = "起点からの距離"
+description = "m"
+
+[[contributes.commands.args]]
+name = "step"
+type = "number"
+title = "測点を前後へ"
+description = "-1 = 前、1 = 次"
+
+[[contributes.commands]]
+id = "civil.landxml.import"
+title = "LandXML を読み込む"
+yomi = "らんどえっくすえむえるをよみこむ"
+group = "交換"
+workspaces = ["civil"]
+undo = true
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "LandXML"
+format = "path-open"
+required = true
+
+[[contributes.menus]]
+command = "civil.landxml.import"
+at = "ribbon/civil/交換"
+
+[[contributes.tools]]
+command = "civil.align.pi"
+points = 1
+args = ["x", "y"]
+
+[[contributes.menus]]
+command = "civil.assembly"
+at = "ribbon/civil/線形"
+
+[[contributes.menus]]
+command = "civil.sample"
 at = "ribbon/civil/線形"
