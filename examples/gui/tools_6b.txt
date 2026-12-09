@@ -1,0 +1,7 @@
+# 壁 2 を動かす → 接続壁が追従し、ロックした壁 1 の長さは保たれる。ドアの左右・内外を反転
+key Esc
+select 壁 2
+cmd core.move {"dx":1.5,"dy":0,"dz":0}
+select 開口 1
+cmd arch.flip
+cmd arch.flipface

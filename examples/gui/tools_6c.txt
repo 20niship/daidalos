@@ -1,0 +1,7 @@
+# 断面ツール: 平面で 2 点クリックして断面ビューを作る → 建具表
+key Esc
+cmd arch.sectionview
+wclick 3 -2
+wclick 3 8
+key Esc
+cmd arch.schedule
