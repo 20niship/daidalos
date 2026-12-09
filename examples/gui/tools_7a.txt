@@ -1,0 +1,11 @@
+# 集計表(壁: 名前・長さ・厚さ、長さ降順、長さ合計)・EQ 寸法・文字・タグ・キーノート
+new arch
+cmd arch.wall {"x0":0,"y0":0,"x1":3,"y1":0,"snap":false}
+cmd arch.wall {"x0":3,"y0":0,"x1":6,"y1":0,"snap":false}
+cmd arch.wall {"x0":6,"y0":0,"x1":6,"y1":4,"snap":false}
+cmd arch.door {"host":"壁 1","offset":1.5}
+cmd arch.dimeq {"x0":0,"y0":0,"x1":3,"y1":0,"x2":6,"y2":0}
+cmd arch.text {"x0":1,"y0":3,"text":"事務室"}
+cmd arch.tag {"x0":1.5,"y0":0.2}
+cmd arch.keynote {"x0":4,"y0":2,"key":"K1","text":"外壁 RC200","lx":6,"ly":2}
+cmd arch.fschedule {"category":"Wall","fields":"name,length,thickness,height","sort":"length","desc":true,"totals":"length"}

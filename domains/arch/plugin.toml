@@ -10,7 +10,7 @@ activation = ["onWorkspace:arch", "onCommand:arch.*"]
 
 [permissions]
 read = ["Kind", "Level", "Transform"]
-write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Dim", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet"]
+write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Dim", "Note", "FieldSchedule", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet"]
 net = false
 fs = []
 
@@ -657,6 +657,49 @@ workspaces = ["arch"]
 undo = false
 
 [[contributes.commands]]
+id = "arch.fschedule"
+title = "集計表を作成"
+yomi = "しゅうけいひょうをさくせい"
+group = "図面"
+workspaces = ["arch"]
+
+[[contributes.commands.args]]
+name = "category"
+type = "string"
+title = "カテゴリ"
+default = "Wall"
+enum = ["Wall", "Opening", "Room", "Slab", "Roof", "Stair", "Column", "Beam", "Brace", "Equipment", "Pipe", "Duct", "Level", "Grid"]
+
+[[contributes.commands.args]]
+name = "fields"
+type = "string"
+title = "フィールド"
+description = "カンマ区切り。name・id・length(壁)・各 component のフィールド名(thickness・width・area など)。空ならカテゴリの既定"
+
+[[contributes.commands.args]]
+name = "sort"
+type = "string"
+title = "並べ替え"
+description = "フィールド名"
+
+[[contributes.commands.args]]
+name = "desc"
+type = "boolean"
+title = "降順"
+default = false
+
+[[contributes.commands.args]]
+name = "totals"
+type = "string"
+title = "合計するフィールド"
+description = "カンマ区切り"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+
+[[contributes.commands]]
 id = "arch.edit"
 title = "意匠のプロパティを編集"
 yomi = "いしょうのぷろぱてぃをへんしゅう"
@@ -808,6 +851,53 @@ option = true
 name = "name"
 type = "string"
 title = "名前"
+
+[[contributes.commands]]
+id = "arch.dimeq"
+title = "EQ 寸法"
+yomi = "いーきゅーすんぽう"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "点1 X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "点1 Y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "点2 X"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "点2 Y"
+
+[[contributes.commands.args]]
+name = "x2"
+type = "number"
+title = "点3 X"
+
+[[contributes.commands.args]]
+name = "y2"
+type = "number"
+title = "点3 Y"
+
+[[contributes.tools]]
+command = "arch.dimeq"
+points = 3
+args = ["x0", "y0", "x1", "y1", "x2", "y2"]
+
+[[contributes.menus]]
+command = "arch.dimeq"
+at = "ribbon/arch/注釈"
 
 [[contributes.commands]]
 id = "arch.dimlinear"
@@ -1102,6 +1192,115 @@ title = "動かす前の壁"
 description = "[[壁ID, [始点], [終点]], ...]"
 
 [[contributes.commands]]
+id = "arch.text"
+title = "文字"
+yomi = "もじ"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args]]
+name = "text"
+type = "string"
+title = "文字"
+option = true
+
+[[contributes.tools]]
+command = "arch.text"
+points = 1
+args = ["x0", "y0"]
+
+[[contributes.menus]]
+command = "arch.text"
+at = "ribbon/arch/注釈"
+
+[[contributes.commands]]
+id = "arch.tag"
+title = "タグ"
+yomi = "たぐ"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y"
+
+[[contributes.tools]]
+command = "arch.tag"
+points = 1
+args = ["x0", "y0"]
+
+[[contributes.menus]]
+command = "arch.tag"
+at = "ribbon/arch/注釈"
+
+[[contributes.commands]]
+id = "arch.keynote"
+title = "キーノート"
+yomi = "きーのーと"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args]]
+name = "key"
+type = "string"
+title = "番号"
+option = true
+
+[[contributes.commands.args]]
+name = "text"
+type = "string"
+title = "内容"
+option = true
+
+[[contributes.commands.args]]
+name = "lx"
+type = "number"
+title = "引出線の先 X"
+
+[[contributes.commands.args]]
+name = "ly"
+type = "number"
+title = "引出線の先 Y"
+
+[[contributes.tools]]
+command = "arch.keynote"
+points = 1
+args = ["x0", "y0"]
+
+[[contributes.menus]]
+command = "arch.keynote"
+at = "ribbon/arch/注釈"
+
+[[contributes.commands]]
 id = "arch.level"
 title = "レベル"
 yomi = "れべる"
@@ -1381,6 +1580,10 @@ at = "ribbon/arch/図面"
 [[contributes.menus]]
 command = "arch.sectionview"
 at = "ribbon/struct/図面"
+
+[[contributes.menus]]
+command = "arch.fschedule"
+at = "ribbon/arch/図面"
 
 [[contributes.menus]]
 command = "arch.schedule"

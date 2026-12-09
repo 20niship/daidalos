@@ -82,6 +82,7 @@ impl TempDimProvider for ArchDims {
         };
         if let Some(d) = doc.get::<daidalos_arch::DimDef>(id)
             && d.kind == "aligned"
+            && d.hosts.len() == 2
         {
             // 永続寸法を選ぶと、その値を数値で直せる(壁の端点が動き、接続壁・ロックが追従)
             let p = d.points(doc);

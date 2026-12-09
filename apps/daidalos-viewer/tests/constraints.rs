@@ -104,3 +104,45 @@ fn section_tool_makes_a_view_from_two_clicks() {
     a.run_line("wclick 1 4").unwrap();
     assert!(a.section_cut.is_some());
 }
+
+#[test]
+fn eq_dim_keeps_the_middle_wall_end_centered() {
+    let mut a = App::dummy(0, (800, 600));
+    a.run_line("new arch").unwrap();
+    a.command_args("arch.wall", json!({"x0":0,"y0":0,"x1":3,"y1":0,"snap":false}));
+    a.command_args("arch.wall", json!({"x0":3,"y0":0,"x1":6,"y1":0,"snap":false}));
+    a.command_args("arch.dimeq", json!({"x0":0,"y0":0,"x1":3,"y1":0,"x2":6,"y2":0}));
+    let w = walls(&a);
+    a.view.selection = vec![w[1].0];
+    a.command_args("arch.edit", json!({"length": "5"}));
+    // 壁 2 の終点が 8 に動くと、中間(壁 1 の終点 = 壁 2 の始点)は 0〜8 の中央 4 に来る
+    let w = walls(&a);
+    assert_eq!(w[1].1.end, [8.0, 0.0]);
+    assert_eq!(w[0].1.end, [4.0, 0.0]);
+    assert_eq!(w[1].1.start, [4.0, 0.0]);
+}
+
+#[test]
+fn schedule_note_and_tag() {
+    let mut a = l_shape();
+    a.command_args(
+        "arch.fschedule",
+        json!({"category":"Wall","fields":"name,length,thickness","sort":"length","desc":true,"totals":"length"}),
+    );
+    assert!(a.last_error.is_none(), "{:?}", a.last_error);
+    let s = daidalos_arch::schedule::all(&a.doc);
+    assert_eq!(s.len(), 1);
+    let (_, rows, _) = daidalos_arch::schedule::table(&a.doc, &s[0].2);
+    assert_eq!(rows.len(), 3, "2 壁 + 合計行");
+    assert_eq!(rows[0][1], "4");
+    assert_eq!(rows[2][1], "7.000");
+    a.command_args("arch.fschedule", json!({"category":"Wall","fields":"nothing"}));
+    assert!(a.last_error.is_some());
+    a.command_args("arch.text", json!({"x0":1,"y0":1,"text":"メモ"}));
+    a.command_args("arch.tag", json!({"x0":2,"y0":0.3}));
+    a.command_args(
+        "arch.keynote",
+        json!({"x0":1,"y0":2,"key":"K1","text":"外壁 RC","lx":2,"ly":0}),
+    );
+    assert_eq!(a.doc.query::<&daidalos_arch::note::NoteDef>().iter().count(), 3);
+}
