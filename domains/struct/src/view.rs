@@ -11,30 +11,9 @@ use crate::fem::{self, V3};
 use crate::model::*;
 use crate::section;
 
-/// 検定比の色: 0.5 以下は緑、0.8 で黄、1.0 以上は赤
+/// 検定比の色(共通のカラーマップ。0 が緑、1 以上は赤)
 pub fn ratio_color(r: f64) -> [f32; 4] {
-    let (g, y, o, red) = (
-        [0.20, 0.68, 0.36],
-        [0.92, 0.80, 0.16],
-        [0.95, 0.52, 0.12],
-        [0.86, 0.16, 0.14],
-    );
-    let (a, b, t) = if r < 0.5 {
-        (g, g, 0.0)
-    } else if r < 0.8 {
-        (g, y, (r - 0.5) / 0.3)
-    } else if r < 1.0 {
-        (y, o, (r - 0.8) / 0.2)
-    } else {
-        (red, red, 0.0)
-    };
-    let t = t as f32;
-    [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-        1.0,
-    ]
+    daidalos_view::ColorScale::ratio().color(r)
 }
 
 fn top_z(doc: &Document) -> f64 {
@@ -74,6 +53,15 @@ pub fn plan_items(doc: &Document, scale: f64) -> (Vec<Item>, Vec<Item>) {
             Kind::Column => over.circle(Some(*id), col, [l.start[0], l.start[1]], 2.4 * mm, 1.6 * mm),
             _ => {}
         }
+    }
+    // 凡例(検定比)。色分けした部材があるときだけ、図の左に出す
+    if !over.items.is_empty() {
+        let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
+        for l in doc.query::<(&Check, &daidalos_testkit::Line)>().iter().map(|(_, l)| l) {
+            x0 = x0.min(l.start[0]).min(l.end[0]);
+            y0 = y0.min(l.start[1]).min(l.end[1]);
+        }
+        daidalos_view::ColorScale::ratio().legend(&mut over, [x0 - 14.0 * mm, y0], [4.0 * mm, 30.0 * mm], 2.6 * mm);
     }
     (Vec::new(), over.items)
 }

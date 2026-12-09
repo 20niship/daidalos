@@ -259,6 +259,9 @@ pub struct ViewExt {
     /// 適用したビューテンプレート(要素)
     #[serde(default)]
     pub template: Option<ElementId>,
+    /// 結果のカラーマップ設定(構造・日影・CFD・日射の色分けと凡例)。`None` は各機能の既定
+    #[serde(default)]
+    pub result: Option<crate::colormap::ColorScale>,
 }
 
 impl ViewExt {

@@ -1,6 +1,7 @@
 //! ビュー: カメラ・選択・断面ボックス・表示/非表示・カテゴリ・ビュー定義と、2D 図面(平面図)。GPU には触らない。
 
 pub mod camera;
+pub mod colormap;
 pub mod drawing;
 pub mod pdf;
 pub mod plan;
@@ -19,6 +20,7 @@ use daidalos_geom::Aabb;
 use serde::{Deserialize, Serialize};
 
 pub use camera::{Camera, Frustum, Preset};
+pub use colormap::{ColorScale, Palette};
 pub use drawing::{Anchor, Drawing, Item, Shape};
 
 /// 表示スタイル(キー 1〜5)
