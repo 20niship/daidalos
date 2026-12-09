@@ -214,6 +214,8 @@ pub struct App {
     pub marquee: Option<([f64; 2], [f64; 2])>,
     /// 「図面で指定」の結果。`Some(Some(文字列))` は取れた値、`Some(None)` は取消
     pub pick_result: Option<Option<String>>,
+    /// 一時寸法の値を編集中(0 = 壁の始点側、1 = 終点側、入力中の文字列)
+    pub dim_edit: Option<(usize, String)>,
 }
 
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
@@ -229,6 +231,8 @@ pub struct Tool {
     /// ダイナミック入力: 長さ・角度(度)の入力文字列と、入力中の欄(0 = 長さ、1 = 角度)
     pub input: [String; 2],
     pub field: usize,
+    /// ドア・窓: ホバー中の壁の名前と、壁の始点から開口の中心までの距離
+    pub opening: Option<(String, f64)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -239,6 +243,8 @@ pub enum ToolKind {
     Place(String),
     /// 引数ダイアログの「図面で指定」。モードは `point`・`point3d`・`polyline`・`rect`・`element`
     Pick(String),
+    /// `arch.door` / `arch.opening`: 壁にホバーしてクリックで配置(種類は `Door`・`Window`・`Shutter`・`Void`)
+    Opening(String),
 }
 
 impl App {
@@ -315,6 +321,7 @@ impl App {
             render,
             render_ver: 0,
             pick_result: None,
+            dim_edit: None,
             marquee: None,
             tool_opts: Default::default(),
             snap_on: true,
@@ -726,6 +733,8 @@ impl App {
                 }
                 if click && b == Button::Left {
                     self.click([x, y]);
+                } else if click && b == Button::Right && self.tool.is_some() {
+                    self.key("Esc");
                 }
             }
             Input::Wheel(x, y, steps) => {
@@ -850,6 +859,9 @@ impl App {
             } else {
                 self.status = "作図は平面図の上でクリックしてください(Esc で終了)".into();
             }
+            return;
+        }
+        if self.click_dim(p) {
             return;
         }
         let (_, r2) = self.rects();
@@ -991,7 +1003,7 @@ impl App {
         let start = match t.kind {
             ToolKind::Wall => t.from,
             ToolKind::Pick(_) => t.pts.last().copied(),
-            ToolKind::Place(_) => None,
+            ToolKind::Place(_) | ToolKind::Opening(_) => None,
         };
         let Some(from) = start else { return false };
         let f = t.field;
@@ -1027,11 +1039,150 @@ impl App {
 
     /// 今の作図ツールが使うコマンド(オプションバーの引数の取り先)
     pub fn tool_command(&self) -> Option<&'static str> {
-        match self.tool.as_ref()?.kind {
+        match &self.tool.as_ref()?.kind {
             ToolKind::Wall => Some("arch.wall"),
             ToolKind::Place(_) => Some("fac.place"),
             ToolKind::Pick(_) => None,
+            ToolKind::Opening(k) if k == "Door" => Some("arch.door"),
+            ToolKind::Opening(_) => Some("arch.opening"),
         }
+    }
+
+    /// 開口の既定の幅(オプションバーの値があればそれ)
+    fn opening_width(&self, kind: &str) -> f64 {
+        self.tool_opts
+            .get("width")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(match kind {
+                "Door" => 0.9,
+                "Shutter" => 4.0,
+                "Void" => 1.0,
+                _ => 1.8,
+            })
+    }
+
+    /// 点 `w` に近い壁と、そこに置く開口の中心の位置(壁の始点から、1 cm 刻み)
+    fn opening_hover(&self, w: [f64; 2], kind: &str) -> Option<(String, f64)> {
+        let width = self.opening_width(kind);
+        daidalos_arch::walls(&self.doc)
+            .into_iter()
+            .filter_map(|(id, d)| {
+                let l = d.length();
+                let (ux, uy) = ((d.end[0] - d.start[0]) / l, (d.end[1] - d.start[1]) / l);
+                let s = (w[0] - d.start[0]) * ux + (w[1] - d.start[1]) * uy;
+                let dist = ((w[0] - d.start[0]) * -uy + (w[1] - d.start[1]) * ux).abs();
+                (l >= width && dist <= d.thickness / 2.0 + 0.3 && (-0.3..=l + 0.3).contains(&s)).then(|| {
+                    let off = ((s.clamp(width / 2.0, l - width / 2.0)) * 100.0).round() / 100.0;
+                    (dist, id, off)
+                })
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .and_then(|(_, id, off)| Some((self.doc.get::<Name>(id)?.0.clone(), off)))
+    }
+
+    /// 一時寸法: 壁の両端から開口の縁までの 2 本(始点側・終点側)。線の両端と値
+    fn dims_for(wall: &daidalos_arch::WallDef, off: f64, width: f64) -> [([f64; 2], [f64; 2], f64); 2] {
+        let l = wall.length();
+        let (ux, uy) = ((wall.end[0] - wall.start[0]) / l, (wall.end[1] - wall.start[1]) / l);
+        let k = wall.thickness / 2.0 + 0.6;
+        let at = |t: f64| [wall.start[0] + ux * t - uy * k, wall.start[1] + uy * t + ux * k];
+        let (a, b) = (off - width / 2.0, off + width / 2.0);
+        [(at(0.0), at(a), a), (at(b), at(l), l - b)]
+    }
+
+    /// 選択中の開口(1 つだけのとき)の壁・位置・幅
+    fn selected_opening(&self) -> Option<(daidalos_arch::WallDef, f64, f64)> {
+        let [id] = self.view.selection[..] else { return None };
+        let o = self.doc.get::<daidalos_arch::OpeningDef>(id)?;
+        Some((*self.doc.get::<daidalos_arch::WallDef>(o.host)?, o.offset, o.width))
+    }
+
+    /// 一時寸法(選択した開口、またはドア・窓ツールのホバー候補)の線・値の文字。平面図の座標
+    fn temp_dim_items(&self) -> Vec<daidalos_view::Item> {
+        let mut d = Drawing::default();
+        let hover = self.tool.as_ref().and_then(|t| match (&t.kind, &t.opening) {
+            (ToolKind::Opening(k), Some((h, off))) => {
+                let w = *self.doc.get::<daidalos_arch::WallDef>(self.element(h)?)?;
+                Some((w, *off, self.opening_width(k)))
+            }
+            _ => None,
+        });
+        let Some((w, off, width)) = hover.or_else(|| self.tool.is_none().then(|| self.selected_opening()).flatten())
+        else {
+            return d.items;
+        };
+        let mm = SCALE / 1000.0;
+        let col = [0.1, 0.45, 0.75, 1.0];
+        for (i, (a, b, v)) in Self::dims_for(&w, off, width).into_iter().enumerate() {
+            d.line(None, col, a, b, 0.25 * mm);
+            for p in [a, b] {
+                d.circle(None, col, p, 0.8 * mm, 0.25 * mm);
+            }
+            let txt = match &self.dim_edit {
+                Some((side, t)) if *side == i => format!("{t}|"),
+                _ => format!("{v:.2}"),
+            };
+            d.text(
+                col,
+                [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0],
+                3.0 * mm,
+                &txt,
+                Anchor::Center,
+            );
+        }
+        d.items
+    }
+
+    /// 一時寸法の値をクリックしたか(画面の位置)。当たったら編集を始める
+    fn click_dim(&mut self, p: [f64; 2]) -> bool {
+        if self.tool.is_some() {
+            return false;
+        }
+        let Some((w, off, width)) = self.selected_opening() else {
+            return false;
+        };
+        for (i, (a, b, _)) in Self::dims_for(&w, off, width).into_iter().enumerate() {
+            let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            if self
+                .plan_px(m)
+                .is_some_and(|q| (q[0] - p[0]).hypot(q[1] - p[1]) <= 16.0)
+            {
+                self.dim_edit = Some((i, String::new()));
+                self.status = "一時寸法: 数値(m)を入力して Enter、Esc で取消".into();
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 一時寸法の編集中のキー。処理したら真
+    fn dim_key(&mut self, k: &str) -> bool {
+        let Some((side, txt)) = self.dim_edit.as_mut() else {
+            return false;
+        };
+        match k {
+            "Esc" => self.dim_edit = None,
+            "Backspace" => {
+                txt.pop();
+            }
+            "Enter" | "Return" => {
+                let (side, v) = (*side, txt.parse::<f64>());
+                self.dim_edit = None;
+                let (Ok(v), Some((w, _, width))) = (v, self.selected_opening()) else {
+                    self.status = "数値で入れてください".into();
+                    return true;
+                };
+                let off = if side == 0 {
+                    v + width / 2.0
+                } else {
+                    w.length() - v - width / 2.0
+                };
+                self.command_args("arch.edit", serde_json::json!({"offset": off.to_string()}));
+            }
+            _ if k.len() == 1 && k.chars().all(|c| c.is_ascii_digit() || c == '.') => txt.push_str(k),
+            _ => return false,
+        }
+        true
     }
 
     /// 自動ルーティングの経路案を比べる。高さの範囲を変えて `mep.route` を試し(結果は Undo で戻す)、追加される長さを表にする。
@@ -1180,6 +1331,7 @@ impl App {
             pts: Vec::new(),
             input: Default::default(),
             field: 0,
+            opening: None,
         });
         // 図面の座標でクリックを受けるので、専用の図面(線形・縦断など)から通常の平面図に戻す
         if self.sheet_kind.take().is_some() {
@@ -1217,6 +1369,21 @@ impl App {
             t.pts.last().copied().or(t.from),
             matches!(t.kind, ToolKind::Wall | ToolKind::Pick(_)),
         );
+        if let ToolKind::Opening(k) = &t.kind {
+            let op = w.and_then(|w| self.opening_hover(w, k));
+            let hv = op.as_ref().and_then(|(h, _)| {
+                let d = self.doc.get::<daidalos_arch::WallDef>(self.element(h)?)?;
+                Some(daidalos_arch::Snap {
+                    point: d.at(op.as_ref()?.1),
+                    kind: daidalos_arch::SnapKind::Line,
+                })
+            });
+            if let Some(t) = &mut self.tool {
+                t.opening = op;
+                t.hover = hv;
+            }
+            return;
+        }
         let hover = w.map(|w| {
             if wall {
                 self.snap_at(w, from)
@@ -1252,6 +1419,29 @@ impl App {
                         self.command_args("arch.wall", serde_json::Value::Object(args));
                         self.tool.as_mut().expect("ある").from = Some(s.point);
                     }
+                }
+            }
+            ToolKind::Opening(k) => {
+                let Some((host, off)) = self.opening_hover(w, &k) else {
+                    self.status = "開口は壁の上でクリックしてください".into();
+                    return;
+                };
+                let mut args = self.tool_opts.clone();
+                args.insert("host".into(), serde_json::json!(host));
+                args.insert("offset".into(), serde_json::json!(off));
+                args.insert("kind".into(), serde_json::json!(k));
+                let cmd = if k == "Door" { "arch.door" } else { "arch.opening" };
+                self.command_args(cmd, serde_json::Value::Object(args));
+                // 置いたものを選ぶ(一時寸法が出る)。ツールは連続して使える
+                let last = self
+                    .doc
+                    .query::<(&ElementId, &daidalos_arch::OpeningDef)>()
+                    .iter()
+                    .map(|x| *x.0)
+                    .max();
+                if let (Some(id), None) = (last, &self.last_error) {
+                    self.view.selection = vec![id];
+                    self.note_selection();
                 }
             }
             ToolKind::Place(c) => {
@@ -1479,6 +1669,9 @@ impl App {
 
     fn key(&mut self, k: &str) {
         let shifted = |n: usize| format!("Shift {n}");
+        if self.dim_key(k) {
+            return;
+        }
         if k == "Esc"
             && let Some(t) = self.tool.take()
         {
@@ -1719,6 +1912,12 @@ impl App {
         let has = |k: &str| args.get(k).is_some();
         let tool = match id {
             "arch.wall" if !has("x1") => Some(ToolKind::Wall),
+            "arch.door" | "arch.opening" if !has("host") && !has("offset") => {
+                let d = if id == "arch.door" { "Door" } else { "Window" };
+                Some(ToolKind::Opening(
+                    args.get("kind").and_then(|k| k.as_str()).unwrap_or(d).into(),
+                ))
+            }
             "fac.place" if !has("x") => args
                 .get("catalog")
                 .and_then(|c| c.as_str())
@@ -1733,10 +1932,12 @@ impl App {
                 pts: Vec::new(),
                 input: Default::default(),
                 field: 0,
+                opening: None,
             });
             self.status = match kind {
                 ToolKind::Pick(_) => unreachable!("Pick は start_pick から始める"),
-                ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc で終了)".into(),
+                ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc・右クリックで終了)".into(),
+                ToolKind::Opening(k) => format!("{k}: 壁にカーソルを合わせてクリックで配置(Esc・右クリックで終了)"),
                 ToolKind::Place(c) => format!("設備 {c}: 平面図をクリックして配置(Esc で終了)"),
             };
             if self.layout == Layout::ThreeD {
@@ -2292,6 +2493,7 @@ impl App {
         let preview = self
             .tool_preview()
             .into_iter()
+            .chain(Some(self.temp_dim_items()))
             .chain(Some(self.grip_items()))
             .reduce(|mut a, b| {
                 a.extend(b);

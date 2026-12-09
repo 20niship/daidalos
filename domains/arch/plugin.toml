@@ -267,7 +267,7 @@ title = "開口を追加"
 yomi = "かいこうをついか"
 group = "開口"
 workspaces = ["arch"]
-when = "selection.any(Wall)"
+dialog = false
 ctx = true
 
 [[contributes.commands.args]]
@@ -290,6 +290,7 @@ type = "number"
 title = "幅"
 description = "m"
 minimum = 0.05
+option = true
 
 [[contributes.commands.args]]
 name = "height"
@@ -297,6 +298,7 @@ type = "number"
 title = "高さ"
 description = "m"
 minimum = 0.05
+option = true
 
 [[contributes.commands.args]]
 name = "sill"
@@ -304,6 +306,7 @@ type = "number"
 title = "腰高"
 description = "m"
 minimum = 0.0
+option = true
 
 [[contributes.commands.args]]
 name = "kind"
@@ -323,7 +326,7 @@ title = "ドア / シャッター"
 yomi = "どあ しゃったー"
 group = "開口"
 workspaces = ["arch"]
-when = "selection.any(Wall)"
+dialog = false
 
 [[contributes.commands.args]]
 name = "host"
@@ -352,6 +355,7 @@ type = "number"
 title = "幅"
 description = "m。ドア 0.9、シャッター 4.0"
 minimum = 0.05
+option = true
 
 [[contributes.commands.args]]
 name = "height"
@@ -359,6 +363,7 @@ type = "number"
 title = "高さ"
 description = "m。ドア 2.1、シャッター 4.5"
 minimum = 0.05
+option = true
 
 [[contributes.commands.args]]
 name = "swing"
@@ -527,6 +532,12 @@ yomi = "いしょうのぷろぱてぃをへんしゅう"
 group = "仕上げ"
 workspaces = ["arch"]
 when = "selection.any(Wall) || selection.any(Opening) || selection.any(Room)"
+
+[[contributes.commands.args]]
+name = "offset"
+type = "string"
+title = "開口の位置 m"
+description = "壁の始点から開口の中心までの距離"
 
 [[contributes.commands.args]]
 name = "thickness"

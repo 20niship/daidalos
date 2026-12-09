@@ -399,3 +399,43 @@ fn mech_parameter_table_is_editable_and_drives_the_part() {
     let p = daidalos_mech::part_of(&a.doc).unwrap().1;
     assert!((p.params.iter().find(|x| x.name == name).unwrap().value - 55.0).abs() < 1e-9);
 }
+
+#[test]
+fn click_only_four_walls_door_window_and_temp_dimension() {
+    let mut a = app();
+    a.command_args("arch.wall", serde_json::json!({}));
+    for (x, y) in [(0, 0), (8, 0), (8, 6), (0, 6), (0, 0)] {
+        a.run_line(&format!("wclick {x} {y}")).unwrap();
+    }
+    a.event(Input::Key("Esc".into()));
+    assert_eq!(daidalos_arch::walls(&a.doc).len(), 4);
+    // ドア: 南壁(長さ 8)の 2 m 付近にホバーしてクリック。右クリックでツール終了
+    a.command_args("arch.door", serde_json::json!({}));
+    assert_eq!(a.tool_command(), Some("arch.door"));
+    a.run_line("wclick 2 0.05").unwrap();
+    a.run_line("wclick 6 0").unwrap(); // 同じ壁にもう 1 つ(連続)
+    a.event(Input::Key("Esc".into()));
+    let ops: Vec<_> = a
+        .doc
+        .query::<&daidalos_arch::OpeningDef>()
+        .iter()
+        .map(|o| o.offset)
+        .collect();
+    assert_eq!(ops.len(), 2, "{}", a.status);
+    // 一時寸法: 選択中の開口の始点側の値をクリックして 1.5 m にする
+    let id = a.view.selection[0];
+    let (w, off, width) = {
+        let o = a.doc.get::<daidalos_arch::OpeningDef>(id).unwrap();
+        (*a.doc.get::<daidalos_arch::WallDef>(o.host).unwrap(), o.offset, o.width)
+    };
+    assert!((off - 6.0).abs() < 1e-9 && (width - 0.9).abs() < 1e-9);
+    let k = w.thickness / 2.0 + 0.6;
+    let mid = [(off - width / 2.0) / 2.0, k]; // 始点側の寸法線の中央(南壁は +x 向き)
+    a.run_line(&format!("wclick {} {}", mid[0], mid[1])).unwrap();
+    assert!(a.dim_edit.is_some());
+    for k in ["4", ".", "5", "Enter"] {
+        a.event(Input::Key(k.into()));
+    }
+    let o = a.doc.get::<daidalos_arch::OpeningDef>(id).unwrap();
+    assert!((o.offset - 4.95).abs() < 1e-9, "{} {}", o.offset, a.status);
+}

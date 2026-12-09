@@ -735,6 +735,7 @@ impl Arch {
             }
             None => (width, height),
         };
+        let offset = get("offset")?;
         let tname = text(cx, "type");
         let mut n = 0;
         for id in sel {
@@ -764,6 +765,7 @@ impl Arch {
                         .get::<WallDef>(o.host)
                         .ok_or_else(|| CommandError::Failed("壁がありません".into()))?;
                     o.width = width.unwrap_or(o.width);
+                    o.offset = offset.unwrap_or(o.offset);
                     o.height = height.unwrap_or(o.height);
                     o.sill = sill.unwrap_or(o.sill);
                     if o.offset - o.width / 2.0 < -1e-9
@@ -771,6 +773,11 @@ impl Arch {
                         || o.sill + o.height > host.height + 1e-9
                     {
                         return fail("開口が壁の範囲外になります");
+                    }
+                    if let Some((_, other)) = cx.doc().query::<(&ElementId, &OpeningDef)>().iter().find(|(i, p)| {
+                        **i != id && p.host == o.host && (p.offset - o.offset).abs() < (p.width + o.width) / 2.0 - 1e-9
+                    }) {
+                        return fail(format!("{} と重なります", other.mark));
                     }
                     cx.set(id, o)?;
                 }

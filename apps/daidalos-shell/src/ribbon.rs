@@ -168,7 +168,7 @@ mod tests {
             .groups
             .iter()
             .flat_map(|g| &g.buttons)
-            .find(|b| b.id == "arch.door")
+            .find(|b| b.id == "arch.finish")
             .unwrap();
         assert!(
             b.disabled.as_deref().is_some_and(|s| s.contains("壁")),
@@ -180,7 +180,7 @@ mod tests {
             .groups
             .iter()
             .flat_map(|g| &g.buttons)
-            .find(|b| b.id == "arch.door")
+            .find(|b| b.id == "arch.finish")
             .unwrap();
         assert_eq!(b.disabled, None);
     }

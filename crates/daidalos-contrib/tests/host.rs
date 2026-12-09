@@ -135,7 +135,6 @@ fn when_conditions_of_mock() {
     let cases = [
         ("core.select.none", "Pipe", "何か選択中"),
         ("struct.section", "Beam", "梁を選択中"),
-        ("arch.opening", "Wall", "壁を選択中"),
         ("fac.align", "Equipment", "設備を選択中"),
     ];
     for (id, kind, reason) in cases {
