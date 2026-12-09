@@ -226,7 +226,22 @@ impl Shell {
                 }
                 _ => {}
             }
-            if matches!(verb, "vnew" | "vopen" | "vvg" | "vprop" | "vfilter" | "vtpl" | "vapply") {
+            if matches!(
+                verb,
+                "vnew"
+                    | "vopen"
+                    | "vdup"
+                    | "vdel"
+                    | "vvg"
+                    | "vprop"
+                    | "vfilter"
+                    | "vtpl"
+                    | "vapply"
+                    | "vsheet"
+                    | "vsheetopen"
+                    | "vplace"
+                    | "vpdf"
+            ) {
                 if let Err(e) = self.view_script(verb, rest) {
                     eprintln!("{line}: {e}");
                 }

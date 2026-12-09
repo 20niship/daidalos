@@ -65,6 +65,12 @@ impl Shell {
             _ => None,
         };
         self.app.plan = None;
+        if self.app.custom_sheet.take().is_some() || self.tabs[i].sheet.is_some() {
+            self.app.sheet = None;
+        }
+        if let Some(s) = self.tabs[i].sheet {
+            self.refresh_sheet(s);
+        }
     }
 
     /// 今のビューを複製して新しいタブで開く
@@ -76,6 +82,7 @@ impl Shell {
             def: t.def.clone(),
             layout: t.layout,
             vid: None,
+            sheet: None,
         };
         self.tabs.push(tab);
         let n = self.tabs.len() - 1;

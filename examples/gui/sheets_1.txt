@@ -1,0 +1,5 @@
+# シート: 新規シート → ビューを配置(縮尺は用紙に自動で収める) → PDF 出力(ベクタ)
+vnew 平面図 1FL平面 0
+vsheet A-101 1階平面図 A3 横
+vplace 1FL平面 1階平面図
+vpdf /home/owner/Desktop/programs/daidalos-shots/views2/a101.pdf

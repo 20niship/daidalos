@@ -2,6 +2,7 @@
 //! 状態の変更は `daidalos_view` の関数を通し、画面はその薄い殻にする。
 
 use daidalos_core::ElementId;
+use daidalos_view::sheet::Paper;
 use daidalos_view::{
     CatOverride, Detail, NEW_KINDS, PATTERNS, Rule, RuleField, RuleOp, Style, TEMPLATE_FIELDS, ViewFilter, ViewKind,
 };
@@ -26,6 +27,10 @@ pub enum ViewAct {
     RenameTpl(ElementId),
     DeleteTpl(ElementId),
     ManageTpl,
+    OpenSheet(ElementId),
+    DeleteSheet(ElementId),
+    PlaceOn(ElementId, ElementId),
+    Pdf(ElementId),
 }
 
 /// ブラウザの 1 回の描画の間だけ持つ状態(行の操作を集める)
@@ -33,6 +38,7 @@ pub struct TreeCx {
     pub searching: bool,
     pub cur_view: Option<ElementId>,
     pub tpls: Vec<(ElementId, String)>,
+    pub sheets: Vec<(ElementId, String)>,
     pub acts: Vec<ViewAct>,
 }
 
@@ -62,6 +68,17 @@ impl TreeCx {
                     pick(ui, "削除", ViewAct::Delete(id));
                     ui.separator();
                     pick(ui, "このビューからテンプレートを作成...", ViewAct::MakeTpl(id));
+                    ui.menu_button("シートに配置", |ui| {
+                        if self.sheets.is_empty() {
+                            ui.label("(シートなし)");
+                        }
+                        for (s, n) in self.sheets.clone() {
+                            if ui.button(n).clicked() {
+                                self.acts.push(ViewAct::PlaceOn(id, s));
+                                ui.close();
+                            }
+                        }
+                    });
                     ui.menu_button("テンプレートを適用", |ui| {
                         if self.tpls.is_empty() {
                             ui.label("(テンプレートなし)");
@@ -73,6 +90,30 @@ impl TreeCx {
                             }
                         }
                     });
+                });
+            }
+            VRef::Sheet(id) => {
+                if resp.double_clicked() {
+                    self.acts.push(ViewAct::OpenSheet(id));
+                }
+                // ビューをシートへドロップするとビューポートを置く
+                if resp.dnd_hover_payload::<ElementId>().is_some() {
+                    resp.ctx.set_cursor_icon(egui::CursorIcon::Copy);
+                }
+                if let Some(v) = resp.dnd_release_payload::<ElementId>() {
+                    self.acts.push(ViewAct::PlaceOn(*v, id));
+                }
+                resp.context_menu(|ui| {
+                    for (label, a) in [
+                        ("開く", ViewAct::OpenSheet(id)),
+                        ("PDF 出力...", ViewAct::Pdf(id)),
+                        ("削除", ViewAct::DeleteSheet(id)),
+                    ] {
+                        if ui.button(label).clicked() {
+                            self.acts.push(a);
+                            ui.close();
+                        }
+                    }
                 });
             }
             VRef::Template(id) => {
@@ -131,6 +172,8 @@ pub struct ViewsUi {
     pub vg: Option<u8>,
     pub filt_sel: usize,
     pub tpl: Option<Option<ElementId>>,
+    pub new_sheet: Option<crate::sheets_ui::NewSheetDlg>,
+    pub pdf: Option<crate::sheets_ui::PdfDlg>,
 }
 
 fn layout_of(k: &ViewKind) -> ViewLayout {
@@ -172,6 +215,10 @@ impl Shell {
             tpls: daidalos_view::templates(&self.app.doc)
                 .into_iter()
                 .map(|t| (t.0, t.1))
+                .collect(),
+            sheets: daidalos_view::sheet::sheets(&self.app.doc)
+                .into_iter()
+                .map(|s| (s.0, format!("{} {}", s.2.number, s.1)))
                 .collect(),
             acts: Vec::new(),
         }
@@ -252,6 +299,41 @@ impl Shell {
                 self.vu.tpl = self.vu.tpl.map(|_| None);
             }
             ViewAct::ManageTpl => self.vu.tpl = Some(self.vu.tpl.flatten()),
+            ViewAct::OpenSheet(id) => self.open_sheet(id),
+            ViewAct::DeleteSheet(id) => {
+                if let Some(i) = self.tabs.iter().position(|t| t.sheet == Some(id)) {
+                    self.close_tab(i);
+                }
+                daidalos_view::delete_view(self.app.doc_mut(), id);
+            }
+            ViewAct::PlaceOn(v, s) => self.place_viewport(v, s),
+            ViewAct::Pdf(s) => self.open_pdf_dialog(s),
+        }
+    }
+
+    /// 3D と平面図を並べて出す(ビューアの分割表示)。もう一度で戻す
+    // ponytail: 任意のビューを N 枚並べるには、ビューポートごとに描画先を持つ必要がある(今は 3D + 平面の 2 枚)
+    pub fn toggle_tile(&mut self) {
+        let l = if self.app.layout == ViewLayout::Split {
+            self.tabs[self.tab].layout
+        } else {
+            ViewLayout::Split
+        };
+        self.app.set_layout(l);
+        self.app.status = if l == ViewLayout::Split {
+            "タイル表示(3D + 平面)".into()
+        } else {
+            "タイル表示を解除".into()
+        };
+    }
+
+    /// 開いているタブ以外をすべて閉じる
+    pub fn close_inactive(&mut self) {
+        let keep = self.tab;
+        for j in (0..self.tabs.len()).rev() {
+            if j != keep && self.tabs.len() > 1 {
+                self.close_tab(j);
+            }
         }
     }
 
@@ -271,6 +353,7 @@ impl Shell {
             def,
             layout,
             vid: Some(id),
+            sheet: None,
         });
         let n = self.tabs.len() - 1;
         self.switch_tab(n);
@@ -330,6 +413,28 @@ impl Shell {
                 self.vu.tpl = Some(self.vu.tpl.flatten());
                 self.app.status = "ビューテンプレートの管理を開いた".into();
             }
+            "view.sheet" => {
+                let n = daidalos_view::sheet::sheets(&self.app.doc).len() + 1;
+                self.vu.new_sheet = Some(crate::sheets_ui::NewSheetDlg {
+                    number: format!("A-{:03}", 100 + n),
+                    name: format!("シート {n}"),
+                    paper: Default::default(),
+                    landscape: true,
+                });
+            }
+            "view.pdf" => {
+                match self
+                    .tabs
+                    .get(self.tab)
+                    .and_then(|t| t.sheet)
+                    .or_else(|| daidalos_view::sheet::sheets(&self.app.doc).first().map(|s| s.0))
+                {
+                    Some(s) => self.open_pdf_dialog(s),
+                    None => self.app.status = "シートがありません(ビュー > 新規シート)".into(),
+                }
+            }
+            "view.tile" => self.toggle_tile(),
+            "view.closeinactive" => self.close_inactive(),
             _ => return false,
         }
         true
@@ -477,7 +582,15 @@ impl Shell {
             }
             "vopen" => {
                 let id = vid_of(self, rest.trim()).ok_or("ビューがありません")?;
-                self.open_view(id);
+                self.view_act(ViewAct::Open(id));
+            }
+            "vdup" | "vdel" => {
+                let id = vid_of(self, rest.trim()).ok_or("ビューがありません")?;
+                self.view_act(if verb == "vdup" {
+                    ViewAct::Duplicate(id)
+                } else {
+                    ViewAct::Delete(id)
+                });
             }
             "vvg" => {
                 let cat = words.first().ok_or("カテゴリが必要")?.to_string();
@@ -519,6 +632,41 @@ impl Shell {
                 self.app.view.ext.filters.push(f);
                 self.persist_view();
             }
+            "vsheet" => {
+                let paper = Paper::ALL
+                    .into_iter()
+                    .find(|p| Some(p.label()) == words.get(2).copied())
+                    .unwrap_or_default();
+                self.new_sheet(&crate::sheets_ui::NewSheetDlg {
+                    number: words.first().ok_or("番号が必要")?.to_string(),
+                    name: words.get(1).unwrap_or(&"シート").to_string(),
+                    paper,
+                    landscape: words.get(3) != Some(&"縦"),
+                });
+            }
+            "vsheetopen" => {
+                let id = daidalos_view::sheet::sheets(&self.app.doc)
+                    .into_iter()
+                    .find(|s| s.1 == rest.trim())
+                    .ok_or("シートがありません")?
+                    .0;
+                self.open_sheet(id);
+            }
+            "vplace" => {
+                let (v, s) = rest.split_once(' ').ok_or("vplace ビュー名 シート名")?;
+                let v = vid_of(self, v.trim()).ok_or("ビューがありません")?;
+                let s = daidalos_view::sheet::sheets(&self.app.doc)
+                    .into_iter()
+                    .find(|x| x.1 == s.trim())
+                    .ok_or("シートがありません")?
+                    .0;
+                self.view_act(ViewAct::PlaceOn(v, s));
+            }
+            "vpdf" => {
+                let s = self.tabs[self.tab].sheet.ok_or("シートを開いていません")?;
+                let m = self.export_pdf(s, kv("all") == Some("1"), words.first().ok_or("出力先が必要")?)?;
+                self.app.status = m;
+            }
             "vtpl" => {
                 let v = self.tabs[self.tab].vid.ok_or("保存済みのビューを開いていません")?;
                 self.persist_view();
@@ -538,7 +686,7 @@ impl Shell {
                     .find(|x| x.1 == t.trim())
                     .ok_or("テンプレートがありません")?
                     .0;
-                self.apply_template(v, t);
+                self.view_act(ViewAct::ApplyTpl(v, t));
             }
             _ => return Err(format!("不明な動詞 {verb}")),
         }
@@ -867,9 +1015,12 @@ impl Shell {
             .collapsible(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .default_width(520.0)
+            .max_width(560.0)
             .max_height(360.0)
+            .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
+                ui.set_max_width(540.0);
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_min_width(170.0);
@@ -952,6 +1103,9 @@ impl Shell {
 
     /// 何も選んでいないときのプロパティ: 今のビューの設定
     pub fn view_properties(&mut self, ui: &mut Ui, t: &Theme) {
+        if let Some(s) = self.tabs[self.tab].sheet {
+            return self.sheet_properties(ui, s);
+        }
         let locked = self.locked_keys();
         let tpls = daidalos_view::templates(&self.app.doc);
         let tab = self.tab;

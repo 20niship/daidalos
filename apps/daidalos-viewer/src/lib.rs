@@ -193,6 +193,8 @@ pub struct App {
     pub tool: Option<Tool>,
     /// 断面図を出しているときの切断線
     pub section_cut: Option<([f64; 2], [f64; 2])>,
+    /// シートなど、平面図の代わりに出す図面(シェルが組む)
+    pub custom_sheet: Option<Drawing>,
     /// 実行中のジョブ(DES など)
     jobs: Vec<daidalos_job::JobId>,
     /// 4D 再生の日(`con.play`)。未施工は隠し、施工中は色を付ける
@@ -312,6 +314,7 @@ impl App {
             want_dialog: None,
             tool: None,
             section_cut: None,
+            custom_sheet: None,
             jobs: Vec::new(),
             play: None,
             sheet_kind: None,
@@ -2145,6 +2148,35 @@ impl App {
         }
     }
 
+    /// ビュー定義の図面(ワールド m、`scale` で組む)。平面系・断面だけ。立面・3D・凡例は `None`
+    pub fn view_drawing(&mut self, def: &daidalos_view::ViewDef, scale: u32) -> Option<Drawing> {
+        let mut vs = ViewState::default();
+        vs.apply_def(def);
+        vs.ext.scale = Some(scale);
+        vs.section = def.ext.crop_box().or(def.section);
+        let level = def.kind.elevation().unwrap_or(self.plan_level);
+        match def.kind {
+            ViewKind::Plan { .. } | ViewKind::Ceiling { .. } | ViewKind::Detail { .. } => Some(plan_standard_of(
+                &self.doc,
+                &self.geom,
+                &vs,
+                &self.workspace,
+                (false, level, None),
+                &mut self.plan_index,
+                None,
+                0.0,
+            )),
+            ViewKind::Section { a, b } => Some(daidalos_arch::section_drawing(
+                &self.doc,
+                &self.geom,
+                a,
+                b,
+                scale as f64,
+            )),
+            _ => None,
+        }
+    }
+
     /// 書き換え用の文書(平面図の生成を待ってから)
     pub fn doc_mut(&mut self) -> &mut Document {
         dm(&mut self.doc, &mut self.plan_job)
@@ -2178,6 +2210,7 @@ impl App {
         if self.plan.is_none() {
             self.plan_seen = None;
             let special = match self.section_cut {
+                _ if self.custom_sheet.is_some() => self.custom_sheet.clone(),
                 Some((a, b)) => Some(daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE)),
                 None if self.workspace == "civil"
                     && !self.sheet_kind.as_deref().is_some_and(|k| k.starts_with("civil:"))

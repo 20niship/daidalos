@@ -19,6 +19,7 @@ pub struct Node {
 pub enum VRef {
     View(ElementId),
     Template(ElementId),
+    Sheet(ElementId),
 }
 
 /// 検索語を含む葉と、それを含む枝だけに絞る
@@ -36,6 +37,19 @@ fn prune1(n: &Node, q: &str) -> Option<Node> {
         children: kids,
         ..n.clone()
     })
+}
+
+fn sheet_nodes(doc: &Document) -> Node {
+    node(
+        "シート",
+        daidalos_view::sheet::sheets(doc)
+            .into_iter()
+            .map(|(id, name, s)| Node {
+                vref: Some(VRef::Sheet(id)),
+                ..node(format!("{} - {name}", s.number), vec![])
+            })
+            .collect(),
+    )
 }
 
 /// ビューを種類ごとにまとめた「ビュー」と、「ビューテンプレート」(Revit のブラウザの形)
@@ -117,6 +131,7 @@ pub fn arch_browser(doc: &Document) -> Vec<Node> {
         .collect();
     let mut out = vec![node("レベル", levels)];
     out.extend(view_nodes(doc));
+    out.push(sheet_nodes(doc));
     out.push(node("集計", vec![node("建具表", vec![])]));
     out.push(node(
         "壁タイプ",
@@ -159,8 +174,7 @@ pub fn browser(doc: &Document) -> Vec<Node> {
     )];
     out.extend(view_nodes(doc));
     out.extend([
-        // ponytail: シートは図面出力(M8 以降)まで空
-        node("シート", vec![node("(なし)", vec![])]),
+        sheet_nodes(doc),
         node(
             "ファミリ",
             families

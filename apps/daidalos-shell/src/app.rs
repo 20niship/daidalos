@@ -36,6 +36,8 @@ pub(crate) struct DocTab {
     pub layout: ViewLayout,
     /// 保存済みのビュー要素(あれば)
     pub vid: Option<daidalos_core::ElementId>,
+    /// シートを開いているタブ
+    pub sheet: Option<daidalos_core::ElementId>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -136,7 +138,17 @@ pub(crate) fn implemented(id: &str) -> bool {
         || daidalos_struct::COMMANDS.contains(&id)
         || daidalos_qto::COMMANDS.contains(&id)
         || id == "struct.view"
-        || matches!(id, "view.new" | "view.vg" | "view.filters" | "view.templates")
+        || matches!(
+            id,
+            "view.new"
+                | "view.vg"
+                | "view.filters"
+                | "view.templates"
+                | "view.sheet"
+                | "view.pdf"
+                | "view.tile"
+                | "view.closeinactive"
+        )
         || daidalos_civil::COMMANDS.contains(&id)
         || daidalos_pointcloud::COMMANDS.contains(&id)
         || daidalos_construct::COMMANDS.contains(&id)
@@ -216,6 +228,7 @@ impl Shell {
                 def,
                 layout: first.layout,
                 vid: None,
+                sheet: None,
             }],
             tab: 0,
             bottom: Bottom::Log,
@@ -638,6 +651,7 @@ impl eframe::App for Shell {
             .show(ui, |ui| prof("center", || self.center(ui, &t)));
         self.palette_window(&ctx, &t);
         self.views_dialogs(&ctx, &t);
+        self.sheet_dialogs(&ctx);
         self.file_menu_ui(&ctx);
         if let Some(mut d) = self.dialog.take() {
             let mut open = true;

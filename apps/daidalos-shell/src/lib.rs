@@ -12,6 +12,7 @@ pub mod layout;
 pub mod palette;
 mod panels;
 pub mod ribbon;
+mod sheets_ui;
 mod shots;
 mod style;
 pub mod theme;

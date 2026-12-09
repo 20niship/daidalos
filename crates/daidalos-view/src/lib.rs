@@ -4,8 +4,10 @@ pub mod camera;
 pub mod drawing;
 pub mod pdf;
 pub mod plan;
+pub mod sheet;
 pub mod vm;
 
+pub use sheet::{Paper, Sheet, Viewport};
 pub use vm::*;
 
 use std::collections::BTreeSet;
