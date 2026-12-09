@@ -87,6 +87,8 @@ pub struct SunView {
     /// 軌跡(日ごとの単位ベクトル列)
     pub paths: Vec<Vec<[f64; 3]>>,
     pub show_path: bool,
+    /// 実時間のシャドウマップで影をつける
+    pub shadow: bool,
 }
 
 impl ViewState {

@@ -352,6 +352,7 @@ impl RenderView {
             dir: self.sun_dir(self.hour),
             paths,
             show_path: self.sunpath,
+            shadow: self.shadow,
         }
     }
 }

@@ -13,9 +13,33 @@ struct Globals {
     // xy: 中心, z: 高さ, w: 半径
     ground: vec4<f32>,
     sun: vec4<f32>,
+    light_vp: mat4x4<f32>,
+    // x: 影を使う, y: 法線方向のずらし(m), z: 1 テクセル(uv)
+    shadow: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
+@group(0) @binding(1) var shadow_map: texture_depth_2d;
+@group(0) @binding(2) var shadow_cmp: sampler_comparison;
+
+// 太陽の影(3x3 の PCF)。1 = 日向、0 = 影
+fn shadow_at(w: vec3<f32>, n: vec3<f32>) -> f32 {
+    if g.shadow.x < 0.5 {
+        return 1.0;
+    }
+    let l = g.light_vp * vec4<f32>(w + n * g.shadow.y, 1.0);
+    let uv = vec2<f32>(l.x * 0.5 + 0.5, 0.5 - l.y * 0.5);
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || l.z > 1.0 {
+        return 1.0;
+    }
+    var s = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            s += textureSampleCompareLevel(shadow_map, shadow_cmp, uv + vec2<f32>(f32(x), f32(y)) * g.shadow.z, l.z - 0.0008);
+        }
+    }
+    return s / 9.0;
+}
 
 struct Inst {
     @location(2) m0: vec4<f32>,
@@ -75,8 +99,14 @@ fn fs_mesh(v: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32
     let gnd = vec3<f32>(0.10, 0.11, 0.13);
     let hemi = mix(gnd, sky, n.z * 0.5 + 0.5) * 0.85;
     let sdir = select(vec3<f32>(-0.48, 0.36, 0.72), g.sun.xyz, g.sun.w > 0.5);
-    let sun = max(dot(n, normalize(sdir)), 0.0) * 0.75;
-    var rgb = v.color.rgb * (hemi + vec3<f32>(sun));
+    let sd = normalize(sdir);
+    let lit = shadow_at(v.world, n);
+    let sun = max(dot(n, sd), 0.0) * 0.75 * lit;
+    // 簡易の鏡面(Blinn。粗さは中程度で固定)と空の反射の縁取り(IBL の代わり)
+    let vd = normalize(g.eye.xyz - v.world);
+    let spec = pow(max(dot(n, normalize(sd + vd)), 0.0), 48.0) * 0.18 * lit * select(0.0, 1.0, g.sun.w > 0.5);
+    let rim = pow(1.0 - max(dot(n, vd), 0.0), 3.0) * 0.12 * sky * (n.z * 0.5 + 0.5);
+    var rgb = v.color.rgb * (hemi + vec3<f32>(sun)) + vec3<f32>(spec) + rim * select(0.0, 1.0, g.sun.w > 0.5);
     var a = 1.0;
     if g.face.x == 2.0 && !sel {
         a = g.face.y;
@@ -189,5 +219,6 @@ fn fs_ground(v: VOut) -> @location(0) vec4<f32> {
     let rgb = mix(base, base * 0.88, line * 0.6);
     let r = length(v.world.xy - g.ground.xy) / g.ground.w;
     let a = 1.0 - smoothstep(0.55, 1.0, r);
-    return vec4<f32>(rgb, a);
+    let lit = shadow_at(v.world, vec3<f32>(0.0, 0.0, 1.0));
+    return vec4<f32>(rgb * mix(0.55, 1.0, lit), a);
 }

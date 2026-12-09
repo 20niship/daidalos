@@ -156,3 +156,51 @@ fn gpu_culling_draws_same_ids() {
     view.toggle_section(&scene.bounds);
     check(&mut r, &view, "断面ボックス");
 }
+
+/// 実時間のシャドウマップ: 影をつけると、日向のままの絵より暗い画素が出る(地面に建物の影が落ちる)
+#[test]
+fn shadow_map_darkens_ground() {
+    let Some(gpu) = gpu() else { return };
+    let mut r = Renderer::new(&gpu, wgpu::TextureFormat::Rgba8UnormSrgb);
+    let (doc, _, geom) = daidalos_testkit::factory2_with_geometry(None);
+    let scene = Scene::build(&doc);
+    let mut view = ViewState::default();
+    view.camera.fit(&scene.bounds, W as f64 / H as f64);
+    let rect = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: W as f32,
+        h: H as f32,
+    };
+    let mut shot = |shadow: bool| {
+        view.sun = Some(daidalos_view::SunView {
+            dir: [0.5, 0.3, 0.6],
+            shadow,
+            ..Default::default()
+        });
+        let f = Frame {
+            scene: &scene,
+            library: &geom.library,
+            view: &view,
+            view3d: Some(rect),
+            sheet: None,
+            sheet2: None,
+            overlay: None,
+        };
+        let tex = r.offscreen(W, H);
+        r.render(&tex.create_view(&Default::default()), (W, H), &f);
+        r.read_rgba(&tex)
+    };
+    let (off, on) = (shot(false), shot(true));
+    if let Some(d) = std::env::var_os("DAIDALOS_TEST_SHOTS") {
+        let d = std::path::Path::new(&d);
+        daidalos_render::write_png(&d.join("shadow_on.png"), W, H, &on).unwrap();
+        daidalos_render::write_png(&d.join("shadow_off.png"), W, H, &off).unwrap();
+    }
+    let darker = off
+        .chunks(4)
+        .zip(on.chunks(4))
+        .filter(|(a, b)| (a[0] as i32 - b[0] as i32) > 25)
+        .count();
+    assert!(darker > 500, "影の画素が少ない: {darker}");
+}
