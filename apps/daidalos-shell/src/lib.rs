@@ -18,6 +18,7 @@ pub mod theme;
 pub mod tree;
 pub mod viewgeom;
 mod viewport;
+mod views_ui;
 pub mod workflow;
 pub mod workspace;
 

@@ -730,7 +730,7 @@ impl Renderer {
         let frustum = Frustum::new(&vpm);
         let eye = DVec3::from(view.camera.eye());
         let attr = AttrHidden::new(scene, view);
-        let filter_ids = !view.hidden.is_empty() || view.isolated.is_some();
+        let filter_ids = !view.hidden.is_empty() || view.isolated.is_some() || !view.filter_hidden.is_empty();
         let sel_color = linear(daidalos_view::rgb(daidalos_view::SELECTED));
         let mut insts = Vec::new();
         let mut sel: Vec<(u32, Lod, Inst)> = Vec::new();
@@ -784,7 +784,7 @@ impl Renderer {
         let frustum = Frustum::new(&vpm);
         let eye = DVec3::from(cam.eye());
         let attr = AttrHidden::new(scene, view);
-        let filter_ids = !view.hidden.is_empty() || view.isolated.is_some();
+        let filter_ids = !view.hidden.is_empty() || view.isolated.is_some() || !view.filter_hidden.is_empty();
         let px = Self::px_scale(view, vp);
         let mut stats = Stats::default();
         // バケット = スロット × 2(詳細 / 箱)

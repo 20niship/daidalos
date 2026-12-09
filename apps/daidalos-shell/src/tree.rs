@@ -11,6 +11,57 @@ pub struct Node {
     pub children: Vec<Node>,
     /// クリックで選ぶ要素(あれば)
     pub id: Option<ElementId>,
+    /// ビュー・ビューテンプレートの要素(ダブルクリック・右クリック・ドラッグの対象)
+    pub vref: Option<VRef>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VRef {
+    View(ElementId),
+    Template(ElementId),
+}
+
+/// 検索語を含む葉と、それを含む枝だけに絞る
+pub fn prune(nodes: &[Node], q: &str) -> Vec<Node> {
+    let q = q.to_lowercase();
+    nodes.iter().filter_map(|n| prune1(n, &q)).collect()
+}
+
+fn prune1(n: &Node, q: &str) -> Option<Node> {
+    if n.label.to_lowercase().contains(q) {
+        return Some(n.clone());
+    }
+    let kids: Vec<Node> = n.children.iter().filter_map(|c| prune1(c, q)).collect();
+    (!kids.is_empty()).then(|| Node {
+        children: kids,
+        ..n.clone()
+    })
+}
+
+/// ビューを種類ごとにまとめた「ビュー」と、「ビューテンプレート」(Revit のブラウザの形)
+fn view_nodes(doc: &Document) -> Vec<Node> {
+    let mut groups: Vec<(&'static str, Vec<Node>)> = Vec::new();
+    for (id, name, d) in daidalos_view::views(doc) {
+        let n = Node {
+            vref: Some(VRef::View(id)),
+            ..node(name, vec![])
+        };
+        let k = d.kind.label();
+        match groups.iter_mut().find(|g| g.0 == k) {
+            Some(g) => g.1.push(n),
+            None => groups.push((k, vec![n])),
+        }
+    }
+    let mut out = vec![node("ビュー", groups.into_iter().map(|(k, v)| node(k, v)).collect())];
+    let tpls: Vec<Node> = daidalos_view::templates(doc)
+        .into_iter()
+        .map(|(id, n, _)| Node {
+            vref: Some(VRef::Template(id)),
+            ..node(n, vec![])
+        })
+        .collect();
+    out.push(node("ビューテンプレート", tpls));
+    out
 }
 
 fn node(label: impl Into<String>, children: Vec<Node>) -> Node {
@@ -18,6 +69,7 @@ fn node(label: impl Into<String>, children: Vec<Node>) -> Node {
         label: label.into(),
         children,
         id: None,
+        vref: None,
     }
 }
 
@@ -64,11 +116,7 @@ pub fn arch_browser(doc: &Document) -> Vec<Node> {
         })
         .collect();
     let mut out = vec![node("レベル", levels)];
-    let views: Vec<Node> = daidalos_view::views(doc)
-        .into_iter()
-        .map(|(_, n, _)| node(n, vec![]))
-        .collect();
-    out.push(node("ビュー", views));
+    out.extend(view_nodes(doc));
     out.push(node("集計", vec![node("建具表", vec![])]));
     out.push(node(
         "壁タイプ",
@@ -90,11 +138,6 @@ pub fn browser(doc: &Document) -> Vec<Node> {
         .collect();
     levels.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-    let views: Vec<Node> = daidalos_view::views(doc)
-        .into_iter()
-        .map(|(_, name, _)| node(name, vec![]))
-        .collect();
-
     let mut families: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (k, n, f) in doc.query::<(&Kind, &Name, &Family)>().iter() {
         if *k == Kind::Type {
@@ -107,15 +150,15 @@ pub fn browser(doc: &Document) -> Vec<Node> {
         *groups.entry(c.0.clone()).or_default() += 1;
     }
 
-    vec![
-        node(
-            "レベル",
-            levels
-                .into_iter()
-                .map(|(z, n)| node(format!("{n}  {z:+.1} m"), vec![]))
-                .collect(),
-        ),
-        node("ビュー", views),
+    let mut out = vec![node(
+        "レベル",
+        levels
+            .into_iter()
+            .map(|(z, n)| node(format!("{n}  {z:+.1} m"), vec![]))
+            .collect(),
+    )];
+    out.extend(view_nodes(doc));
+    out.extend([
         // ponytail: シートは図面出力(M8 以降)まで空
         node("シート", vec![node("(なし)", vec![])]),
         node(
@@ -135,7 +178,8 @@ pub fn browser(doc: &Document) -> Vec<Node> {
                 .map(|(c, n)| node(format!("{c}({n})"), vec![]))
                 .collect(),
         ),
-    ]
+    ]);
+    out
 }
 
 #[cfg(test)]
@@ -148,11 +192,34 @@ mod tests {
         let t = browser(&doc);
         assert_eq!(
             t.iter().map(|n| n.label.as_str()).collect::<Vec<_>>(),
-            ["レベル", "ビュー", "シート", "ファミリ", "グループ"]
+            [
+                "レベル",
+                "ビュー",
+                "ビューテンプレート",
+                "シート",
+                "ファミリ",
+                "グループ"
+            ]
         );
         let levels: Vec<_> = t[0].children.iter().map(|n| n.label.as_str()).collect();
         assert!(levels[0].starts_with("1FL") && levels.len() >= 2, "{levels:?}");
-        assert!(!t[3].children.is_empty(), "ファミリがある");
-        assert!(t[4].children.iter().any(|n| n.label.starts_with("構造柱")));
+        assert!(!t[4].children.is_empty(), "ファミリがある");
+        assert!(t[5].children.iter().any(|n| n.label.starts_with("構造柱")));
+    }
+
+    #[test]
+    fn ビューは種類ごとに並び_検索で絞れる() {
+        let mut doc = daidalos_testkit::factory2();
+        let d = daidalos_view::new_view_def("天井伏図", 0.0, None, 0.0);
+        let v = daidalos_view::save_view(&mut doc, "RCP-1", d.clone());
+        let t = daidalos_view::create_template(&mut doc, "躯体", d);
+        let tree = browser(&doc);
+        let views = &tree[1];
+        assert_eq!(views.children[0].label, "天井伏図");
+        assert_eq!(views.children[0].children[0].vref, Some(VRef::View(v)));
+        assert_eq!(tree[2].children[0].vref, Some(VRef::Template(t)));
+        let hit = prune(&tree, "rcp");
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0].children[0].children[0].label, "RCP-1");
     }
 }

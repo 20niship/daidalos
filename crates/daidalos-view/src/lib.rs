@@ -4,6 +4,9 @@ pub mod camera;
 pub mod drawing;
 pub mod pdf;
 pub mod plan;
+pub mod vm;
+
+pub use vm::*;
 
 use std::collections::BTreeSet;
 
@@ -65,6 +68,10 @@ pub struct ViewState {
     pub hidden_systems: BTreeSet<String>,
     /// 断面ボックス(`core.section`)。箱の外は描かない
     pub section: Option<Aabb>,
+    /// ビューのプロパティ(縮尺・詳細度・VG の上書き・フィルタ・クロップ・ビュー範囲・テンプレート)
+    pub ext: ViewExt,
+    /// 規則ベースのフィルタで隠れる要素(`vm::eval_filters` が毎回作り直す。保存しない)
+    pub filter_hidden: BTreeSet<ElementId>,
 }
 
 impl ViewState {
@@ -110,6 +117,7 @@ impl ViewState {
     /// 属性(フロア・系統・カテゴリ)で描くか。3D(`Scene` の添字ごとの表)と 2D(要素ごと)の両方がこれ 1 つで決める
     pub fn visible_attrs(&self, level: Option<ElementId>, system: Option<&str>, category: Option<&str>) -> bool {
         level.is_none_or(|l| !self.hidden_levels.contains(&l))
+            && category.is_none_or(|c| !self.ext.detail.hides(c))
             && system.is_none_or(|s| !self.hidden_systems.contains(s))
             && category.is_none_or(|c| !self.hidden_categories.contains(c))
     }
@@ -177,6 +185,7 @@ impl ViewState {
     /// 要素を描くか(カテゴリ・一時非表示・選択要素だけ表示)
     pub fn visible(&self, id: ElementId, category: Option<&str>) -> bool {
         !self.hidden.contains(&id)
+            && !self.filter_hidden.contains(&id)
             && self.isolated.as_ref().is_none_or(|s| s.contains(&id))
             && category.is_none_or(|c| !self.hidden_categories.contains(c))
     }
@@ -193,9 +202,10 @@ impl ViewState {
             section: self.section,
             style: self.style,
             hidden_categories: self.hidden_categories.iter().cloned().collect(),
-            scale,
+            scale: self.ext.scale.unwrap_or(scale),
             hidden_levels: self.hidden_levels.iter().copied().collect(),
             hidden_systems: self.hidden_systems.iter().cloned().collect(),
+            ext: self.ext.clone(),
         }
     }
 
@@ -206,6 +216,8 @@ impl ViewState {
         self.hidden_categories = d.hidden_categories.iter().cloned().collect();
         self.hidden_levels = d.hidden_levels.iter().copied().collect();
         self.hidden_systems = d.hidden_systems.iter().cloned().collect();
+        self.ext = d.ext.clone();
+        self.ext.scale = Some(d.scale);
     }
 }
 
@@ -261,6 +273,51 @@ pub enum ViewKind {
         a: [f64; 2],
         b: [f64; 2],
     },
+    /// 天井伏図(レベルの高さ m。天井面の下から見上げる)
+    Ceiling {
+        elevation: f64,
+    },
+    /// 立面図。見る方位(度。0 = +y 向きから見る = 北立面)
+    Elevation {
+        azimuth: f64,
+    },
+    /// 詳細ビュー(コールアウト)。平面の範囲の 2 隅(m)
+    Detail {
+        a: [f64; 2],
+        b: [f64; 2],
+    },
+    /// 凡例(モデルを持たない注記用のビュー)
+    Legend,
+}
+
+impl ViewKind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            ViewKind::ThreeD => "3D ビュー",
+            ViewKind::Plan { .. } => "平面図",
+            ViewKind::Section { .. } => "断面図",
+            ViewKind::Ceiling { .. } => "天井伏図",
+            ViewKind::Elevation { .. } => "立面図",
+            ViewKind::Detail { .. } => "詳細ビュー",
+            ViewKind::Legend => "凡例",
+        }
+    }
+
+    /// 平面図の描画(2D の図面)で見るか
+    pub fn is_plan(&self) -> bool {
+        matches!(
+            self,
+            ViewKind::Plan { .. } | ViewKind::Ceiling { .. } | ViewKind::Detail { .. }
+        )
+    }
+
+    /// 平面系のビューの高さ(m)
+    pub fn elevation(&self) -> Option<f64> {
+        match self {
+            ViewKind::Plan { elevation } | ViewKind::Ceiling { elevation } => Some(*elevation),
+            _ => None,
+        }
+    }
 }
 
 /// ドキュメントに保存するビュー定義(種類・カメラ・切断・表示スタイル・カテゴリ・縮尺)
@@ -278,6 +335,24 @@ pub struct ViewDef {
     pub hidden_levels: Vec<ElementId>,
     #[serde(default)]
     pub hidden_systems: Vec<String>,
+    #[serde(default)]
+    pub ext: ViewExt,
+}
+
+impl Default for ViewDef {
+    fn default() -> Self {
+        ViewDef {
+            kind: ViewKind::ThreeD,
+            camera: Camera::default(),
+            section: None,
+            style: Style::default(),
+            hidden_categories: Vec::new(),
+            scale: 100,
+            hidden_levels: Vec::new(),
+            hidden_systems: Vec::new(),
+            ext: ViewExt::default(),
+        }
+    }
 }
 
 pub const PLUGIN: &str = "core.view";

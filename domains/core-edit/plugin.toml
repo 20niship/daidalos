@@ -650,3 +650,55 @@ at = "ribbon/*/ビュー"
 [[contributes.menus]]
 command = "core.view.filter"
 at = "ribbon/*/表示"
+
+[[contributes.commands]]
+id = "view.new"
+title = "新規ビューを作成"
+yomi = "しんきびゅーをさくせい"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.new"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.vg"
+title = "表示/グラフィックスの上書き"
+yomi = "ひょうじぐらふぃっくす"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.vg"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.templates"
+title = "ビューテンプレートを管理"
+yomi = "びゅーてんぷれーと"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.templates"
+at = "ribbon/*/ビュー"
+
+[[contributes.commands]]
+id = "view.filters"
+title = "ビューのフィルタ(規則ベース)"
+yomi = "ふぃるた"
+group = "ビュー"
+workspaces = ["*"]
+undo = false
+dialog = false
+
+[[contributes.menus]]
+command = "view.filters"
+at = "ribbon/*/ビュー"

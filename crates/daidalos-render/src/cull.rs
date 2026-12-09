@@ -361,5 +361,10 @@ fn vis_key(v: &ViewState) -> u64 {
     v.hidden_categories.hash(&mut h);
     v.hidden_levels.hash(&mut h);
     v.hidden_systems.hash(&mut h);
+    v.filter_hidden.hash(&mut h);
+    v.ext.detail.hash(&mut h);
+    if v.ext.has_color_overrides() {
+        format!("{:?}{:?}", v.ext.vg, v.ext.filters).hash(&mut h);
+    }
     h.finish()
 }
