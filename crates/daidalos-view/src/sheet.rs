@@ -55,8 +55,18 @@ pub struct Viewport {
     pub title: String,
 }
 
+/// シートに置いた表(集計表・凡例)。置いた時点の内容の写し。`at` は左上(用紙 mm)
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SheetTable {
+    pub title: String,
+    pub at: [f64; 2],
+    pub rows: Vec<Vec<String>>,
+}
+
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Sheet {
+    #[serde(default)]
+    pub tables: Vec<SheetTable>,
     pub number: String,
     pub paper: Paper,
     pub landscape: bool,
@@ -73,6 +83,7 @@ impl Sheet {
             paper,
             landscape,
             viewports: Vec::new(),
+            tables: Vec::new(),
             project: String::new(),
             drawn_by: String::new(),
             date: String::new(),
@@ -215,6 +226,34 @@ pub fn render_sheet(
                     &format!("{vname}(この種類のビューは図面化未対応)"),
                 );
             }
+        }
+    }
+    // 表(列幅は最長の文字数 x 3.2 mm、行高 5 mm)
+    for t in &s.tables {
+        txt(&mut d, t.at, 4.5, &t.title);
+        let n = t.rows.iter().map(Vec::len).max().unwrap_or(0);
+        let w: Vec<f64> = (0..n)
+            .map(|c| {
+                t.rows
+                    .iter()
+                    .filter_map(|r| r.get(c))
+                    .map(|x| x.chars().count())
+                    .max()
+                    .unwrap_or(1) as f64
+                    * 3.2
+                    + 4.0
+            })
+            .collect();
+        let (x1, mut y) = (t.at[0] + w.iter().sum::<f64>(), t.at[1] - 3.0);
+        line(&mut d, [t.at[0], y], [x1, y], 0.35);
+        for r in &t.rows {
+            let mut x = t.at[0] + 2.0;
+            for (c, v) in r.iter().enumerate() {
+                txt(&mut d, [x, y - 4.0], 3.0, v);
+                x += w[c];
+            }
+            y -= 5.0;
+            line(&mut d, [t.at[0], y], [x1, y], 0.2);
         }
     }
     // 表題欄(右下 100 x 32 mm)
