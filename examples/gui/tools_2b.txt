@@ -1,0 +1,5 @@
+# ドアを置き、窓を北の壁に置く。置いた窓が選択されて一時寸法が出る
+wclick 3 0.05
+cmd arch.opening
+wclick 6 6
+key Esc

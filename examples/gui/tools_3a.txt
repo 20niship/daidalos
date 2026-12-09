@@ -1,0 +1,5 @@
+# 修正ツール「複写」: 壁 1 を選んで基点をクリックし、複写先にホバー
+select 壁 1
+cmd core.copy
+wclick 0 0
+whover 0 -3

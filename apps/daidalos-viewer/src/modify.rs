@@ -141,7 +141,7 @@ impl App {
             }
             let phase = self.tool.as_ref().map_or(0, |t| t.picks.len());
             if self.last_error.is_none() {
-                self.status = format!("{} ({})", hint(id, phase), self.status);
+                self.status = hint(id, phase);
             }
             return;
         }

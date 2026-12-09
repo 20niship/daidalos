@@ -1,0 +1,2 @@
+# Enter で確定 → 窓が動く
+key Enter

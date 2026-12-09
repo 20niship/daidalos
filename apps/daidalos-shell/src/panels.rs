@@ -1164,7 +1164,34 @@ impl Shell {
         }
         let br = Rect::from_min_size(pos2(fr.right() - 8.0 - btn_w, fr.center().y - 11.0), vec2(btn_w, 22.0));
         let mut bui = ui.new_child(egui::UiBuilder::new().max_rect(br));
-        st::button(&mut bui, t, "タイプを編集", false, false).on_hover_text("M8 以降");
+        let can_edit_type = self
+            .app
+            .host()
+            .registry()
+            .get("arch.type_edit")
+            .is_some_and(|c| c.enabled(&self.app.context()).is_ok());
+        if st::button(&mut bui, t, "タイプを編集", can_edit_type, false)
+            .on_hover_text("壁タイプの厚さ・構成を直す(そのタイプの壁すべてに反映)")
+            .clicked()
+        {
+            // 選んだ壁のタイプ名と厚さを初期値にしてダイアログを開く
+            let first = self.app.view.selection.first().copied();
+            let ty = first.and_then(|i| {
+                let t = self.app.doc.get::<daidalos_core::components::TypeRef>(i)?;
+                Some(self.app.doc.get::<daidalos_core::components::Name>(t.0)?.0.clone())
+            });
+            let th = first
+                .and_then(|i| self.app.doc.get::<daidalos_arch::WallDef>(i))
+                .map(|w| w.thickness);
+            let mut preset = serde_json::Map::new();
+            if let Some(n) = ty {
+                preset.insert("name".into(), n.into());
+            }
+            if let Some(v) = th {
+                preset.insert("thickness".into(), v.into());
+            }
+            self.open_dialog("arch.type_edit", Some(&serde_json::Value::Object(preset)));
+        }
         let mut out = None;
         for g in &m.groups {
             pcat(ui, t, g.title, g.plugin);

@@ -1,0 +1,6 @@
+# タイププロパティ: 壁を選んで「タイプを編集」(ダイアログ)
+key Esc
+select 壁 1
+open arch.type_edit
+fill name RC200
+fill thickness 0.3

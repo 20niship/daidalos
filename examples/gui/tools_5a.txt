@@ -1,0 +1,4 @@
+# 通り芯ツール: 縦線を引いて 2 本一括(間隔は option)
+cmd arch.grid
+wclick 4 -1
+whover 4 7
