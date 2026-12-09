@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:render", "onCommand:rd.*"]
 
 [permissions]
-read = ["Kind", "Category", "Geometry", "Camera", "Appearance", "RenderSettings"]
-write = ["Camera", "Appearance", "RenderSettings", "RenderRecord", "ViewDef"]
+read = ["Kind", "Category", "Geometry", "Camera", "Appearance", "RenderSettings", "Walkthrough"]
+write = ["Camera", "Appearance", "RenderSettings", "RenderRecord", "ViewDef", "Walkthrough"]
 net = false
 fs = ["$project/renders"]
 
@@ -91,6 +91,41 @@ name = "y1"
 type = "number"
 title = "目標 y"
 description = ""
+
+[[contributes.commands]]
+id = "rd.walkkey"
+title = "ウォークスルー経路"
+yomi = "うぉーくするーけいろ"
+group = "カメラ"
+workspaces = ["render"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "offset"
+type = "number"
+title = "視点の高さ m"
+description = "経路の点の目の高さ"
+option = true
+default = 1.6
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "x"
+description = "平面でクリックした点(m)"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "y"
+description = ""
+
+[[contributes.commands.args]]
+name = "clear"
+type = "boolean"
+title = "経路を消す"
+description = ""
+default = false
 
 [[contributes.commands]]
 id = "rd.material"
@@ -409,6 +444,10 @@ command = "rd.camera"
 at = "ribbon/render/カメラ"
 
 [[contributes.menus]]
+command = "rd.walkkey"
+at = "ribbon/render/カメラ"
+
+[[contributes.menus]]
 command = "rd.material"
 at = "ribbon/render/外観"
 
@@ -445,3 +484,10 @@ at = "ribbon/render/出力"
 command = "rd.camera"
 points = 2
 args = ["x0", "y0", "x1", "y1"]
+
+# ウォークスルー: 平面で経路を連続クリック(点ごとにキーフレーム)。書き出しの「動画」が経路を等速で進む
+[[contributes.tools]]
+command = "rd.walkkey"
+points = 1
+args = ["x0", "y0"]
+chain = true

@@ -174,7 +174,8 @@ impl App {
         }
         self.command_args(id, Value::Object(args));
         if let Some(t) = self.tool.as_mut() {
-            if d.chain {
+            // 1 点のツールは連続しても前の点を引き継がない(引き継ぐと次のクリックで点が 2 つになる)
+            if d.chain && d.points > 1 {
                 t.pts = vec![p];
                 t.from = Some(p);
             } else {

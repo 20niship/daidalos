@@ -13,7 +13,7 @@ use crate::scene::{self, camera_default, to_camera};
 use crate::trace::{self, Accum};
 use crate::{Appearance, Camera, Render, RenderRecord, RenderSettings, State, cameras, settings};
 
-pub const COMMANDS: [&str; 9] = [
+pub const COMMANDS: [&str; 10] = [
     "rd.camera",
     "rd.material",
     "rd.sun",
@@ -22,6 +22,7 @@ pub const COMMANDS: [&str; 9] = [
     "rd.save",
     "rd.movie",
     "rd.export",
+    "rd.walkkey",
     "rd.usd",
 ];
 
@@ -172,6 +173,25 @@ impl Handler for Render {
             "rd.save" => self.save(cx),
             "rd.movie" => self.movie(cx),
             "rd.export" => self.export(cx),
+            "rd.walkkey" => {
+                // 経路のキーフレームを 1 つ足す(平面のクリック)。clear = true で経路を消す
+                let id = match crate::walkthrough(cx.doc()) {
+                    Some((i, _)) => i,
+                    None => cx.create(None, "ウォークスルー", "ウォークスルー", None)?,
+                };
+                let mut w = crate::walkthrough(cx.doc()).map(|x| x.1).unwrap_or_default();
+                if cx.args().get("clear").and_then(Value::as_bool).unwrap_or(false) {
+                    w.keys.clear();
+                } else {
+                    let (Some(x), Some(y)) = (num(cx, "x0"), num(cx, "y0")) else {
+                        return fail("x0・y0(平面のクリック)が必要です");
+                    };
+                    w.keys.push([x, y, num(cx, "offset").unwrap_or(1.6)]);
+                }
+                let n = w.keys.len();
+                cx.set(id, w)?;
+                Ok(json!({"message": format!("ウォークスルーのキーフレーム {n} 点")}))
+            }
             "rd.usd" => {
                 let Some(p) = text(cx, "path") else {
                     return fail("path(出力先の .usda)が必要です");
@@ -446,11 +466,36 @@ impl Render {
         let c = [(b.min[0] + b.max[0]) / 2.0, (b.min[1] + b.max[1]) / 2.0];
         let (dx, dy) = (cam.pos[0] - c[0], cam.pos[1] - c[1]);
         let (r, a0) = (dx.hypot(dy), dy.atan2(dx));
-        // 90° の弧
+        let walk = crate::walkthrough(cx.doc()).map(|w| w.1).filter(|w| w.keys.len() >= 2);
+        // 経路があればその上を等速で、なければ 90° の弧
         for f in 0..frames {
-            let a = a0 + std::f64::consts::FRAC_PI_2 * f as f64 / (frames - 1) as f64;
-            let pos = [c[0] + r * a.cos(), c[1] + r * a.sin(), cam.pos[2]];
-            let tcam = to_camera(&Camera { pos, ..cam.clone() });
+            let t = f as f64 / (frames - 1) as f64;
+            let cam2 = match &walk {
+                Some(w) => {
+                    let pos = w.at(t).expect("2 点以上");
+                    // 視線は少し先の経路上の点(終端は直前との差で向きを保つ)
+                    let ahead = w.at((t + 0.03).min(1.0)).expect("2 点以上");
+                    let back = w.at((t - 0.03).max(0.0)).expect("2 点以上");
+                    let target = if ahead == pos {
+                        [2.0 * pos[0] - back[0], 2.0 * pos[1] - back[1], pos[2]]
+                    } else {
+                        ahead
+                    };
+                    Camera {
+                        pos,
+                        target,
+                        ..cam.clone()
+                    }
+                }
+                None => {
+                    let a = a0 + std::f64::consts::FRAC_PI_2 * t;
+                    Camera {
+                        pos: [c[0] + r * a.cos(), c[1] + r * a.sin(), cam.pos[2]],
+                        ..cam.clone()
+                    }
+                }
+            };
+            let tcam = to_camera(&cam2);
             let mut acc = Accum::new(s.width, s.height);
             trace::pass(&sc, &tcam, &sky, &mut acc, s.spp);
             let rgb = image::tonemap(&acc.mean(), s.exposure as f32 * 0.5);

@@ -204,3 +204,26 @@ fn 統一の書き出しは画像と動画の連番を書く() {
     assert!(mv.join("frame_0003.png").exists());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn ウォークスルーは平面のクリックで経路を作り_動画が経路を進む() {
+    let mut app = ws("render");
+    app.run_line(r#"cmd rd.camera {"kind": "外観", "name": "外観"}"#)
+        .unwrap();
+    app.command_args("rd.walkkey", serde_json::json!({}));
+    assert_eq!(app.tool_command(), Some("rd.walkkey"));
+    for p in ["-5 -5", "5 -5", "5 5"] {
+        app.run_line(&format!("wclick {p}")).unwrap();
+    }
+    let (_, w) = daidalos_rd::walkthrough(&app.doc).unwrap();
+    assert_eq!(w.keys.len(), 3);
+    assert_eq!(w.at(0.5), Some([5.0, -5.0, 1.6]));
+    let dir = std::env::temp_dir().join(format!("m13w-{}", std::process::id()));
+    app.run_line(&format!(
+        r#"cmd rd.export {{"range":"動画","path":"{}","width":32,"height":18,"spp":1,"frames":4}}"#,
+        dir.display()
+    ))
+    .unwrap();
+    assert!(dir.join("frame_0004.png").exists());
+    std::fs::remove_dir_all(&dir).ok();
+}

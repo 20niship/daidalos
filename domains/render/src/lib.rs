@@ -96,6 +96,43 @@ pub struct RenderRecord {
     pub thumb: Vec<u8>,
 }
 
+/// ウォークスルーの経路(キーフレーム)。点は m(x, y, 目の高さ)。動画は点を結ぶ折れ線を等速で進む
+#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Walkthrough {
+    pub keys: Vec<[f64; 3]>,
+}
+
+impl Walkthrough {
+    /// 経路上の位置(t = 0〜1。長さで等速)
+    pub fn at(&self, t: f64) -> Option<[f64; 3]> {
+        let k = &self.keys;
+        let seg: Vec<f64> = k
+            .windows(2)
+            .map(|w| (0..3).map(|i| (w[1][i] - w[0][i]).powi(2)).sum::<f64>().sqrt())
+            .collect();
+        let total: f64 = seg.iter().sum();
+        if k.len() < 2 || total < 1e-9 {
+            return k.first().copied();
+        }
+        let mut d = t.clamp(0.0, 1.0) * total;
+        for (i, l) in seg.iter().enumerate() {
+            if d <= *l || i == seg.len() - 1 {
+                let u = if *l > 1e-12 { (d / l).min(1.0) } else { 0.0 };
+                return Some([0, 1, 2].map(|c| k[i][c] + (k[i + 1][c] - k[i][c]) * u));
+            }
+            d -= l;
+        }
+        None
+    }
+}
+
+pub fn walkthrough(doc: &Document) -> Option<(ElementId, Walkthrough)> {
+    doc.query::<(&ElementId, &Walkthrough)>()
+        .iter()
+        .min_by_key(|(i, _)| **i)
+        .map(|(i, w)| (*i, w.clone()))
+}
+
 pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     [
@@ -103,6 +140,7 @@ pub fn register(doc: &mut Document) {
         doc.register::<RenderSettings>(c("RenderSettings")),
         doc.register::<Appearance>(c("Appearance")),
         doc.register::<RenderRecord>(c("RenderRecord")),
+        doc.register::<Walkthrough>(c("Walkthrough")),
     ]
     .into_iter()
     .collect::<daidalos_core::Result<()>>()

@@ -1,0 +1,7 @@
+# ウォークスルー: 平面で経路を連続クリック → 動画として書き出し(経路を等速で進む)
+cmd rd.camera {"kind": "外観", "name": "外観"}
+cmd rd.walkkey
+wclick -5 -5
+wclick 15 -5
+wclick 15 10
+cmd rd.export {"range": "動画", "path": "/home/owner/Desktop/programs/daidalos-shots/render/walk", "width": 160, "height": 90, "spp": 2, "frames": 12}
