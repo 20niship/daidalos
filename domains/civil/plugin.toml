@@ -369,6 +369,24 @@ title = "出力先"
 format = "path-save"
 description = "省略すると書き出し用フォルダの civil.xml"
 
+[[contributes.commands.args]]
+name = "surfaces"
+type = "boolean"
+title = "地形(サーフェス)を書き出す"
+default = true
+
+[[contributes.commands.args]]
+name = "alignments"
+type = "boolean"
+title = "線形を書き出す"
+default = true
+
+[[contributes.commands.args]]
+name = "profiles"
+type = "boolean"
+title = "縦断を書き出す"
+default = true
+
 [[contributes.menus]]
 command = "civil.landxml"
 at = "ribbon/civil/交換"
@@ -1067,6 +1085,24 @@ type = "string"
 title = "LandXML"
 format = "path-open"
 required = true
+
+[[contributes.commands.args]]
+name = "surfaces"
+type = "string"
+title = "取り込むサーフェス"
+description = "名前をカンマ区切り。省略は全部、- は地形なし"
+
+[[contributes.commands.args]]
+name = "alignments"
+type = "boolean"
+title = "線形を取り込む"
+default = true
+
+[[contributes.commands.args]]
+name = "profiles"
+type = "boolean"
+title = "縦断を取り込む"
+default = true
 
 [[contributes.menus]]
 command = "civil.landxml.import"

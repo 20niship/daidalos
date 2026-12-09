@@ -60,6 +60,10 @@ pub fn register_components(doc: &mut Document) {
             .expect("重複は上で除いた");
         doc.register::<link::GeoRef>(c("GeoRef")).expect("重複は上で除いた");
     }
+    if doc.component_info("IssueBook").is_none() {
+        doc.register::<bcf::IssueBook>(ComponentInfo::new("IssueBook", PLUGIN))
+            .expect("重複は上で除いた");
+    }
     if doc.component_info("IfcType").is_none() {
         doc.register::<IfcType>(ComponentInfo::new("IfcType", PLUGIN))
             .expect("重複は上で除いた");

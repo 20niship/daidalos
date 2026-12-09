@@ -16,7 +16,7 @@ const IMPORT_KINDS: [(&str, &str); 4] = [
     ("ifc", "IFC(.ifc)"),
     ("dxf", "DXF(.dxf)"),
     ("dwg", "DWG(.dwg)"),
-    ("pointcloud", "点群(.las / .ply)"),
+    ("pointcloud", "点群(.las / .ply / .e57)"),
 ];
 const EXPORT_FMTS: [&str; 5] = ["IFC", "DXF", "DWG", "glTF", "PDF(シート)"];
 const MVDS: [(&str, &str); 3] = [
@@ -79,6 +79,41 @@ pub struct LinksDlg {
     pub error: String,
 }
 
+/// 点群の読み込み・八分木変換の背景ジョブ(進捗バーとキャンセル)。終わったら `pc.import` が結果を再利用して要素を作る
+pub struct PcJob {
+    pub path: String,
+    pub progress: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    pub cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    rx: Receiver<Result<(), String>>,
+}
+
+impl PcJob {
+    fn start(path: &str) -> PcJob {
+        use std::sync::atomic::Ordering::Relaxed;
+        let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (tx, rx) = channel();
+        let (p, c, path2) = (progress.clone(), cancel.clone(), path.to_string());
+        std::thread::spawn(move || {
+            let r = daidalos_pointcloud::prepare(&path2, &mut |v| {
+                p.store((v * 1000.0) as u32, Relaxed);
+                !c.load(Relaxed)
+            });
+            let _ = tx.send(r.map(|_| ()));
+        });
+        PcJob {
+            path: path.into(),
+            progress,
+            cancel,
+            rx,
+        }
+    }
+
+    pub fn fraction(&self) -> f32 {
+        self.progress.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0
+    }
+}
+
 enum Pick {
     Import,
     Export,
@@ -91,6 +126,7 @@ pub struct IoUi {
     pub links: Option<LinksDlg>,
     pub coords: Option<GeoRef>,
     pub pc: bool,
+    pub job: Option<PcJob>,
     pub presets: Presets,
     presets_path: PathBuf,
     share: String,
@@ -106,6 +142,7 @@ impl Default for IoUi {
             links: None,
             coords: None,
             pc: false,
+            job: None,
             presets: Presets::load(&presets_path),
             presets_path,
             share: String::new(),
@@ -365,6 +402,10 @@ fn preset_bar(
 }
 
 impl Shell {
+    pub fn io_save_presets(&self) {
+        let _ = self.io.presets.save(&self.io.presets_path);
+    }
+
     fn project_dir(&self) -> PathBuf {
         self.app
             .project_path()
@@ -434,7 +475,15 @@ impl Shell {
             return;
         }
         let (id, args) = if d.kind == "pointcloud" {
-            ("pc.import", json!({"path": d.path}))
+            // 重いので背景で読み、完了時に `io_job_poll` が要素を作る
+            if self.io.job.is_some() {
+                d.error = "別の点群を読み込み中です".into();
+            } else {
+                self.io.job = Some(PcJob::start(&d.path));
+                d.msg = "読み込み中…".into();
+            }
+            self.io.import = Some(d);
+            return;
         } else {
             let o = &d.opts;
             (
@@ -463,6 +512,27 @@ impl Shell {
             }
         }
         self.io.import = Some(d);
+    }
+
+    /// 背景ジョブの完了を調べる。完了なら要素を作って結果をダイアログに出す(毎フレーム)
+    pub fn io_job_poll(&mut self) {
+        let Some(j) = self.io.job.as_ref() else { return };
+        let Ok(r) = j.rx.try_recv() else { return };
+        let j = self.io.job.take().expect("job");
+        let msg = match r {
+            Ok(()) => {
+                self.run_args("pc.import", json!({"path": j.path}));
+                match self.app.last_error.take() {
+                    Some(e) => e,
+                    None => self.app.status.clone(),
+                }
+            }
+            Err(e) => e,
+        };
+        self.app.status = msg.clone();
+        if let Some(d) = self.io.import.as_mut() {
+            d.msg = msg;
+        }
     }
 
     pub fn export_go(&mut self) {
@@ -549,6 +619,23 @@ impl Shell {
                     self.io.picking = Some((what, rx));
                     ctx.request_repaint_after(std::time::Duration::from_millis(100));
                 }
+            }
+        }
+        self.io_job_poll();
+        if let Some(j) = &self.io.job {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            let f = j.fraction();
+            let mut cancel = false;
+            egui::Window::new("点群を読み込み中")
+                .collapsible(false)
+                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -60.0])
+                .show(ctx, |ui| {
+                    ui.label(&j.path);
+                    ui.add(egui::ProgressBar::new(f).show_percentage());
+                    cancel = ui.button("キャンセル").clicked();
+                });
+            if cancel {
+                j.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             }
         }
         self.import_dialog(ctx);
@@ -668,7 +755,7 @@ impl Shell {
         if browse {
             self.io.picking = Some((
                 Pick::Import,
-                file_dialog(false, &d.path, &["ifc", "dxf", "dwg", "las", "ply"]),
+                file_dialog(false, &d.path, &["ifc", "dxf", "dwg", "las", "ply", "e57"]),
             ));
         }
         self.io.import = open.then_some(d);
@@ -840,6 +927,7 @@ impl Shell {
         let mut act: Option<(String, String, Value)> = None;
         let mut relink = None;
         let mut pc_toggle = None;
+        let mut pc_remove: Option<String> = None;
         egui::Window::new("リンクを管理")
             .collapsible(false)
             .default_width(640.0)
@@ -893,7 +981,9 @@ impl Shell {
                             if ui.small_button(if *vis { "隠す" } else { "表示" }).clicked() {
                                 pc_toggle = Some((n.clone(), !*vis));
                             }
-                            ui.label("(点群の表示設定で詳細)");
+                            if ui.small_button("削除").clicked() {
+                                pc_remove = Some(n.clone());
+                            }
                             ui.end_row();
                         }
                     });
@@ -936,6 +1026,9 @@ impl Shell {
         self.io.links = open.then_some(d);
         if let Some(n) = relink {
             self.io.picking = Some((Pick::Relink(n), file_dialog(false, "", &["ifc", "dxf", "dwg"])));
+        }
+        if let Some(n) = pc_remove {
+            self.run_args("pc.remove", json!({"name": n}));
         }
         if let Some((n, v)) = pc_toggle {
             self.run_args("pc.display", json!({"name": n, "visible": v}));
@@ -1143,13 +1236,29 @@ impl Shell {
                 self.io.coords = None;
                 self.io.pc = false;
             }
+            "wait" => {
+                while self.io.job.is_some() {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    self.io_job_poll();
+                }
+            }
+            "cancel" => {
+                if let Some(j) = &self.io.job {
+                    j.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             "go" => {
                 if self.io.import.is_some() {
                     self.import_go();
+                    // 台本では完了まで待つ(`io cancel` を使う台本は `io go` の代わりに `io gonow` ではなく import を直接呼ぶ)
+                    if arg != "async" {
+                        let _ = self.io_script("wait");
+                    }
                 } else {
                     self.export_go();
                 }
             }
+            "pcremove" => self.run_args("pc.remove", json!({"name": arg})),
             "sel" => self.io.links.get_or_insert_with(Default::default).sel = arg.into(),
             "link" => {
                 let (v, x) = arg.split_once(' ').map_or((arg, ""), |(a, b)| (a, b.trim()));

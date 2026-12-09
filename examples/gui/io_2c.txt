@@ -1,0 +1,9 @@
+# 干渉チェック: 2 つのセット(カテゴリ)を選び、結果の行をクリックしてズーム
+key P
+key 9
+clash open
+clash a 構造柱
+clash b 外壁
+clash tol 5
+clash run
+clash pick 0

@@ -1,0 +1,10 @@
+# LandXML 取込: 含まれるサーフェス・線形・縦断を一覧し、チェックで選んで取り込み、書き出しでも選ぶ
+# 素材: ~/Desktop/programs/daidalos-shots/io-2/sample.xml(サーフェス EG・FG と線形・縦断)
+lx open import
+lx path /home/owner/Desktop/programs/daidalos-shots/io-2/sample.xml
+lx surf 1 off
+lx prof off
+lx go
+lx open export
+lx path /home/owner/Desktop/programs/daidalos-shots/io-2/out.xml
+lx go

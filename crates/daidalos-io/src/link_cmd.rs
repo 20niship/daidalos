@@ -166,6 +166,24 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
             cx.set(id, l)?;
             Ok(json!({"message": "パス種別を変更しました"}))
         }
+        "io.issues.store" => {
+            let j = s(cx, "json").unwrap_or_else(|| "[]".into());
+            if serde_json::from_str::<Vec<crate::bcf::Issue>>(&j).is_err() {
+                return fail("json が課題の一覧ではありません");
+            }
+            let old = cx
+                .doc()
+                .query::<(&daidalos_core::ElementId, &crate::bcf::IssueBook)>()
+                .iter()
+                .next()
+                .map(|(i, _)| *i);
+            let id = match old {
+                Some(i) => i,
+                None => cx.create(None, "課題", "課題", None)?,
+            };
+            cx.set(id, crate::bcf::IssueBook(j))?;
+            Ok(json!({"message": "課題を保存しました"}))
+        }
         "io.coords" => {
             let (id, mut g) = match link::georef(cx.doc()) {
                 Some(x) => x,

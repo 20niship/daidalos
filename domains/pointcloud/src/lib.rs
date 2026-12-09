@@ -2,6 +2,7 @@
 //! すべての変更は `daidalos_command::execute`(= `Host::execute`)を通る。
 
 mod cmd;
+pub mod e57;
 pub mod filter;
 pub mod fit;
 pub mod io;
@@ -9,7 +10,7 @@ pub mod octree;
 pub mod synthetic;
 mod view;
 
-pub use cmd::{COMMANDS, Pointcloud, heat_color, pc_dir};
+pub use cmd::{COMMANDS, Pointcloud, heat_color, pc_dir, prepare};
 pub use view::{panel, plan_items};
 
 use daidalos_core::bevy_ecs::component::Component;

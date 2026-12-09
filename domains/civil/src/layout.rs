@@ -1,7 +1,7 @@
 //! 作成ウィザード・Layout Tools の裏のコマンド: PI の追加と削除、PVI の追加、地盤線からの縦断、アセンブリ(標準断面)の値、LandXML の読み込み。
 
 use daidalos_command::{CommandError, Exec};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::cmd::{R, fail, num, text};
 use crate::{Alignment, Corridor, Ip, Profile, Pvi, Tin, align, tin::Surface};
@@ -180,7 +180,15 @@ pub(crate) fn landxml_import(cx: &mut Exec) -> R {
     let s = std::fs::read_to_string(&path).map_err(|e| CommandError::Failed(format!("{path}: {e}")))?;
     let lx = daidalos_io::landxml::parse(&s).map_err(|e| CommandError::Failed(e.to_string()))?;
     let (mut ns, mut na) = (0, 0);
+    // 取り込む要素の選択(ダイアログのチェック)。省略は全部、surfaces の "-" は地形なし
+    let want_s = text(cx, "surfaces");
+    let flag = |cx: &Exec, k: &str| cx.args().get(k).and_then(Value::as_bool).unwrap_or(true);
+    let (want_a, want_p) = (flag(cx, "alignments"), flag(cx, "profiles"));
     for t in &lx.surfaces {
+        let n = if t.name.is_empty() { "地形" } else { &t.name };
+        if want_s.as_deref().is_some_and(|w| !w.split(',').any(|x| x.trim() == n)) {
+            continue;
+        }
         let tin = if t.triangles.is_empty() {
             crate::tin::delaunay(&t.points)
         } else {
@@ -194,7 +202,7 @@ pub(crate) fn landxml_import(cx: &mut Exec) -> R {
         cx.set(id, tin)?;
         ns += 1;
     }
-    if let Some(l) = lx.alignments.first() {
+    if let Some(l) = lx.alignments.first().filter(|_| want_a) {
         let a = Alignment {
             ips: ips_of(&l.segments),
             sta0: l.sta_start,
@@ -204,7 +212,7 @@ pub(crate) fn landxml_import(cx: &mut Exec) -> R {
         let id = cx.create(None, if l.name.is_empty() { "本線" } else { &l.name }, "線形", None)?;
         cx.set(id, a)?;
         na += 1;
-        if let Some(p) = l.profiles.first() {
+        if let Some(p) = l.profiles.first().filter(|_| want_p) {
             let id = cx.create(None, "縦断", "線形", None)?;
             let pvis = p
                 .pvis

@@ -32,7 +32,7 @@ workspaces = ["pc"]
 name = "path"
 type = "string"
 title = "ファイル"
-description = "PLY・LAS(LAZ・E57 は未対応)"
+description = "PLY・LAS・E57(非圧縮。LAZ は未対応)"
 format = "path-open"
 required = true
 
@@ -136,6 +136,19 @@ title = "3D Gaussian Splatting 出力"
 yomi = "がうしあんすぷらってぃんぐしゅつりょく"
 group = "出力"
 workspaces = ["pc"]
+
+[[contributes.commands]]
+id = "pc.remove"
+title = "点群を削除"
+yomi = "てんぐんをさくじょ"
+group = "入力"
+workspaces = ["pc"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "点群の名前"
+required = true
 
 [[contributes.commands]]
 id = "pc.display"
@@ -248,6 +261,10 @@ at = "ribbon/construct/比較"
 [[contributes.menus]]
 command = "pc.gs"
 at = "ribbon/pc/出力"
+
+[[contributes.menus]]
+command = "pc.remove"
+at = "ribbon/pc/入力"
 
 [[contributes.menus]]
 command = "pc.display"

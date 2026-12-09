@@ -24,15 +24,9 @@ pub fn ground_point(cam: &Camera, w: f64, h: f64, px: f64, py: f64) -> Option<[f
     })
 }
 
-/// 平面図(縮尺 `scale` の分母)のカーソルの位置(m)。図面は用紙の mm
-pub fn plan_point(sheet: &Xform2, scale: f64, px: f64, py: f64) -> [f64; 2] {
-    let x = (px - sheet.origin[0]) / sheet.scale;
-    let y = if sheet.flip_y {
-        (sheet.origin[1] - py) / sheet.scale
-    } else {
-        (py - sheet.origin[1]) / sheet.scale
-    };
-    [x * scale / 1000.0, y * scale / 1000.0]
+/// 平面図のカーソルの位置(m)。平面図の図面の単位は m で、拡大率は画面に収める倍率(縮尺ではない)
+pub fn plan_point(sheet: &Xform2, px: f64, py: f64) -> [f64; 2] {
+    sheet.inverse([px, py])
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,15 +98,15 @@ mod tests {
     }
 
     #[test]
-    fn 平面図の座標は縮尺で_m_に戻る() {
+    fn 平面図の座標は画面の倍率で_m_に戻る() {
         let s = Xform2 {
             origin: [100.0, 500.0],
             scale: 2.0,
             flip_y: true,
         };
-        // 用紙 50 mm × 50 mm = 1 : 200 で 10 m × 10 m
-        let p = plan_point(&s, 200.0, 200.0, 400.0);
-        assert!((p[0] - 10.0).abs() < 1e-9 && (p[1] - 10.0).abs() < 1e-9, "{p:?}");
+        // 図面の単位は m。画面の 1 m = 2 px なので、(200, 400) は原点から 50 m × 50 m
+        let p = plan_point(&s, 200.0, 400.0);
+        assert!((p[0] - 50.0).abs() < 1e-9 && (p[1] - 50.0).abs() < 1e-9, "{p:?}");
     }
 
     #[test]

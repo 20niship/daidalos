@@ -25,13 +25,18 @@ pub(crate) fn cross(p: [f64; 2], a: f64, q: [f64; 2], b: f64) -> [f64; 2] {
 }
 
 pub fn write(doc: &Document) -> String {
+    write_with(doc, true, true, true)
+}
+
+/// 書き出す要素を選ぶ(地形・線形・縦断)。縦断は線形の中に入るので、線形を外すと縦断も出ない
+pub fn write_with(doc: &Document, surfaces: bool, alignments: bool, profiles: bool) -> String {
     let mut o = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LandXML xmlns=\"http://www.landxml.org/schema/LandXML-1.2\" version=\"1.2\">\n  <Units><Metric linearUnit=\"meter\" areaUnit=\"squareMeter\" volumeUnit=\"cubicMeter\"/></Units>\n",
     );
     let name = |i: ElementId| doc.get::<Name>(i).map_or(i.to_string(), |n| n.0.clone());
     let mut tins: Vec<(ElementId, &Tin)> = doc.query::<(&ElementId, &Tin)>().iter().map(|(i, t)| (*i, t)).collect();
     tins.sort_by_key(|t| t.0);
-    if !tins.is_empty() {
+    if surfaces && !tins.is_empty() {
         o += "  <Surfaces>\n";
         for (i, t) in tins {
             let _ = write!(
@@ -50,11 +55,17 @@ pub fn write(doc: &Document) -> String {
         }
         o += "  </Surfaces>\n";
     }
-    if let Some((id, a)) = crate::alignment(doc)
+    if let Some((id, a)) = crate::alignment(doc).filter(|_| alignments)
         && let Ok(b) = align::build(&a)
     {
         o += "  <Alignments>\n";
-        write_alignment(&mut o, &name(id), &a, &b, crate::profile(doc).as_ref());
+        write_alignment(
+            &mut o,
+            &name(id),
+            &a,
+            &b,
+            crate::profile(doc).filter(|_| profiles).as_ref(),
+        );
         o += "  </Alignments>\n";
     }
     o += "</LandXML>\n";

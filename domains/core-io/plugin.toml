@@ -10,7 +10,7 @@ activation = ["onCommand:io.*", "onOpen:*.ifc", "onOpen:*.step"]
 
 [permissions]
 read = []
-write = ["Link", "LinkOf", "LinkLines", "ImportedMesh", "GeoRef"]
+write = ["Link", "LinkOf", "LinkLines", "ImportedMesh", "GeoRef", "IssueBook"]
 net = false
 fs = ["$user/import", "$user/export"]
 
@@ -585,6 +585,35 @@ workspaces = ["*"]
 undo = false
 
 [[contributes.commands]]
+id = "io.issues.store"
+title = "課題をプロジェクトへ保存"
+yomi = "かだいをほぞん"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "json"
+type = "string"
+title = "課題(JSON)"
+
+[[contributes.commands]]
+id = "io.clash"
+title = "干渉チェック(2つのセット)"
+yomi = "かんしょうちぇっく"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
+id = "io.publish"
+title = "シートを一括パブリッシュ"
+yomi = "しーとをいっかつぱぶりっしゅ"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
 id = "io.measure"
 title = "計測(距離・角度・面積)"
 yomi = "けいそく"
@@ -599,6 +628,18 @@ yomi = "かだい"
 group = "交換"
 workspaces = ["*"]
 undo = false
+
+[[contributes.menus]]
+command = "io.clash"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.issues.store"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.publish"
+at = "ribbon/*/交換"
 
 [[contributes.menus]]
 command = "io.measure"
