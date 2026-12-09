@@ -119,6 +119,7 @@ pub(crate) struct Shell {
     pub ru: crate::render_ui::RenderUi,
     /// 取り込み・書き出し・リンク管理などの画面
     pub io: crate::io_ui::IoUi,
+    pub cube: crate::cube_ui::CubeUi,
     /// 計測・課題(BCF)
     pub iss: crate::issues_ui::IssuesUi,
     pub py_code: String,
@@ -256,6 +257,7 @@ impl Shell {
             vu: Default::default(),
             ru: Default::default(),
             io: Default::default(),
+            cube: Default::default(),
             iss: Default::default(),
             py_code: crate::panels::PY_SAMPLES[0].1.into(),
             py: daidalos_py::Console::new(),

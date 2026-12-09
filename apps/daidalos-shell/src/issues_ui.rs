@@ -518,6 +518,37 @@ impl Shell {
                 }
             }
             "finish" => self.iss.finish(),
+            // ViewCube の操作(右クリックメニューと同じ状態を直接変える)
+            "cube" => match arg {
+                "sethome" => self.cube.home = Some(self.app.view.camera),
+                "resethome" => self.cube.home = None,
+                "home" => {
+                    if let Some(h) = self.cube.home {
+                        self.app.view.camera = h;
+                    }
+                }
+                "lock" => {
+                    let c = &self.app.view.camera;
+                    self.cube.lock = Some((c.yaw, c.pitch));
+                }
+                "unlock" => self.cube.lock = None,
+                "ortho" => self.app.view.camera.ortho = !self.app.view.camera.ortho,
+                a => return Err(format!("cube: {a}")),
+            },
+            // `iss secdrag <面 0-5> <dx px> <dy px>`: 断面ボックスの面の取っ手をドラッグする(マウスと同じ経路)
+            "secdrag" => {
+                let v: Vec<&str> = arg.split_whitespace().collect();
+                if v.len() < 3 {
+                    return Err("iss secdrag <面> <dx> <dy>".into());
+                }
+                let k = n(v[0])? as usize;
+                let h = self.section_handles_pub().into_iter().find(|h| h.0 == k).ok_or("その面の取っ手がありません")?;
+                let (dx, dy) = (n(v[1])?, n(v[2])?);
+                use daidalos_viewer::{Button, Input};
+                self.section_event(&Input::Down(Button::Left, h.1[0], h.1[1]));
+                self.section_event(&Input::Move(h.1[0] + dx, h.1[1] + dy));
+                self.section_event(&Input::Up(Button::Left, h.1[0] + dx, h.1[1] + dy));
+            }
             "new" => {
                 let k = self.iss.issues.len();
                 self.iss.issues.push(Issue {
