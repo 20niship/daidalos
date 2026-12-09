@@ -262,6 +262,98 @@ pub struct ViewExt {
     /// 結果のカラーマップ設定(構造・日影・CFD・日射の色分けと凡例)。`None` は各機能の既定
     #[serde(default)]
     pub result: Option<crate::colormap::ColorScale>,
+    /// ビューごとのレンダー設定(品質・解像度・照明・背景・露出・影・サンパス)
+    #[serde(default)]
+    pub render: RenderView,
+}
+
+/// ビューに持たせるレンダー設定(ビューテンプレートで共有できる)
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RenderView {
+    /// Draft / 標準 / 高 / 最高
+    pub quality: String,
+    pub width: u32,
+    pub height: u32,
+    /// 照明: 太陽のみ / 太陽と空 / 人工
+    pub lighting: String,
+    /// 背景: 空 / 単色 / 透明
+    pub background: String,
+    pub exposure: f64,
+    /// 太陽の向きで 3D を照らし、地面に影の輪郭を出す
+    pub shadow: bool,
+    pub sunpath: bool,
+    /// 静止 / 一日 / 複数日
+    pub sun_mode: String,
+    /// 太陽の日時(ビューの日照)
+    pub month: u32,
+    pub day: u32,
+    pub hour: f64,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+impl Default for RenderView {
+    fn default() -> Self {
+        RenderView {
+            quality: "標準".into(),
+            width: 1280,
+            height: 720,
+            lighting: "太陽と空".into(),
+            background: "空".into(),
+            exposure: 1.0,
+            shadow: false,
+            sunpath: false,
+            sun_mode: "静止".into(),
+            month: 12,
+            day: 21,
+            hour: 12.0,
+            lat: 35.68,
+            lon: 139.77,
+        }
+    }
+}
+
+impl RenderView {
+    /// 太陽の向き(東・北・上)。均時差は省く(±16 分)。lon は標準時の子午線 135° との差で真太陽時にする
+    // ponytail: daidalos-env の sun.rs と同じ式の簡略版(view は domain に依存できない)。均時差が要るなら env 側へ寄せる
+    pub fn sun_dir(&self, hour: f64) -> [f64; 3] {
+        let cum = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+        let doy = (cum[(self.month.clamp(1, 12) - 1) as usize] + self.day) as f64;
+        let decl = 23.45_f64.to_radians() * (2.0 * std::f64::consts::PI * (284.0 + doy) / 365.0).sin();
+        let solar = hour + (self.lon - 135.0) / 15.0;
+        let (phi, h) = (self.lat.to_radians(), (solar - 12.0) * std::f64::consts::PI / 12.0);
+        [
+            -decl.cos() * h.sin(),
+            decl.sin() * phi.cos() - decl.cos() * phi.sin() * h.cos(),
+            decl.sin() * phi.sin() + decl.cos() * phi.cos() * h.cos(),
+        ]
+    }
+
+    /// 日照の表示用: 今の太陽と、その日(複数日は 3 日分)の軌跡
+    pub fn sun_view(&self) -> crate::SunView {
+        let arc = |r: &RenderView| -> Vec<[f64; 3]> {
+            (0..=48)
+                .map(|i| r.sun_dir(4.0 + i as f64 * 0.3))
+                .filter(|d| d[2] > 0.0)
+                .collect()
+        };
+        let mut paths = vec![arc(self)];
+        if self.sun_mode == "複数日" {
+            for (m, d) in [(6, 21), (12, 21)] {
+                paths.push(arc(&RenderView {
+                    month: m,
+                    day: d,
+                    ..self.clone()
+                }));
+            }
+        }
+        crate::SunView {
+            dir: self.sun_dir(self.hour),
+            paths,
+            show_path: self.sunpath,
+        }
+    }
 }
 
 impl ViewExt {
@@ -672,5 +764,26 @@ mod tests {
         let names: Vec<_> = crate::views(&doc).into_iter().map(|v| v.1).collect();
         assert!(names.contains(&"X".to_string()) && !names.contains(&"C1".to_string()));
         assert_eq!(templates(&doc).len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod render_view_tests {
+    use super::*;
+
+    #[test]
+    fn 冬至正午の東京は高度約_31_度で南から照らす() {
+        let r = RenderView::default();
+        let d = r.sun_dir(12.0 - (r.lon - 135.0) / 15.0);
+        let alt = d[2].asin().to_degrees();
+        assert!((alt - 31.0).abs() < 1.5, "{alt}");
+        assert!(d[1] < 0.0, "南(北向きが負)");
+        let mut r2 = r.clone();
+        r2.sun_mode = "複数日".into();
+        r2.sunpath = true;
+        assert_eq!(r2.sun_view().paths.len(), 3);
+        // 旧データ(render なし)でも読める
+        let e: ViewExt = serde_json::from_str("{}").unwrap();
+        assert_eq!(e.render, RenderView::default());
     }
 }

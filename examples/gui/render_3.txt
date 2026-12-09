@@ -1,0 +1,4 @@
+# 日照: 影・サンパスを出し、冬至 15 時の太陽で 3D を見る(Sun Settings・レンダーパネルは DAIDALOS_SHOTS_STEPS の dlg:sun / dlg:panel)
+# DAIDALOS_SHOTS_STEPS=new:factory,ws:arch,dlg:shadow,run:examples/gui/render_3.txt,dlg:sun,dlg:panel,dlg:cmap
+cmd rd.sun {"month": 12, "day": 21, "hour": 15}
+key P

@@ -132,6 +132,8 @@ struct Globals {
     edge: [f32; 4],
     selected: [f32; 4],
     ground: [f32; 4],
+    /// 太陽の向き(xyz)と有効(w = 1)。無効なら既定の向き
+    sun: [f32; 4],
 }
 
 #[repr(C)]
@@ -898,6 +900,7 @@ impl Renderer {
             edge: linear(edge),
             selected: linear(daidalos_view::rgb(0xd9480f)),
             ground: [gc[0] as f32, gc[1] as f32, b.min[2].min(0.0) as f32 - 0.02, gr as f32],
+            sun: view.sun.as_ref().map_or([0.0; 4], |s| v4(s.dir, 1.0)),
         }
     }
 
@@ -922,6 +925,9 @@ impl Renderer {
                 }
                 t += 1.8;
             }
+        }
+        if let Some(sun) = &f.view.sun {
+            Self::sun_lines(f, sun, &mut out);
         }
         // 保守エリア: 外周と斜めのハッチで、床に半透明の領域を置いたように見せる
         let zc = linear([0.96, 0.62, 0.20, 0.8]);
@@ -988,6 +994,71 @@ impl Renderer {
             }
         }
         out
+    }
+
+    /// 日照: 建物の外形(AABB)が地面に落とす影の輪郭と、サンパス(軌跡と今の太陽)
+    fn sun_lines(f: &Frame, sun: &daidalos_view::SunView, out: &mut Vec<LineVertex>) {
+        let b = f.scene.bounds;
+        if b.is_empty() {
+            return;
+        }
+        let c = b.center();
+        let r = (b.max[0] - b.min[0]).hypot(b.max[1] - b.min[1]).max(20.0);
+        let z0 = b.min[2].min(0.0);
+        let mut seg = |p: [f64; 3], q: [f64; 3], col: [f32; 4]| {
+            for a in [p, q] {
+                out.push(LineVertex {
+                    pos: a.map(|v| v as f32),
+                    color: col,
+                });
+            }
+        };
+        let d = sun.dir;
+        if d[2] > 0.02 {
+            // 8 隅を地面へ落とし、凸包の外周を線で結ぶ
+            let pts: Vec<[f64; 2]> = (0..8)
+                .map(|i| {
+                    let p = [
+                        if i & 1 == 0 { b.min[0] } else { b.max[0] },
+                        if i & 2 == 0 { b.min[1] } else { b.max[1] },
+                        if i & 4 == 0 { b.min[2] } else { b.max[2] },
+                    ];
+                    let t = (p[2] - z0) / d[2];
+                    [p[0] - d[0] * t, p[1] - d[1] * t]
+                })
+                .collect();
+            let hull = convex_hull(pts);
+            let col = linear([0.12, 0.14, 0.2, 0.9]);
+            for i in 0..hull.len() {
+                let (p, q) = (hull[i], hull[(i + 1) % hull.len()]);
+                seg([p[0], p[1], z0 + 0.03], [q[0], q[1], z0 + 0.03], col);
+            }
+        }
+        if sun.show_path {
+            let col = linear([0.95, 0.65, 0.1, 1.0]);
+            for path in &sun.paths {
+                for w in path.windows(2) {
+                    let pt = |d: [f64; 3]| [c[0] + d[0] * r, c[1] + d[1] * r, z0 + d[2] * r];
+                    seg(pt(w[0]), pt(w[1]), col);
+                }
+            }
+            if d[2] > 0.0 {
+                let p = [c[0] + d[0] * r, c[1] + d[1] * r, z0 + d[2] * r];
+                let k = r * 0.03;
+                for (a, b2) in [
+                    ([k, 0.0, 0.0], [-k, 0.0, 0.0]),
+                    ([0.0, k, 0.0], [0.0, -k, 0.0]),
+                    ([0.0, 0.0, k], [0.0, 0.0, -k]),
+                ] {
+                    seg(
+                        [p[0] + a[0], p[1] + a[1], p[2] + a[2]],
+                        [p[0] + b2[0], p[1] + b2[1], p[2] + b2[2]],
+                        col,
+                    );
+                }
+                seg([c[0], c[1], z0], p, linear([0.95, 0.65, 0.1, 0.35]));
+            }
+        }
     }
 
     fn ui_vertices(&mut self, f: &Frame, size: (u32, u32)) -> Vec<UiVertex> {
@@ -1355,4 +1426,31 @@ pub fn write_png(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) -> Result<
     enc.write_header()
         .and_then(|mut wr| wr.write_image_data(rgba))
         .map_err(|e| err(&e))
+}
+
+/// 凸包(単調鎖)。反時計回り
+fn convex_hull(mut p: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    p.sort_by(|a, b| a.partial_cmp(b).expect("有限"));
+    p.dedup();
+    if p.len() < 3 {
+        return p;
+    }
+    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    let mut h: Vec<[f64; 2]> = Vec::new();
+    for pass in 0..2 {
+        let start = h.len();
+        let it: Vec<_> = if pass == 0 {
+            p.clone()
+        } else {
+            p.iter().rev().cloned().collect()
+        };
+        for q in it {
+            while h.len() >= start + 2 && cross(h[h.len() - 2], h[h.len() - 1], q) <= 0.0 {
+                h.pop();
+            }
+            h.push(q);
+        }
+        h.pop();
+    }
+    h
 }

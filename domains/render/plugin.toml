@@ -58,6 +58,7 @@ type = "number"
 title = "焦点距離 mm"
 description = "35 mm 判"
 option = true
+default = 28.0
 
 [[contributes.commands.args]]
 name = "offset"

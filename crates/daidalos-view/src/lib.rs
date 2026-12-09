@@ -76,6 +76,17 @@ pub struct ViewState {
     pub ext: ViewExt,
     /// 規則ベースのフィルタで隠れる要素(`vm::eval_filters` が毎回作り直す。保存しない)
     pub filter_hidden: BTreeSet<ElementId>,
+    /// 日照の表示(太陽の向きで照らす・影の輪郭・サンパス)。保存しない。`None` は既定の照明
+    pub sun: Option<SunView>,
+}
+
+/// 3D の日照表示。向きは東・北・上の単位ベクトル
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SunView {
+    pub dir: [f64; 3],
+    /// 軌跡(日ごとの単位ベクトル列)
+    pub paths: Vec<Vec<[f64; 3]>>,
+    pub show_path: bool,
 }
 
 impl ViewState {

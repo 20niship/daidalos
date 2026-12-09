@@ -273,11 +273,39 @@ impl Shell {
                 }
             }
         });
-        if flat(&mut cui, t, "日照", self.sun)
-            .on_hover_text("日照の表示は M10(環境)で入る")
+        let (shadow, path) = {
+            let r = &self.app.view.ext.render;
+            (r.shadow, r.sunpath)
+        };
+        if flat(&mut cui, t, "影", shadow)
+            .on_hover_text("影の表示(太陽の向きで照らし、地面に影の輪郭)")
             .clicked()
         {
-            self.sun = !self.sun;
+            self.app.view.ext.render.shadow = !shadow;
+        }
+        if flat(&mut cui, t, "サンパス", path)
+            .on_hover_text("サンパスの表示")
+            .clicked()
+        {
+            self.app.view.ext.render.sunpath = !path;
+        }
+        if flat(&mut cui, t, "日照", self.ru.sun)
+            .on_hover_text("Sun Settings(日照設定)")
+            .clicked()
+        {
+            self.ru.sun = !self.ru.sun;
+        }
+        if flat(&mut cui, t, "レンダー", self.ru.panel)
+            .on_hover_text("レンダーパネル(品質・解像度・照明・背景・露出)")
+            .clicked()
+        {
+            self.ru.panel = !self.ru.panel;
+        }
+        if flat(&mut cui, t, "結果色", self.ru.cmap)
+            .on_hover_text("結果のカラーマップ(パレット・範囲)")
+            .clicked()
+        {
+            self.ru.cmap = !self.ru.cmap;
         }
         if flat(&mut cui, t, "切り取り", false)
             .on_hover_text("断面ボックス(S)")
