@@ -439,3 +439,17 @@ fn click_only_four_walls_door_window_and_temp_dimension() {
     let o = a.doc.get::<daidalos_arch::OpeningDef>(id).unwrap();
     assert!((o.offset - 4.95).abs() < 1e-9, "{} {}", o.offset, a.status);
 }
+
+#[test]
+fn tab_cycles_snap_candidates() {
+    let mut a = app();
+    a.run_line(r#"cmd arch.wall {"x0":0,"y0":0,"x1":4,"y1":0,"snap":false}"#)
+        .unwrap();
+    a.command_args("arch.wall", serde_json::json!({}));
+    // 壁の端点(4,0)の近く: 端点 → 中点なし → 線上 …と切り替わる
+    a.run_line("whover 3.9 0.1").unwrap();
+    let k0 = a.tool.as_ref().unwrap().hover.unwrap().kind;
+    a.event(Input::Key("Tab".into()));
+    let k1 = a.tool.as_ref().unwrap().hover.unwrap().kind;
+    assert_ne!(k0, k1);
+}

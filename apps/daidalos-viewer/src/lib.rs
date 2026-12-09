@@ -216,6 +216,8 @@ pub struct App {
     pub pick_result: Option<Option<String>>,
     /// 一時寸法の値を編集中(0 = 壁の始点側、1 = 終点側、入力中の文字列)
     pub dim_edit: Option<(usize, String)>,
+    /// Tab で切り替えているスナップ候補の番号(カーソルが動くと 0 に戻る)
+    snap_cycle: usize,
 }
 
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
@@ -322,6 +324,7 @@ impl App {
             render_ver: 0,
             pick_result: None,
             dim_edit: None,
+            snap_cycle: 0,
             marquee: None,
             tool_opts: Default::default(),
             snap_on: true,
@@ -674,6 +677,9 @@ impl App {
                 self.mouse.dragged = false;
             }
             Input::Move(x, y) => {
+                if self.mouse.last != [x, y] {
+                    self.snap_cycle = 0;
+                }
                 let (dx, dy) = (x - self.mouse.last[0], y - self.mouse.last[1]);
                 self.mouse.last = [x, y];
                 self.tool_hover([x, y]);
@@ -994,7 +1000,27 @@ impl App {
         );
         let mut o = self.snap_opts;
         o.ortho |= self.mouse.shift;
+        if self.snap_cycle > 0 {
+            let c = daidalos_arch::snap_candidates(prev, &[], &lines, w, 0.3);
+            if !c.is_empty() {
+                return c[self.snap_cycle % c.len()];
+            }
+        }
         daidalos_arch::snap_with(prev, &[], &lines, w, 0.3, &o)
+    }
+
+    /// スナップの線(壁・通り芯・`Line`)と端点。整列の破線とプレビューに使う
+    fn snap_ends(&self) -> Vec<[f64; 2]> {
+        let mut v: Vec<_> = daidalos_arch::walls(&self.doc)
+            .iter()
+            .flat_map(|x| [x.1.start, x.1.end])
+            .collect();
+        v.extend(
+            daidalos_arch::grid_lines(&self.doc)
+                .into_iter()
+                .flat_map(|l| [l.0, l.1]),
+        );
+        v
     }
 
     /// ダイナミック入力。始点を取った後の数字キーで長さ(Tab で角度)を入れ、Enter でその点を取る。処理したら真
@@ -1529,7 +1555,15 @@ impl App {
         let col = [0.85, 0.28, 0.06, 1.0];
         if let Some(h) = t.hover {
             let r = 2.2 * mm;
-            d.circle(None, col, h.point, r, 0.4 * mm);
+            snap_marker(&mut d, col, h.point, h.kind, r, 0.4 * mm);
+            // 整列の破線: x または y がそろう端点から
+            for q in self.snap_ends() {
+                for k in 0..2 {
+                    if (q[k] - h.point[k]).abs() < 1e-6 && (q[1 - k] - h.point[1 - k]).abs() > 1e-6 {
+                        dashed(&mut d, [0.3, 0.6, 0.3, 1.0], q, h.point, 0.25 * mm, 3.0 * mm);
+                    }
+                }
+            }
             if h.kind != daidalos_arch::SnapKind::None {
                 d.text(
                     col,
@@ -1679,6 +1713,17 @@ impl App {
                 self.pick_result = Some(None);
             }
             self.status = "作図を終了".into();
+            return;
+        }
+        if k == "Tab"
+            && self
+                .tool
+                .as_ref()
+                .is_some_and(|t| t.input.iter().all(|i| i.is_empty()) && !matches!(t.kind, ToolKind::Opening(_)))
+        {
+            self.snap_cycle += 1;
+            self.tool_hover(self.mouse.last);
+            self.status = "スナップ候補を切り替え(Tab)".into();
             return;
         }
         if self.dynamic_input(k) {
@@ -2834,4 +2879,55 @@ fn plan_standard_of(
     }
     d.items.extend(mep.into_iter().flatten());
     if big && ppm > 0.0 { d.lod(ppm, PLAN_BUDGET) } else { d }
+}
+
+/// スナップ記号。端点 = 四角、中点 = 三角、交点 = ×、直角 = L 字、平行 = 二本線、整列 = ＋、そのほか = 丸
+fn snap_marker(d: &mut Drawing, col: [f32; 4], c: [f64; 2], kind: daidalos_arch::SnapKind, r: f64, w: f64) {
+    use daidalos_arch::SnapKind as K;
+    let p = |dx: f64, dy: f64| [c[0] + dx * r, c[1] + dy * r];
+    let mut seg = |a: [f64; 2], b: [f64; 2]| d.line(None, col, a, b, w);
+    match kind {
+        K::Endpoint => {
+            let q = [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
+            for i in 0..4 {
+                seg(q[i], q[(i + 1) % 4]);
+            }
+        }
+        K::Midpoint => {
+            let q = [p(-1.0, -0.8), p(1.0, -0.8), p(0.0, 1.0)];
+            for i in 0..3 {
+                seg(q[i], q[(i + 1) % 3]);
+            }
+        }
+        K::Intersection => {
+            seg(p(-1.0, -1.0), p(1.0, 1.0));
+            seg(p(-1.0, 1.0), p(1.0, -1.0));
+        }
+        K::Perpendicular => {
+            seg(p(-1.0, -1.0), p(-1.0, 1.0));
+            seg(p(-1.0, -1.0), p(1.0, -1.0));
+            seg(p(-1.0, 0.0), p(0.0, 0.0));
+            seg(p(0.0, 0.0), p(0.0, -1.0));
+        }
+        K::Parallel => {
+            seg(p(-1.0, -0.4), p(1.0, 0.6));
+            seg(p(-1.0, -1.0), p(1.0, 0.0));
+        }
+        K::Align => {
+            seg(p(-1.0, 0.0), p(1.0, 0.0));
+            seg(p(0.0, -1.0), p(0.0, 1.0));
+        }
+        _ => d.circle(None, col, c, r, w),
+    }
+}
+
+/// 破線(長さ `dash` の線と同じ長さの空き)
+fn dashed(d: &mut Drawing, col: [f32; 4], a: [f64; 2], b: [f64; 2], w: f64, dash: f64) {
+    let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let n = (l / dash).floor() as usize;
+    for i in (0..n).step_by(2) {
+        let (t0, t1) = (i as f64 * dash / l, ((i + 1) as f64 * dash / l).min(1.0));
+        let at = |t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        d.line(None, col, at(t0), at(t1), w);
+    }
 }
