@@ -1,0 +1,9 @@
+# e) IFC 書出ダイアログ: MVD・座標基準・Pset マッピング
+io close
+io open export
+io set mvd dtv
+io set coord_base base
+io set pset IFCCOLUMN=Pset_ColumnCommon,IFCBEAM=Pset_BeamCommon
+io set path /home/owner/Desktop/programs/daidalos-shots/io/out.ifc
+io preset save DTV基準点
+io go

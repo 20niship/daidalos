@@ -1,0 +1,9 @@
+# d) 点群を D&D で取り込み、リンク管理でアンロード/再読込/パス種別
+io drop /home/owner/Desktop/programs/daidalos-shots/io/room.ply
+io go
+io open links
+io sel factory.ifc
+io link unload
+io link reload
+io sel factory.dxf
+io link path relative

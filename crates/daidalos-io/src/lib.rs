@@ -8,7 +8,10 @@ pub mod gltf;
 pub mod ifc;
 pub mod import;
 pub mod landxml;
+pub mod link;
+mod link_cmd;
 pub mod pdf;
+pub mod preset;
 pub mod rvt;
 pub mod step;
 
@@ -47,6 +50,14 @@ pub fn register_components(doc: &mut Document) {
     if doc.component_info("ImportedMesh").is_none() {
         doc.register::<ImportedMesh>(ComponentInfo::new("ImportedMesh", PLUGIN))
             .expect("重複は上で除いた");
+    }
+    if doc.component_info("Link").is_none() {
+        let c = |n: &str| ComponentInfo::new(n, PLUGIN);
+        doc.register::<link::Link>(c("Link")).expect("重複は上で除いた");
+        doc.register::<link::LinkOf>(c("LinkOf")).expect("重複は上で除いた");
+        doc.register::<link::LinkLines>(c("LinkLines"))
+            .expect("重複は上で除いた");
+        doc.register::<link::GeoRef>(c("GeoRef")).expect("重複は上で除いた");
     }
     if doc.component_info("IfcType").is_none() {
         doc.register::<IfcType>(ComponentInfo::new("IfcType", PLUGIN))

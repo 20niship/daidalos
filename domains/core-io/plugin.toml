@@ -10,7 +10,7 @@ activation = ["onCommand:io.*", "onOpen:*.ifc", "onOpen:*.step"]
 
 [permissions]
 read = []
-write = []
+write = ["Link", "LinkOf", "LinkLines", "ImportedMesh", "GeoRef"]
 net = false
 fs = ["$user/import", "$user/export"]
 
@@ -30,6 +30,29 @@ format = "path-save"
 type = "string"
 title = "ファイルのパス"
 description = "書き出し先(.ifc)。省略すると既定のフォルダの daidalos.ifc"
+default = ""
+
+[[contributes.commands.args]]
+name = "mvd"
+type = "string"
+title = "MVD(モデルビュー定義)"
+description = "rv=Reference View / dtv=Design Transfer View。ヘッダの ViewDefinition に出す"
+default = ""
+enum = ["", "rv", "dtv"]
+
+[[contributes.commands.args]]
+name = "coord_base"
+type = "string"
+title = "座標基準"
+description = "base / survey は座標系・基準点の設定から IfcMapConversion を書く"
+default = "internal"
+enum = ["internal", "base", "survey"]
+
+[[contributes.commands.args]]
+name = "pset_map"
+type = "string"
+title = "Pset マッピング"
+description = "IFC クラス=Pset 名 のカンマ区切り(例: IFCCOLUMN=Pset_ColumnCommon)。ないクラスは Pset_Daidalos"
 default = ""
 
 [[contributes.commands]]
@@ -137,6 +160,13 @@ type = "number"
 title = "縮尺の分母"
 default = 200.0
 minimum = 1.0
+
+[[contributes.commands.args]]
+name = "layers"
+type = "string"
+title = "レイヤ対応表"
+description = "カテゴリ=レイヤ名:色番号 のカンマ区切り(例: 外壁=A-WALL:1)。ないカテゴリは既定のレイヤ"
+default = ""
 
 [[contributes.commands]]
 id = "io.gltf"
@@ -256,6 +286,304 @@ title = "形式"
 description = "svg,dxf,pdf のカンマ区切り"
 default = "svg,dxf,pdf"
 
+[[contributes.commands]]
+id = "io.link"
+title = "IFC・DXF・DWG をリンク"
+yomi = "あいえふしーをりんく"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-open"
+type = "string"
+title = "ファイルのパス"
+description = "リンクする IFC・DXF・DWG"
+required = true
+
+[[contributes.commands.args]]
+name = "path_type"
+type = "string"
+title = "パスの種類"
+default = "absolute"
+enum = ["absolute", "relative", "none"]
+
+[[contributes.commands.args]]
+name = "placement"
+type = "string"
+title = "配置"
+description = "origin=原点から原点 / center=中心から原点 / base=プロジェクト基準点 / survey=測量点 / manual=オフセット"
+default = "origin"
+enum = ["origin", "center", "base", "survey", "manual"]
+
+[[contributes.commands.args]]
+name = "unit"
+type = "string"
+title = "ファイルの長さの単位"
+default = "m"
+enum = ["m", "mm", "cm", "ft", "in"]
+
+[[contributes.commands.args]]
+name = "rotation"
+type = "number"
+title = "回転(度)"
+description = "Z 軸まわり"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "ox"
+type = "number"
+title = "オフセット x(m)"
+description = "配置が manual のとき"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "oy"
+type = "number"
+title = "オフセット y(m)"
+description = "配置が manual のとき"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "oz"
+type = "number"
+title = "オフセット z(m)"
+description = "配置が manual のとき"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "base"
+format = "dir"
+type = "string"
+title = "相対パスの基準フォルダ"
+description = "プロジェクトのフォルダ。GUI が渡す"
+default = ""
+
+[[contributes.commands]]
+id = "io.link.reload"
+title = "リンクを再読込"
+yomi = "りんくをさいよみこみ"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "リンクの名前"
+description = "リンクした要素の名前(ファイル名)"
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-open"
+type = "string"
+title = "新しいパス"
+description = "指定すると、ここから再読込(付け替え)"
+
+[[contributes.commands.args]]
+name = "placement"
+type = "string"
+title = "配置"
+description = "origin=原点から原点 / center=中心から原点 / base=プロジェクト基準点 / survey=測量点 / manual=オフセット"
+enum = ["origin", "center", "base", "survey", "manual"]
+
+[[contributes.commands.args]]
+name = "unit"
+type = "string"
+title = "ファイルの長さの単位"
+enum = ["m", "mm", "cm", "ft", "in"]
+
+[[contributes.commands.args]]
+name = "rotation"
+type = "number"
+title = "回転(度)"
+description = "Z 軸まわり"
+
+[[contributes.commands.args]]
+name = "ox"
+type = "number"
+title = "オフセット x(m)"
+description = "配置が manual のとき"
+
+[[contributes.commands.args]]
+name = "oy"
+type = "number"
+title = "オフセット y(m)"
+description = "配置が manual のとき"
+
+[[contributes.commands.args]]
+name = "oz"
+type = "number"
+title = "オフセット z(m)"
+description = "配置が manual のとき"
+
+[[contributes.commands.args]]
+name = "base"
+format = "dir"
+type = "string"
+title = "相対パスの基準フォルダ"
+description = "プロジェクトのフォルダ。GUI が渡す"
+
+[[contributes.commands]]
+id = "io.link.unload"
+title = "リンクをアンロード"
+yomi = "りんくをあんろーど"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "リンクの名前"
+description = "リンクした要素の名前(ファイル名)"
+default = ""
+
+[[contributes.commands.args]]
+name = "base"
+format = "dir"
+type = "string"
+title = "相対パスの基準フォルダ"
+description = "GUI が渡す。省略可"
+default = ""
+
+[[contributes.commands]]
+id = "io.link.remove"
+title = "リンクを削除"
+yomi = "りんくをさくじょ"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "リンクの名前"
+description = "リンクした要素の名前(ファイル名)"
+default = ""
+
+[[contributes.commands.args]]
+name = "base"
+format = "dir"
+type = "string"
+title = "相対パスの基準フォルダ"
+description = "GUI が渡す。省略可"
+default = ""
+
+[[contributes.commands]]
+id = "io.link.path"
+title = "リンクのパスの種類を変更"
+yomi = "りんくのぱすのしゅるいをへんこう"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "リンクの名前"
+description = "リンクした要素の名前(ファイル名)"
+default = ""
+
+[[contributes.commands.args]]
+name = "path_type"
+type = "string"
+title = "パスの種類"
+required = true
+enum = ["absolute", "relative", "none"]
+
+[[contributes.commands.args]]
+name = "base"
+format = "dir"
+type = "string"
+title = "相対パスの基準フォルダ"
+description = "プロジェクトのフォルダ。GUI が渡す"
+default = ""
+
+[[contributes.commands]]
+id = "io.coords"
+title = "座標系・基準点を設定"
+yomi = "ざひょうけいきじゅんてんをせってい"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "epsg"
+type = "integer"
+title = "EPSG コード"
+
+[[contributes.commands.args]]
+name = "crs_name"
+type = "string"
+title = "座標系の名前"
+
+[[contributes.commands.args]]
+name = "unit"
+type = "string"
+title = "プロジェクトの単位"
+enum = ["m", "mm", "cm", "ft", "in"]
+
+[[contributes.commands.args]]
+name = "true_north"
+type = "number"
+title = "真北の角度(度)"
+
+[[contributes.commands.args]]
+name = "survey_e"
+type = "number"
+title = "測量点 東(m)"
+
+[[contributes.commands.args]]
+name = "survey_n"
+type = "number"
+title = "測量点 北(m)"
+
+[[contributes.commands.args]]
+name = "survey_h"
+type = "number"
+title = "測量点 標高(m)"
+
+[[contributes.commands.args]]
+name = "base_e"
+type = "number"
+title = "プロジェクト基準点 東(m)"
+
+[[contributes.commands.args]]
+name = "base_n"
+type = "number"
+title = "プロジェクト基準点 北(m)"
+
+[[contributes.commands.args]]
+name = "base_h"
+type = "number"
+title = "プロジェクト基準点 標高(m)"
+
+[[contributes.commands]]
+id = "io.import"
+title = "取り込み(ダイアログ)"
+yomi = "とりこみ"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
+id = "io.export"
+title = "書き出し(ダイアログ)"
+yomi = "かきだし"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
+id = "io.links"
+title = "リンクを管理"
+yomi = "りんくをかんり"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
 [[contributes.menus]]
 command = "io.ifc"
 at = "ribbon/*/交換"
@@ -299,3 +627,39 @@ at = "ribbon/*/交換"
 [[contributes.menus]]
 command = "io.drawings"
 at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.import"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.export"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.links"
+at = "ribbon/*/リンク"
+
+[[contributes.menus]]
+command = "io.link"
+at = "ribbon/*/リンク"
+
+[[contributes.menus]]
+command = "io.coords"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.link.reload"
+at = "ribbon/*/リンク"
+
+[[contributes.menus]]
+command = "io.link.unload"
+at = "ribbon/*/リンク"
+
+[[contributes.menus]]
+command = "io.link.remove"
+at = "ribbon/*/リンク"
+
+[[contributes.menus]]
+command = "io.link.path"
+at = "ribbon/*/リンク"

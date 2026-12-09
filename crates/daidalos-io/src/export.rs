@@ -23,7 +23,27 @@ pub struct Report {
     pub skipped: Vec<String>,
 }
 
+/// (EPSG, 名前, 測量点, 基準点, 真北の角度)
+pub type GeoInfo = (u32, String, [f64; 3], [f64; 3], f64);
+
+/// 書き出しの設定(IFC 書出ダイアログの内容)
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ExportOpts {
+    /// "rv"(Reference View)/ "dtv"(Design Transfer View)/ ""(指定なし)。ヘッダの ViewDefinition に出す
+    pub mvd: String,
+    /// IFC クラス(大文字)→ Pset 名。ないクラスは `Pset_Daidalos`
+    pub pset_map: Vec<(String, String)>,
+    /// 座標基準: "internal"(内部原点のまま)/ "base"(プロジェクト基準点)/ "survey"(測量点)。後ろ 2 つは IfcMapConversion を書く
+    pub coord_base: String,
+    /// 座標系があれば (EPSG, 名前, 測量点, 基準点, 真北の角度)
+    #[serde(skip)]
+    pub geo: Option<GeoInfo>,
+}
+
 struct B {
+    ctx: u32,
+    opts: ExportOpts,
     w: Writer,
     aux: u64,
     body: u32,
@@ -89,6 +109,8 @@ impl B {
         };
         let (body, axis) = (sub(&mut w, "Body"), sub(&mut w, "Axis"));
         let mut b = B {
+            ctx,
+            opts: ExportOpts::default(),
             w,
             aux: 0,
             body,
@@ -229,6 +251,37 @@ impl B {
             .add("IFCPOLYGONALFACESET", vec![A::R(list), A::N, A::refs(faces), A::N])
     }
 
+    /// 座標基準が基準点・測量点なら、IfcProjectedCRS と IfcMapConversion(内部原点の CRS 上の位置と真北)を書く
+    fn map_conversion(&mut self) {
+        let Some((epsg, name, survey, base, north)) = self.opts.geo.clone() else {
+            return;
+        };
+        let at = match self.opts.coord_base.as_str() {
+            "survey" => survey,
+            "base" => base,
+            _ => return,
+        };
+        let crs = self.w.add(
+            "IFCPROJECTEDCRS",
+            vec![A::s(&format!("EPSG:{epsg}")), A::s(&name), A::N, A::N, A::N, A::N, A::N],
+        );
+        // 真北(+Y から時計回り)を X 軸の向きにする
+        let a = north.to_radians();
+        self.w.add(
+            "IFCMAPCONVERSION",
+            vec![
+                A::R(self.ctx),
+                A::R(crs),
+                A::F(at[0]),
+                A::F(at[1]),
+                A::F(at[2]),
+                A::F(a.cos()),
+                A::F(a.sin()),
+                A::N,
+            ],
+        );
+    }
+
     fn props(&mut self, owner: u32, set: &str, props: Vec<(&str, A)>) {
         let hp: Vec<u32> = props
             .into_iter()
@@ -349,10 +402,12 @@ impl B {
     }
 
     fn finish(self, name: &str) -> (String, Report) {
-        (
-            self.w.finish("daidalos IFC 4.3 export", name, SCHEMA, "daidalos"),
-            self.report,
-        )
+        let desc = match self.opts.mvd.as_str() {
+            "rv" => "ViewDefinition [ReferenceView]",
+            "dtv" => "ViewDefinition [DesignTransferView]",
+            _ => "daidalos IFC 4.3 export",
+        };
+        (self.w.finish(desc, name, SCHEMA, "daidalos"), self.report)
     }
 }
 
@@ -448,7 +503,20 @@ pub fn export_ifc(
     spec: &dyn Fn(&Document, ElementId) -> Option<Spec>,
     project: &str,
 ) -> (String, Report) {
+    export_ifc_with(doc, library, spec, project, &ExportOpts::default())
+}
+
+/// 設定つきの書き出し
+pub fn export_ifc_with(
+    doc: &Document,
+    library: &MeshLibrary,
+    spec: &dyn Fn(&Document, ElementId) -> Option<Spec>,
+    project: &str,
+    opts: &ExportOpts,
+) -> (String, Report) {
     let mut b = B::new(project);
+    b.opts = opts.clone();
+    b.map_conversion();
     let mut levels: Vec<(u64, String, f64)> = doc
         .query::<(&ElementId, &Kind, &Name, &Elevation)>()
         .iter()
@@ -466,6 +534,13 @@ pub fn export_ifc(
     ids.sort();
     let mut grids = Vec::new();
     for id in ids {
+        // リンクの形状・リンク自身・座標系は書き出さない(リンク先のファイルが正)
+        if doc.get::<crate::link::LinkOf>(id).is_some()
+            || doc.get::<crate::link::Link>(id).is_some()
+            || doc.get::<crate::link::GeoRef>(id).is_some()
+        {
+            continue;
+        }
         let Some(kind) = doc.get::<Kind>(id).copied() else {
             b.report.skipped.push(format!("{id}: Kind がありません"));
             continue;
@@ -686,7 +761,13 @@ pub fn export_ifc(
         if let Some(im) = imported {
             props.push(("IfcClass", A::T("IFCLABEL", Box::new(A::S(im.class.clone())))));
         }
-        b.props(ent, "Pset_Daidalos", props);
+        let pset = b
+            .opts
+            .pset_map
+            .iter()
+            .find(|(c, _)| c.as_str() == class)
+            .map_or("Pset_Daidalos".to_string(), |(_, p)| p.clone());
+        b.props(ent, &pset, props);
         match level.and_then(|l| storey_of.get(&l.0)) {
             Some(s) => contained.entry(*s).or_default().push(ent),
             None => contained.entry(building).or_default().push(ent),
