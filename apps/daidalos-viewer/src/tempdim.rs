@@ -50,6 +50,19 @@ pub trait TempDimProvider: Send + Sync {
     fn dims(&self, doc: &Document, selection: &[ElementId]) -> Vec<TempDim>;
 }
 
+fn edit_cmd(command: &str, args: serde_json::Value, a: [f64; 2], b: [f64; 2], value: f64) -> TempDim {
+    TempDim {
+        a,
+        b,
+        value,
+        command: command.into(),
+        args,
+        scale: 1.0,
+        bias: 0.0,
+        as_string: true,
+    }
+}
+
 /// 意匠: 壁の長さ、開口の両側(壁の端から縁まで)
 pub struct ArchDims;
 
@@ -67,6 +80,21 @@ impl TempDimProvider for ArchDims {
             bias,
             as_string: true,
         };
+        if let Some(d) = doc.get::<daidalos_arch::DimDef>(id)
+            && d.kind == "aligned"
+            && d.hosts.len() == 2
+        {
+            // 永続寸法を選ぶと、その値を数値で直せる(壁の端点が動き、接続壁・ロックが追従)
+            let p = d.points(doc);
+            let l = d.measure(&p);
+            return vec![edit_cmd(
+                "arch.dimedit",
+                serde_json::json!({"value": "$v"}),
+                p[0],
+                p[1],
+                l,
+            )];
+        }
         if let Some(w) = doc.get::<WallDef>(id) {
             let l = w.length();
             let (ux, uy) = ((w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l);

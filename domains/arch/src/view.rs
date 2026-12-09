@@ -111,6 +111,115 @@ fn on_level(doc: &Document, id: ElementId, elevation: f64) -> bool {
         .is_none_or(|e| (e.0 - elevation).abs() < 1e-6)
 }
 
+/// 永続寸法の描画(寸法線・補助線・止め記号・値・ロックの錠・EQ)
+fn dim_items(over: &mut Drawing, doc: &Document, id: ElementId, d: &crate::dim::DimDef, mm: f64) {
+    const BLUE: [f32; 4] = [0.05, 0.3, 0.65, 1.0];
+    let p = d.points(doc);
+    if p.len() < 2 {
+        return;
+    }
+    let (w, tick) = (0.15 * mm, 1.2 * mm);
+    let txt = d.text(d.measure(&p));
+    let (a, b) = (p[0], p[1]);
+    let mid = match d.kind.as_str() {
+        "radius" => {
+            over.line(Some(id), BLUE, a, b, w);
+            [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
+        }
+        "angle" if p.len() >= 3 => {
+            let (c, u, v) = (a, p[1], p[2]);
+            let (a0, a1) = ((u[1] - c[1]).atan2(u[0] - c[0]), (v[1] - c[1]).atan2(v[0] - c[0]));
+            let mut da = a1 - a0;
+            while da > std::f64::consts::PI {
+                da -= std::f64::consts::TAU;
+            }
+            while da < -std::f64::consts::PI {
+                da += std::f64::consts::TAU;
+            }
+            let r = d.offset.max(0.3);
+            let at = |t: f64| [c[0] + r * (a0 + da * t).cos(), c[1] + r * (a0 + da * t).sin()];
+            for i in 0..16 {
+                over.line(Some(id), BLUE, at(i as f64 / 16.0), at((i + 1) as f64 / 16.0), w);
+            }
+            over.line(Some(id), BLUE, c, u, w * 0.6);
+            over.line(Some(id), BLUE, c, v, w * 0.6);
+            at(0.5)
+        }
+        _ => {
+            let (a, b) = if d.kind == "linear" {
+                if (b[0] - a[0]).abs() >= (b[1] - a[1]).abs() {
+                    (a, [b[0], a[1]])
+                } else {
+                    (a, [a[0], b[1]])
+                }
+            } else {
+                (a, b)
+            };
+            let l = (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9);
+            let n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+            let at = |q: P, k: f64| [q[0] + n[0] * k, q[1] + n[1] * k];
+            let o = d.offset;
+            let e = o + o.signum() * mm;
+            over.line(Some(id), BLUE, at(a, 0.3 * o.signum()), at(a, e), w);
+            over.line(Some(id), BLUE, at(b, 0.3 * o.signum()), at(b, e), w);
+            over.line(Some(id), BLUE, at(a, o), at(b, o), w);
+            let u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+            let mut ticks = vec![at(a, o), at(b, o)];
+            if d.kind == "aligned" && p.len() == 3 {
+                let t = (p[1][0] - a[0]) * u[0] + (p[1][1] - a[1]) * u[1];
+                ticks.push(at([a[0] + u[0] * t, a[1] + u[1] * t], o));
+            }
+            for q in ticks {
+                let t = [(u[0] + u[1]) * tick / 2.0, (u[1] - u[0]) * tick / 2.0];
+                over.line(
+                    Some(id),
+                    BLUE,
+                    [q[0] - t[0], q[1] - t[1]],
+                    [q[0] + t[0], q[1] + t[1]],
+                    2.0 * w,
+                );
+            }
+            at([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], o + o.signum() * 1.6 * mm)
+        }
+    };
+    over.text(BLUE, mid, 2.5 * mm, &txt, Anchor::Center);
+    if d.lock {
+        // 錠: 本体の箱と、つる
+        let c = [mid[0] + 4.0 * mm, mid[1]];
+        let (hw, hh) = (0.9 * mm, 0.7 * mm);
+        let r = [
+            [c[0] - hw, c[1] - hh],
+            [c[0] + hw, c[1] - hh],
+            [c[0] + hw, c[1] + hh],
+            [c[0] - hw, c[1] + hh],
+        ];
+        for i in 0..4 {
+            over.line(Some(id), BLUE, r[i], r[(i + 1) % 4], w);
+        }
+        over.line(
+            Some(id),
+            BLUE,
+            [c[0] - 0.5 * mm, c[1] + hh],
+            [c[0] - 0.5 * mm, c[1] + 1.6 * mm],
+            w,
+        );
+        over.line(
+            Some(id),
+            BLUE,
+            [c[0] + 0.5 * mm, c[1] + hh],
+            [c[0] + 0.5 * mm, c[1] + 1.6 * mm],
+            w,
+        );
+        over.line(
+            Some(id),
+            BLUE,
+            [c[0] - 0.5 * mm, c[1] + 1.6 * mm],
+            [c[0] + 0.5 * mm, c[1] + 1.6 * mm],
+            w,
+        );
+    }
+}
+
 pub fn plan_items(doc: &Document, scale: f64, elevation: f64) -> (Vec<Item>, Vec<Item>) {
     let mm = scale / 1000.0;
     let (mut under, mut over) = (Drawing::default(), Drawing::default());
@@ -131,6 +240,34 @@ pub fn plan_items(doc: &Document, scale: f64, elevation: f64) -> (Vec<Item>, Vec
             Anchor::Center,
         );
     }
+    for (id, d) in doc.query::<(&ElementId, &crate::dim::DimDef)>().iter() {
+        dim_items(&mut over, doc, *id, d, mm);
+    }
+    for (id, n) in doc.query::<(&ElementId, &crate::note::NoteDef)>().iter() {
+        let t = crate::note::label(doc, n);
+        if n.leader != n.at {
+            over.line(Some(*id), INK, n.leader, n.at, 0.15 * mm);
+            over.circle(Some(*id), INK, n.leader, 0.6 * mm, 0.15 * mm);
+        }
+        match n.kind.as_str() {
+            "text" => over.text(INK, n.at, 3.0 * mm, &t, Anchor::Left),
+            // タグ・キーノートは記号(六角形・菱形に見立てた箱)で囲む
+            _ => {
+                let h = 1.8 * mm;
+                let w = (t.chars().count() as f64 * 1.3 * mm).max(2.4 * mm) + 1.0 * mm;
+                let r = [
+                    [n.at[0] - w / 2.0, n.at[1] - h],
+                    [n.at[0] + w / 2.0, n.at[1] - h],
+                    [n.at[0] + w / 2.0, n.at[1] + h],
+                    [n.at[0] - w / 2.0, n.at[1] + h],
+                ];
+                for i in 0..4 {
+                    over.line(Some(*id), INK, r[i], r[(i + 1) % 4], 0.2 * mm);
+                }
+                over.text(INK, [n.at[0], n.at[1] - 0.9 * mm], 2.6 * mm, &t, Anchor::Center);
+            }
+        }
+    }
     for (id, o) in doc.query::<(&ElementId, &OpeningDef)>().iter() {
         let Some(w) = doc.get::<WallDef>(o.host) else { continue };
         if !on_level(doc, o.host, elevation) {
@@ -138,7 +275,8 @@ pub fn plan_items(doc: &Document, scale: f64, elevation: f64) -> (Vec<Item>, Vec
         }
         let l = w.length().max(1e-9);
         let d = [(w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l];
-        let n = [-d[1], d[0]];
+        let sg = if o.flip { -1.0 } else { 1.0 };
+        let n = [-d[1] * sg, d[0] * sg];
         let at = |t: f64, s: f64| [w.start[0] + d[0] * t + n[0] * s, w.start[1] + d[1] * t + n[1] * s];
         let (a, b) = (o.offset - o.width / 2.0, o.offset + o.width / 2.0);
         let lw = 0.25 * mm;
@@ -255,5 +393,11 @@ pub fn panel(doc: &Document) -> Value {
         json!({"type": "section", "title": "建具表", "children": [{"type": "table", "columns": cols, "rows": rows,
         "edit": {"command": "arch.edit", "args": [null, null, "dim", null], "select": select}}]}),
     );
+    for (_, name, def) in crate::schedule::all(doc) {
+        let (cols, rows, _) = crate::schedule::table(doc, &def);
+        ch.push(
+            json!({"type": "section", "title": name, "children": [{"type": "table", "columns": cols, "rows": rows}]}),
+        );
+    }
     json!({"type": "section", "title": "意匠", "children": ch})
 }
