@@ -480,7 +480,10 @@ impl Prism {
         for i in 0..self.poly.len() {
             let (a, c) = (self.poly[i], self.poly[(i + 1) % self.poly.len()]);
             let n = [(c[1] - a[1]) * s, -(c[0] - a[0]) * s]; // 外向き
-            let (num, den) = (-((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]), -(u[0] * n[0] + u[1] * n[1]));
+            let (num, den) = (
+                -((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]),
+                -(u[0] * n[0] + u[1] * n[1]),
+            );
             if den.abs() < 1e-12 {
                 if num < 0.0 {
                     return None;
@@ -683,7 +686,12 @@ pub fn zone_regions(l: &Lot) -> Vec<Vec<P2>> {
         shadow::bbox(&l.boundary)
     };
     let m = 300.0;
-    let mut cells = vec![vec![[lo[0] - m, lo[1] - m], [hi[0] + m, lo[1] - m], [hi[0] + m, hi[1] + m], [lo[0] - m, hi[1] + m]]];
+    let mut cells = vec![vec![
+        [lo[0] - m, lo[1] - m],
+        [hi[0] + m, lo[1] - m],
+        [hi[0] + m, hi[1] + m],
+        [lo[0] - m, hi[1] + m],
+    ]];
     for [a, b] in l.dividers.iter().take(20) {
         let n = [-(b[1] - a[1]), b[0] - a[0]];
         if n[0].hypot(n[1]) < 1e-9 {
@@ -1180,7 +1188,10 @@ mod tests {
         l2.north = 90.0;
         let regs = regions(&l2, &[]);
         let n = regs.iter().find(|r| r.kind == SlantKind::North).unwrap();
-        assert_eq!(n.edge, 3, "north=90 のとき真北は図面の西(+x から反時計回りに 90° 回した向き)");
+        assert_eq!(
+            n.edge, 3,
+            "north=90 のとき真北は図面の西(+x から反時計回りに 90° 回した向き)"
+        );
     }
 
     #[test]
@@ -1200,8 +1211,10 @@ mod tests {
         let wall = Prism::flat(rect(-1e5, 10.0, 1e5, 20.0), 0.0, 10.0);
         let want = 1.0 - 0.5 * (1.0 - 1.0 / 2f64.sqrt());
         let p = [0.0, 0.0, 0.0];
-        assert!((sky_rate2(&[wall.clone()], p) - want).abs() < 1e-3);
-        assert!((sky_rate2(&[wall], p) - sky_rate(&[Prism::flat(rect(-1e5, 10.0, 1e5, 20.0), 0.0, 10.0)], p)).abs() < 0.005);
+        assert!((sky_rate2(std::slice::from_ref(&wall), p) - want).abs() < 1e-3);
+        assert!(
+            (sky_rate2(&[wall], p) - sky_rate(&[Prism::flat(rect(-1e5, 10.0, 1e5, 20.0), 0.0, 10.0)], p)).abs() < 0.005
+        );
         assert_eq!(sky_rate2(&[], p), 1.0);
         // 測定点より低い壁は遮らない
         let low = Prism::flat(rect(-1e5, 10.0, 1e5, 20.0), 0.0, 5.0);

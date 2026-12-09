@@ -120,7 +120,8 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
                     "lon" => l.lon = n(&v).ok_or_else(bad)?,
                     "zone" => l.zone = s(&v),
                     "method" => {
-                        l.method = ads::Method::parse(&s(&v)).ok_or_else(|| CommandError::Failed("取扱方式は JCBA方式・東京方式".into()))?
+                        l.method = ads::Method::parse(&s(&v))
+                            .ok_or_else(|| CommandError::Failed("取扱方式は JCBA方式・東京方式".into()))?
                     }
                     "decl" => l.sun.decl_deg = n(&v).ok_or_else(bad)?,
                     "time_method" => l.sun.standard_time = s(&v).contains("標準") || s(&v) == "standard",
@@ -151,7 +152,9 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
             if !(-90.0..=90.0).contains(&l.lat) || !(-180.0..=180.0).contains(&l.lon) {
                 return fail("緯度は ±90°、経度は ±180° の範囲です");
             }
-            if !(-24.0..=24.0).contains(&l.sun.decl_deg) || !(l.sun.t0 >= 0.0 && l.sun.t0 < l.sun.t1 && l.sun.t1 <= 24.0) {
+            if !(-24.0..=24.0).contains(&l.sun.decl_deg)
+                || !(l.sun.t0 >= 0.0 && l.sun.t0 < l.sun.t1 && l.sun.t1 <= 24.0)
+            {
                 return fail("赤緯は ±24°、計算時間は 0 ≦ 開始 < 終了 ≦ 24 時の範囲です");
             }
             let msg = format!(
@@ -212,7 +215,8 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
                 }
                 l.dividers.remove(i);
             } else {
-                let (Some(x0), Some(y0), Some(x1), Some(y1)) = (num(cx, "x0"), num(cx, "y0"), num(cx, "x1"), num(cx, "y1"))
+                let (Some(x0), Some(y0), Some(x1), Some(y1)) =
+                    (num(cx, "x0"), num(cx, "y0"), num(cx, "x1"), num(cx, "y1"))
                 else {
                     return fail("x0, y0, x1, y1(分割線が通る 2 点 m)か delete(消す分割線の番号)が必要です");
                 };
@@ -245,7 +249,10 @@ pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
             ads::set_region(&mut l, i, zone, ground);
             let (z, g) = ads::attr_at(&l, {
                 let c = &ads::zone_regions(&l)[i];
-                [c.iter().map(|p| p[0]).sum::<f64>() / c.len() as f64, c.iter().map(|p| p[1]).sum::<f64>() / c.len() as f64]
+                [
+                    c.iter().map(|p| p[0]).sum::<f64>() / c.len() as f64,
+                    c.iter().map(|p| p[1]).sum::<f64>() / c.len() as f64,
+                ]
             });
             cx.set(id, l)?;
             view(format!("領域 {}: {z}・地盤面 {g:.2} m", i + 1))

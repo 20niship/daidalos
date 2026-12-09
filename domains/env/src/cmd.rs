@@ -138,7 +138,11 @@ impl Handler for Env {
                 std::fs::write(&path, &bytes).map_err(|e| CommandError::Failed(format!("{path}: {e}")))?;
                 Ok(json!({"message": format!("日影図を {path} に出力({} KB)", bytes.len() / 1024), "path": path}))
             }
-            c if c.starts_with("env.lot.") || c == "env.ads.book" || c.starts_with("env.block.") || c == "env.skyrate" => {
+            c if c.starts_with("env.lot.")
+                || c == "env.ads.book"
+                || c.starts_with("env.block.")
+                || c == "env.skyrate" =>
+            {
                 crate::ads_cmd::call(c, cx)
             }
             _ => Err(CommandError::NotImplemented(command.into())),

@@ -29,7 +29,11 @@ impl Default for SunCond {
 impl SunCond {
     /// 計算時刻 `t`(時刻法の時刻)の太陽の方向。均時差は無視する(ponytail: 日影規制の通常の精度では 15 分以内)
     pub fn dir(&self, lat: f64, lon: f64, t: f64) -> [f64; 3] {
-        let solar = if self.standard_time { t + (lon - 135.0) / 15.0 } else { t };
+        let solar = if self.standard_time {
+            t + (lon - 135.0) / 15.0
+        } else {
+            t
+        };
         direction(lat, self.decl_deg.to_radians(), solar)
     }
 }
@@ -91,7 +95,10 @@ mod tests {
 
     #[test]
     fn 日本標準時は経度補正ぶんずらすと真太陽時と同じ位置() {
-        let c = SunCond { standard_time: true, ..SunCond::default() };
+        let c = SunCond {
+            standard_time: true,
+            ..SunCond::default()
+        };
         let a = c.dir(35.68, 139.77, 12.0 - (139.77 - 135.0) / 15.0);
         let b = SunCond::default().dir(35.68, 139.77, 12.0);
         assert!((a[0] - b[0]).abs() < 1e-9 && (a[2] - b[2]).abs() < 1e-9);

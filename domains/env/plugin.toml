@@ -658,6 +658,7 @@ title = "分割線を引く / 消す"
 yomi = "ぶんかつせん"
 group = "与条件"
 workspaces = ["env"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "x0"

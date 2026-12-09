@@ -24,6 +24,29 @@ use serde::{Deserialize, Serialize};
 
 pub const PLUGIN: &str = "dd.env";
 
+/// 形状(3D のアイソメ表示)の入力になる component
+pub const GEOM_INPUTS: [&str; 2] = ["Block", "Lot"];
+
+/// 建物ブロックは柱(下面〜上面)、敷地は薄い板。中空ブロックは形を作らない
+pub fn spec(doc: &Document, id: ElementId) -> Option<daidalos_geom::Spec> {
+    if let Some(b) = doc.get::<ads::Block>(id) {
+        let (base, top) = (b.base, b.height());
+        return (!b.hollow && b.poly.len() >= 3 && top > base).then(|| daidalos_geom::Spec::Slab {
+            outline: b.poly.clone(),
+            holes: vec![],
+            top,
+            thickness: top - base,
+        });
+    }
+    let l = doc.get::<ads::Lot>(id)?;
+    (l.boundary.len() >= 3).then(|| daidalos_geom::Spec::Slab {
+        outline: l.boundary.clone(),
+        holes: vec![],
+        top: 0.0,
+        thickness: 0.05,
+    })
+}
+
 /// 敷地と日影規制の設定。`plane_h` と `limit5`・`limit10` が 0 なら用途地域の既定を使う
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Site {

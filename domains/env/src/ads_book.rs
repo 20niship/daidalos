@@ -14,19 +14,33 @@ fn fail<T>(msg: impl Into<String>) -> Result<T, CommandError> {
 }
 
 /// 罫線つきの表のページ。`widths` は列の幅(文字 1 つ = 1 単位)、1 ページ 36 行まで
-fn table_pages(title: &str, notes: &[String], cols: &[&str], widths: &[f64], rows: &[Vec<String>]) -> Vec<(String, Drawing)> {
+fn table_pages(
+    title: &str,
+    notes: &[String],
+    cols: &[&str],
+    widths: &[f64],
+    rows: &[Vec<String>],
+) -> Vec<(String, Drawing)> {
     const PER: usize = 36;
     const LH: f64 = 2.0;
     let ink = rgb(0x10141c);
     let w: f64 = widths.iter().sum();
-    let chunks: Vec<&[Vec<String>]> = if rows.is_empty() { vec![&[]] } else { rows.chunks(PER).collect() };
+    let chunks: Vec<&[Vec<String>]> = if rows.is_empty() {
+        vec![&[]]
+    } else {
+        rows.chunks(PER).collect()
+    };
     let n = chunks.len();
     chunks
         .into_iter()
         .enumerate()
         .map(|(pi, ch)| {
             let mut d = Drawing::default();
-            let name = if n > 1 { format!("{title}({}/{n})", pi + 1) } else { title.to_string() };
+            let name = if n > 1 {
+                format!("{title}({}/{n})", pi + 1)
+            } else {
+                title.to_string()
+            };
             d.text(ink, [0.0, 3.0], 1.6, &name, Anchor::Left);
             for (i, t) in notes.iter().enumerate() {
                 d.text(ink, [0.0, 1.0 - i as f64 * 1.4], 1.0, t, Anchor::Left);
@@ -37,7 +51,13 @@ fn table_pages(title: &str, notes: &[String], cols: &[&str], widths: &[f64], row
                 d.line(None, ink, [0.0, y], [w, y], 0.05);
                 let mut x = 0.0;
                 for (c, cw) in cells.iter().zip(widths) {
-                    d.text(ink, [x + cw / 2.0, y - LH * 0.7], if head { 1.0 } else { 0.9 }, c, Anchor::Center);
+                    d.text(
+                        ink,
+                        [x + cw / 2.0, y - LH * 0.7],
+                        if head { 1.0 } else { 0.9 },
+                        c,
+                        Anchor::Center,
+                    );
                     x += cw;
                 }
             };
@@ -113,10 +133,19 @@ pub fn pages(doc: &Document) -> Result<Vec<(String, Drawing)>, String> {
     if let Some((rs, rows)) = ads::sky_all(doc) {
         let bad = rows.iter().filter(|r| !r.ok()).count();
         let notes = vec![
-            format!("用途地域 {}   取扱方式 {}   敷地面積 {:.2} m²", l.zone, l.method.label(), ads::lot_area(&l)),
+            format!(
+                "用途地域 {}   取扱方式 {}   敷地面積 {:.2} m²",
+                l.zone,
+                l.method.label(),
+                ads::lot_area(&l)
+            ),
             format!(
                 "判定: {}(計1 = システム計算、計2 = 方位積分・{}の小数処理。どちらも計画 ≧ 適合で適合)",
-                if bad == 0 { "すべて適合".to_string() } else { format!("{bad} 点が不適合") },
+                if bad == 0 {
+                    "すべて適合".to_string()
+                } else {
+                    format!("{bad} 点が不適合")
+                },
                 l.method.label()
             ),
         ];
@@ -160,7 +189,18 @@ pub fn pages(doc: &Document) -> Result<Vec<(String, Drawing)>, String> {
         out.extend(table_pages(
             "天空率算定表",
             &notes,
-            &["斜線", "境界線", "測定点", "計画 計1%", "適合 計1%", "差1", "計画 計2%", "適合 計2%", "差2", "判定"],
+            &[
+                "斜線",
+                "境界線",
+                "測定点",
+                "計画 計1%",
+                "適合 計1%",
+                "差1",
+                "計画 計2%",
+                "適合 計2%",
+                "差2",
+                "判定",
+            ],
             &[7.0, 7.0, 7.0, 11.0, 11.0, 8.0, 11.0, 11.0, 8.0, 8.0],
             &table,
         ));
@@ -178,17 +218,29 @@ pub fn pages(doc: &Document) -> Result<Vec<(String, Drawing)>, String> {
 }
 
 pub fn call(cx: &mut Exec<'_>) -> Result<Value, CommandError> {
-    let Some(path) = cx.args().get("path").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from) else {
+    let Some(path) = cx
+        .args()
+        .get("path")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+    else {
         return fail("path(出力先の PDF)が必要です");
     };
     let pages = pages(cx.doc()).map_err(CommandError::Failed)?;
     let bytes = daidalos_view::pdf::drawings_to_pdf(&pages);
     std::fs::write(&path, &bytes).map_err(|e| CommandError::Failed(format!("{path}: {e}")))?;
-    let mut msg = format!("申請図書 {} ページを {path} に出力({} KB)", pages.len(), bytes.len() / 1024);
+    let mut msg = format!(
+        "申請図書 {} ページを {path} に出力({} KB)",
+        pages.len(),
+        bytes.len() / 1024
+    );
     if let Some(dxf) = cx.args().get("dxf").and_then(Value::as_str).filter(|s| !s.is_empty()) {
         let s = daidalos_io::dxf::drawing_to_dxf(&pages[0].1, cx.doc(), 100.0);
         std::fs::write(dxf, s).map_err(|e| CommandError::Failed(format!("{dxf}: {e}")))?;
         msg += &format!("、配置図を {dxf}(DXF)に出力");
     }
-    Ok(json!({"message": msg, "path": path, "pages": pages.len(), "titles": pages.iter().map(|p| p.0.clone()).collect::<Vec<_>>()}))
+    Ok(
+        json!({"message": msg, "path": path, "pages": pages.len(), "titles": pages.iter().map(|p| p.0.clone()).collect::<Vec<_>>()}),
+    )
 }

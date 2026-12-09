@@ -253,7 +253,10 @@ fn divider_layer(d: &mut Drawing, l: &Lot, view: Bounds, u: f64) {
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let len = dx.hypot(dy).max(1e-9);
         let far = 2.0 * (view.1[0] - view.0[0]).hypot(view.1[1] - view.0[1]) + 100.0;
-        let (p, q) = ([a[0] - dx / len * far, a[1] - dy / len * far], [a[0] + dx / len * far, a[1] + dy / len * far]);
+        let (p, q) = (
+            [a[0] - dx / len * far, a[1] - dy / len * far],
+            [a[0] + dx / len * far, a[1] + dy / len * far],
+        );
         // 作図範囲の枠で切る(Liang–Barsky)
         let (mut t0, mut t1) = (0.0f64, 1.0f64);
         for (pk, qk) in [
@@ -275,12 +278,20 @@ fn divider_layer(d: &mut Drawing, l: &Lot, view: Bounds, u: f64) {
         if t0 < t1 {
             let at = |t: f64| [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
             d.dashed(None, col, at(t0), at(t1), 0.07 * u);
-            d.text(col, at(t0 + (t1 - t0) * 0.04), 0.9 * u, &format!("分割線{}", i + 1), Anchor::Left);
+            d.text(
+                col,
+                at(t0 + (t1 - t0) * 0.04),
+                0.9 * u,
+                &format!("分割線{}", i + 1),
+                Anchor::Left,
+            );
         }
     }
     for (i, c) in ads::zone_regions(l).iter().enumerate() {
         // 敷地内に入る領域だけ、番号と用途地域を敷地の中に書く
-        let cc = c.iter().fold([0.0; 2], |a, p| [a[0] + p[0] / c.len() as f64, a[1] + p[1] / c.len() as f64]);
+        let cc = c.iter().fold([0.0; 2], |a, p| {
+            [a[0] + p[0] / c.len() as f64, a[1] + p[1] / c.len() as f64]
+        });
         let (z, g) = ads::attr_at(l, cc);
         let near = l.boundary.iter().any(|p| shadow::inside(c, *p)) || shadow::inside(&l.boundary, cc);
         if near {
@@ -289,8 +300,18 @@ fn divider_layer(d: &mut Drawing, l: &Lot, view: Bounds, u: f64) {
                 .iter()
                 .filter(|p| shadow::inside(c, **p))
                 .fold(([0.0; 2], 0.0), |a, p| ([a.0[0] + p[0], a.0[1] + p[1]], a.1 + 1.0));
-            let at = if at.1 > 0.0 { [at.0[0] / at.1, at.0[1] / at.1] } else { cc };
-            d.text(col, [at[0], at[1] - 2.2 * u], 0.8 * u, &format!("領域{}: {z} 地盤{g:.1}", i + 1), Anchor::Center);
+            let at = if at.1 > 0.0 {
+                [at.0[0] / at.1, at.0[1] / at.1]
+            } else {
+                cc
+            };
+            d.text(
+                col,
+                [at[0], at[1] - 2.2 * u],
+                0.8 * u,
+                &format!("領域{}: {z} 地盤{g:.1}", i + 1),
+                Anchor::Center,
+            );
         }
     }
 }
@@ -381,13 +402,28 @@ pub fn tables(doc: &Document) -> Vec<Value> {
     let sun = cond.sun;
     let rows = [
         ("赤緯 °(冬至 -23.43、春秋分 0)", "decl", format!("{:.2}", sun.decl_deg)),
-        ("時刻法", "time_method", (if sun.standard_time { "日本標準時" } else { "真太陽時" }).to_string()),
+        (
+            "時刻法",
+            "time_method",
+            (if sun.standard_time {
+                "日本標準時"
+            } else {
+                "真太陽時"
+            })
+            .to_string(),
+        ),
         ("計算開始 時", "t0", format!("{:.2}", sun.t0)),
         ("計算終了 時", "t1", format!("{:.2}", sun.t1)),
     ];
     let row_choices: Vec<Vec<String>> = rows
         .iter()
-        .map(|r| if r.1 == "time_method" { strs(&["真太陽時", "日本標準時"]) } else { vec![] })
+        .map(|r| {
+            if r.1 == "time_method" {
+                strs(&["真太陽時", "日本標準時"])
+            } else {
+                vec![]
+            }
+        })
         .collect();
     out.push(json!({"type": "section", "title": "日照条件", "children": [{
         "type": "table", "columns": ["項目", "値"],
@@ -429,8 +465,10 @@ pub fn tables(doc: &Document) -> Vec<Value> {
                     ]
                 })
                 .collect();
-            out.push(json!({"type": "section", "title": "分割線(消すには「分割線を消す」)", "children": [{
-                "type": "table", "columns": ["No", "通る点 1", "通る点 2"], "rows": rows}]}));
+            out.push(
+                json!({"type": "section", "title": "分割線(消すには「分割線を消す」)", "children": [{
+                "type": "table", "columns": ["No", "通る点 1", "通る点 2"], "rows": rows}]}),
+            );
         }
     }
     if let Some(l) = &l {

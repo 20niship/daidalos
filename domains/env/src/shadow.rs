@@ -312,7 +312,12 @@ pub fn isochrone_zoned(site: &Site, b: &Building, bs: &[Building], zones: &[Zone
     };
     let n = nx * ny;
     let info: Vec<(Reg, bool, f64)> = (0..n)
-        .map(|i| at([origin[0] + ((i % nx) as f64 + 0.5) * cell, origin[1] + ((i / nx) as f64 + 0.5) * cell]))
+        .map(|i| {
+            at([
+                origin[0] + ((i % nx) as f64 + 0.5) * cell,
+                origin[1] + ((i / nx) as f64 + 0.5) * cell,
+            ])
+        })
         .collect();
     // 測定面の高さごとに日影時間の格子を作り、格子ごとに自分の測定面のものを取る
     let mut planes: Vec<f64> = Vec::new();
@@ -514,7 +519,12 @@ mod tests {
         s.sun.t0 = 10.0;
         s.sun.t1 = 14.0;
         let part = isochrone(&s, &rect(), 2.0);
-        assert!(full.max5 > 4.0 && part.max5 <= 4.0 + 1e-3, "{} {}", full.max5, part.max5);
+        assert!(
+            full.max5 > 4.0 && part.max5 <= 4.0 + 1e-3,
+            "{} {}",
+            full.max5,
+            part.max5
+        );
     }
 
     #[test]

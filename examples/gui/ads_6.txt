@@ -1,0 +1,9 @@
+# ADS 風の工程(第2版) 3/3: ブロックを下げて適合に直し、申請図書 PDF と平面+アイソメの 2 分割表示(ads_5 の続き)
+cmd env.block.set {"block":2,"field":"top","value":"6"}
+cmd env.block.set {"block":2,"field":"base","value":"0"}
+cmd env.skyrate
+open env.ads.book
+fill path /tmp/ads_book.pdf
+fill dxf /tmp/ads_book.dxf
+submit
+cmd view.tile

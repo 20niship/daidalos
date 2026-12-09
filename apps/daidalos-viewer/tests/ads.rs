@@ -143,24 +143,33 @@ fn 隣地と北側の斜線の天空率_日照条件_分割線_申請図書ま�
     a.event(Input::Key("Esc".into()));
     a.run_line("cmd env.skyrate").unwrap();
     let (rs, rows) = daidalos_env::ads::sky_all(&a.doc).unwrap();
-    assert!(rs.iter().any(|r| r.kind == daidalos_env::ads::SlantKind::North), "北側斜線の領域");
+    assert!(
+        rs.iter().any(|r| r.kind == daidalos_env::ads::SlantKind::North),
+        "北側斜線の領域"
+    );
     assert!(rs.iter().all(|r| r.kind != daidalos_env::ads::SlantKind::Neighbor));
     assert!(rows.iter().all(|r| r.ok()), "{rows:?}");
     // 北の境界線ぎわまで 12 m の箱にすると北側斜線を超えて不適合
-    a.run_line(r#"cmd env.block.set {"block":1,"field":"top","value":"12"}"#).unwrap();
-    a.run_line(r#"cmd env.block.set {"block":1,"field":"roof_slope","value":"0"}"#).unwrap();
-    a.run_line("cmd env.block.rect {\"x0\":1,\"y0\":10,\"x1\":9,\"y1\":19.5,\"top\":12}").unwrap();
+    a.run_line(r#"cmd env.block.set {"block":1,"field":"top","value":"12"}"#)
+        .unwrap();
+    a.run_line(r#"cmd env.block.set {"block":1,"field":"roof_slope","value":"0"}"#)
+        .unwrap();
+    a.run_line("cmd env.block.rect {\"x0\":1,\"y0\":10,\"x1\":9,\"y1\":19.5,\"top\":12}")
+        .unwrap();
     a.run_line("cmd env.skyrate").unwrap();
     let (_, rows) = daidalos_env::ads::sky_all(&a.doc).unwrap();
     assert!(rows.iter().any(|r| r.kind == "北側" && !r.ok()), "{rows:?}");
     // 日照条件(赤緯・時刻法・時間範囲)と、分割線・領域の用途地域・地盤面
-    a.run_line(r#"cmd env.lot.set {"decl":0,"time_method":"日本標準時","t0":9,"t1":15}"#).unwrap();
+    a.run_line(r#"cmd env.lot.set {"decl":0,"time_method":"日本標準時","t0":9,"t1":15}"#)
+        .unwrap();
     let l = lot(&a);
     assert!(l.sun.standard_time && l.sun.decl_deg == 0.0 && (l.sun.t0, l.sun.t1) == (9.0, 15.0));
     assert!(a.run_line(r#"cmd env.lot.set {"t0":20}"#).is_err(), "範囲外は拒否");
-    a.run_line(r#"cmd env.lot.divide {"x0":5,"y0":0,"x1":5,"y1":1}"#).unwrap();
+    a.run_line(r#"cmd env.lot.divide {"x0":5,"y0":0,"x1":5,"y1":1}"#)
+        .unwrap();
     assert_eq!(daidalos_env::ads::zone_regions(&lot(&a)).len(), 2);
-    a.run_line(r#"cmd env.lot.region {"region":1,"zone":"商業地域","ground":1.0}"#).unwrap();
+    a.run_line(r#"cmd env.lot.region {"region":1,"zone":"商業地域","ground":1.0}"#)
+        .unwrap();
     assert!(lot(&a).attrs.len() == 1);
     // 領域ごとの日影規制が計算に入る
     assert!(daidalos_env::analysis(&a.doc).is_some());
