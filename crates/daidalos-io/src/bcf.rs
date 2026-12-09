@@ -58,11 +58,21 @@ pub fn new_guid(seed: u64) -> String {
     let h = (t as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ seed.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     let g = (t >> 32) as u64 ^ seed.rotate_left(17);
     let s = format!("{h:016x}{g:016x}");
-    format!("{}-{}-{}-{}-{}", &s[0..8], &s[8..12], &s[12..16], &s[16..20], &s[20..32])
+    format!(
+        "{}-{}-{}-{}-{}",
+        &s[0..8],
+        &s[8..12],
+        &s[12..16],
+        &s[16..20],
+        &s[20..32]
+    )
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn markup(i: &Issue) -> String {
@@ -102,9 +112,17 @@ fn markup(i: &Issue) -> String {
 
 fn viewpoint_xml(v: &Viewpoint) -> String {
     let (e, d) = v.eye_dir();
-    let up = [-v.pitch.sin() * v.yaw.cos(), -v.pitch.sin() * v.yaw.sin(), v.pitch.cos()];
+    let up = [
+        -v.pitch.sin() * v.yaw.cos(),
+        -v.pitch.sin() * v.yaw.sin(),
+        v.pitch.cos(),
+    ];
     let p = |t: &str, a: [f64; 3]| format!("<{t}><X>{}</X><Y>{}</Y><Z>{}</Z></{t}>", a[0], a[1], a[2]);
-    let cam = if v.ortho { "OrthogonalCamera" } else { "PerspectiveCamera" };
+    let cam = if v.ortho {
+        "OrthogonalCamera"
+    } else {
+        "PerspectiveCamera"
+    };
     let zoom = if v.ortho {
         format!("<ViewToWorldScale>{}</ViewToWorldScale>", v.distance)
     } else {
@@ -183,7 +201,7 @@ fn parse_viewpoint(x: &str) -> Option<Viewpoint> {
     Some(Viewpoint {
         target: std::array::from_fn(|k| e[k] + 10.0 * d[k]),
         yaw: (-d[1]).atan2(-d[0]),
-        pitch: d[2].asin() * -1.0,
+        pitch: -d[2].asin(),
         distance: 10.0,
         ortho: child(r, "OrthogonalCamera").is_some(),
     })
@@ -202,7 +220,9 @@ pub fn read_bcf(path: &str) -> Result<Vec<Issue>, String> {
     for n in names.iter().filter(|n| n.ends_with("markup.bcf")) {
         let Some(x) = read(n) else { continue };
         let doc = roxmltree::Document::parse(&x).map_err(|e| format!("{n}: {e}"))?;
-        let Some(t) = child(doc.root_element(), "Topic") else { continue };
+        let Some(t) = child(doc.root_element(), "Topic") else {
+            continue;
+        };
         let mut i = Issue {
             guid: t.attribute("Guid").unwrap_or("").into(),
             status: t.attribute("TopicStatus").unwrap_or("Open").into(),

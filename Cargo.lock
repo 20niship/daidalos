@@ -1611,6 +1611,7 @@ dependencies = [
  "daidalos-elec",
  "daidalos-env",
  "daidalos-factory",
+ "daidalos-geom",
  "daidalos-io",
  "daidalos-job",
  "daidalos-mech",

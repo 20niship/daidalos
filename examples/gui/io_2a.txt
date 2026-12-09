@@ -1,0 +1,26 @@
+# 点群取込 → 計測(距離・角度・面積、点群へスナップ)→ 課題作成 → BCF 書出
+# 素材: ~/Desktop/programs/daidalos-shots/io/room.ply
+io drop /home/owner/Desktop/programs/daidalos-shots/io/room.ply
+io go
+io close
+iss open measure
+iss mode dist
+iss click 0.1 0.1
+iss click 7.9 0.1
+iss mode angle
+iss click 7.9 0.1
+iss click 0.1 0.1
+iss click 0.1 5.0
+iss mode area
+iss click 0.1 0.1
+iss click 7.9 0.1
+iss click 7.9 5.0
+iss click 0.1 5.0
+iss finish
+iss open issues
+iss new 北壁の寸法確認
+iss assignee 山田
+iss desc 計測結果を添付。壁位置の施工誤差を確認すること
+iss comment 現地で再計測する
+iss status In Progress
+iss export /home/owner/Desktop/programs/daidalos-shots/io/issues.bcf
