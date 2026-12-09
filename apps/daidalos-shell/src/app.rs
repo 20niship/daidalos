@@ -83,6 +83,8 @@ pub(crate) struct Shell {
     pub ws_id: String,
     pub side: Option<SideTab>,
     pub ctx_tab: bool,
+    /// 今出しているツールのコンテキストタブの名前
+    pub tool_ctx_name: Option<String>,
     pub palette: Option<PaletteState>,
     pub dialog: Option<crate::argdialog::ArgDialog>,
     /// 「図面で指定」の間、隠しているダイアログ(取れたら戻す)と、その引数の添字
@@ -213,6 +215,7 @@ impl Shell {
             side: Some(first.panel),
             wss,
             ctx_tab: false,
+            tool_ctx_name: None,
             palette: None,
             dialog: None,
             dialog_hidden: None,
@@ -306,6 +309,10 @@ impl Shell {
         } else {
             id
         };
+        if id.starts_with("tool.") {
+            self.app.tool_action(id);
+            return;
+        }
         if !self.open_dialog(id, None) {
             self.run_args(id, serde_json::Value::Null);
         }
@@ -605,6 +612,18 @@ impl eframe::App for Shell {
         self.rb = prof("ribbon_build", || {
             crate::ribbon::build(self.app.host(), &cx, &implemented)
         });
+
+        // ツール中は「配置 | 壁」などのコンテキストタブを出す(始めたときに開く)
+        let tool_ctx = self.app.tool_context();
+        if let Some((title, items)) = &tool_ctx {
+            if self.tool_ctx_name.as_deref() != Some(title) {
+                self.ctx_tab = true;
+            }
+            self.rb.context = Some((title.clone(), crate::ribbon::tool_groups(items)));
+        } else if self.tool_ctx_name.is_some() {
+            self.ctx_tab = false;
+        }
+        self.tool_ctx_name = tool_ctx.map(|c| c.0);
 
         prof("title+tabs", || {
             self.title_bar(ui, &t);

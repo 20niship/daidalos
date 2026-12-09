@@ -1,0 +1,6 @@
+# 複写を確定し、オフセットで壁 2 を内側へ
+wclick 0 -3
+key Esc
+cmd arch.offset
+wclick 8 3
+whover 6 3

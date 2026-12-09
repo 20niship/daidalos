@@ -70,6 +70,31 @@ fn groups(cmds: Vec<(String, &Command)>, cx: &Context, implemented: &dyn Fn(&str
         .collect()
 }
 
+/// ツールのコンテキストタブの中身。`items` は (グループ, ID, 名前)
+pub fn tool_groups(items: &[(&str, &str, &str)]) -> Vec<Group> {
+    let mut out: Vec<Group> = Vec::new();
+    for (g, id, title) in items {
+        let b = Button {
+            id: (*id).into(),
+            title: (*title).into(),
+            icon: None,
+            large: true,
+            tier: Tier::Native,
+            disabled: None,
+            implemented: true,
+            key: None,
+        };
+        match out.iter_mut().find(|x| x.name == *g) {
+            Some(x) => x.buttons.push(b),
+            None => out.push(Group {
+                name: (*g).into(),
+                buttons: vec![b],
+            }),
+        }
+    }
+    out
+}
+
 pub fn build(host: &Host, cx: &Context, implemented: &dyn Fn(&str) -> bool) -> Ribbon {
     let ws = cx.workspace.as_str();
     let reg = host.registry();
@@ -168,7 +193,7 @@ mod tests {
             .groups
             .iter()
             .flat_map(|g| &g.buttons)
-            .find(|b| b.id == "arch.door")
+            .find(|b| b.id == "arch.finish")
             .unwrap();
         assert!(
             b.disabled.as_deref().is_some_and(|s| s.contains("壁")),
@@ -180,7 +205,7 @@ mod tests {
             .groups
             .iter()
             .flat_map(|g| &g.buttons)
-            .find(|b| b.id == "arch.door")
+            .find(|b| b.id == "arch.finish")
             .unwrap();
         assert_eq!(b.disabled, None);
     }

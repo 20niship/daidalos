@@ -402,12 +402,12 @@ impl Shell {
                         body(st::F_BODY),
                         t.mute.color(),
                     );
-                } else if let Some(cmd) = self.app.tool_command() {
+                } else if let Some(cmd) = self.app.tool_command().map(String::from) {
                     let args: Vec<_> = self
                         .app
                         .host()
                         .registry()
-                        .get(cmd)
+                        .get(&cmd)
                         .map(|c| c.args_schema.0.iter().filter(|a| a.option).cloned().collect())
                         .unwrap_or_default();
                     let cands: Vec<Vec<String>> = args

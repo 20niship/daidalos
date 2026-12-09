@@ -1,0 +1,7 @@
+# Revit 風の作図: 壁ツール(ホバー中)。コンテキストタブ「配置 | 壁」・オプションバー・スナップ記号・長さの表示
+new arch
+cmd arch.wall
+wclick 0 0
+wclick 8 0
+wclick 8 6
+whover 0.05 6.05

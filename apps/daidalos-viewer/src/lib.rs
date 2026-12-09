@@ -1,10 +1,13 @@
 //! ビューアの状態機械。窓(winit)からもスクリプトからも同じ [`Input`] を [`App::event`] に入れて動かす。
 
+pub mod decl;
 pub mod domains;
 pub mod large;
+mod modify;
 mod plugins;
 pub mod sample;
 pub mod script;
+pub mod tempdim;
 
 pub use plugins::IMPLEMENTED;
 
@@ -218,7 +221,17 @@ pub struct App {
     pub marquee: Option<([f64; 2], [f64; 2])>,
     /// 「図面で指定」の結果。`Some(Some(文字列))` は取れた値、`Some(None)` は取消
     pub pick_result: Option<Option<String>>,
+    /// 一時寸法の値を編集中(0 = 壁の始点側、1 = 終点側、入力中の文字列)
+    pub dim_edit: Option<(usize, String)>,
+    dim_providers: Vec<Box<dyn tempdim::TempDimProvider>>,
+    /// 組み込み・テスト用の追加宣言(種類は "tools"・"snaps"・"temp_dims")。プラグインの宣言に足して使う
+    pub extra_decls: Vec<(&'static str, toml::Table)>,
+    /// Tab で切り替えているスナップ候補の番号(カーソルが動くと 0 に戻る)
+    snap_cycle: usize,
 }
+
+/// コンテキストタブのボタン(グループ・ID・名前)
+pub type ToolAction = (&'static str, &'static str, &'static str);
 
 /// 平面図の作図ツール。クリックで点を取り、コマンドに引数として渡す
 #[derive(Clone, Debug, PartialEq)]
@@ -233,6 +246,25 @@ pub struct Tool {
     /// ダイナミック入力: 長さ・角度(度)の入力文字列と、入力中の欄(0 = 長さ、1 = 角度)
     pub input: [String; 2],
     pub field: usize,
+    /// ドア・窓: ホバー中の壁の名前と、壁の始点から開口の中心までの距離
+    pub opening: Option<(String, f64)>,
+    /// 修正ツール: 拾った壁の名前とクリックした点
+    pub picks: Vec<(String, [f64; 2])>,
+}
+
+impl Tool {
+    fn new(kind: ToolKind) -> Tool {
+        Tool {
+            kind,
+            from: None,
+            hover: None,
+            pts: Vec::new(),
+            input: Default::default(),
+            field: 0,
+            opening: None,
+            picks: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -243,6 +275,16 @@ pub enum ToolKind {
     Place(String),
     /// 引数ダイアログの「図面で指定」。モードは `point`・`point3d`・`polyline`・`rect`・`element`
     Pick(String),
+    /// `arch.door` / `arch.opening`: 壁にホバーしてクリックで配置(種類は `Door`・`Window`・`Shutter`・`Void`)
+    Opening(String),
+    /// 修正ツール(`core.move`・`core.copy`・`core.rotate`・`core.mirror`・`core.array`・`arch.offset`・`arch.align`・`arch.trim`)
+    Modify(String),
+    /// `arch.grid`: 2 点クリックで通り芯(本数・間隔はオプションバーで一括作成)
+    Grid,
+    /// `plugin.toml` の `[[contributes.tools]]` で宣言したツール(コマンド ID)
+    Points(String),
+    /// `arch.level`: クリックするたびに階高ぶん上のレベルを作る(階高・層数はオプションバー)
+    Level,
 }
 
 impl App {
@@ -321,6 +363,10 @@ impl App {
             render,
             render_ver: 0,
             pick_result: None,
+            dim_edit: None,
+            dim_providers: vec![Box::new(tempdim::ArchDims)],
+            extra_decls: Vec::new(),
+            snap_cycle: 0,
             marquee: None,
             tool_opts: Default::default(),
             snap_on: true,
@@ -673,6 +719,9 @@ impl App {
                 self.mouse.dragged = false;
             }
             Input::Move(x, y) => {
+                if self.mouse.last != [x, y] {
+                    self.snap_cycle = 0;
+                }
                 let (dx, dy) = (x - self.mouse.last[0], y - self.mouse.last[1]);
                 self.mouse.last = [x, y];
                 self.tool_hover([x, y]);
@@ -732,6 +781,8 @@ impl App {
                 }
                 if click && b == Button::Left {
                     self.click([x, y]);
+                } else if click && b == Button::Right && self.tool.is_some() {
+                    self.key("Esc");
                 }
             }
             Input::Wheel(x, y, steps) => {
@@ -856,6 +907,9 @@ impl App {
             } else {
                 self.status = "作図は平面図の上でクリックしてください(Esc で終了)".into();
             }
+            return;
+        }
+        if self.click_dim(p) {
             return;
         }
         let (_, r2) = self.rects();
@@ -986,18 +1040,40 @@ impl App {
                 .map(|l| ([l.start[0], l.start[1]], [l.end[0], l.end[1]]))
                 .filter(|l| (l.0[0] - l.1[0]).hypot(l.0[1] - l.1[1]) > 1e-9),
         );
+        lines.extend(decl::snap_lines(&self.doc, &self.decls("snaps")));
         let mut o = self.snap_opts;
         o.ortho |= self.mouse.shift;
+        if self.snap_cycle > 0 {
+            let c = daidalos_arch::snap_candidates(prev, &[], &lines, w, 0.3);
+            if !c.is_empty() {
+                return c[self.snap_cycle % c.len()];
+            }
+        }
         daidalos_arch::snap_with(prev, &[], &lines, w, 0.3, &o)
+    }
+
+    /// スナップの線(壁・通り芯・`Line`)と端点。整列の破線とプレビューに使う
+    fn snap_ends(&self) -> Vec<[f64; 2]> {
+        let mut v: Vec<_> = daidalos_arch::walls(&self.doc)
+            .iter()
+            .flat_map(|x| [x.1.start, x.1.end])
+            .collect();
+        v.extend(
+            daidalos_arch::grid_lines(&self.doc)
+                .into_iter()
+                .flat_map(|l| [l.0, l.1]),
+        );
+        v
     }
 
     /// ダイナミック入力。始点を取った後の数字キーで長さ(Tab で角度)を入れ、Enter でその点を取る。処理したら真
     fn dynamic_input(&mut self, k: &str) -> bool {
         let Some(t) = &mut self.tool else { return false };
         let start = match t.kind {
-            ToolKind::Wall => t.from,
+            ToolKind::Wall | ToolKind::Grid | ToolKind::Modify(_) => t.from,
+            ToolKind::Points(_) => t.pts.last().copied(),
             ToolKind::Pick(_) => t.pts.last().copied(),
-            ToolKind::Place(_) => None,
+            ToolKind::Place(_) | ToolKind::Opening(_) | ToolKind::Level => None,
         };
         let Some(from) = start else { return false };
         let f = t.field;
@@ -1032,12 +1108,184 @@ impl App {
     }
 
     /// 今の作図ツールが使うコマンド(オプションバーの引数の取り先)
-    pub fn tool_command(&self) -> Option<&'static str> {
-        match self.tool.as_ref()?.kind {
+    pub fn tool_command(&self) -> Option<&str> {
+        match &self.tool.as_ref()?.kind {
             ToolKind::Wall => Some("arch.wall"),
             ToolKind::Place(_) => Some("fac.place"),
             ToolKind::Pick(_) => None,
+            ToolKind::Opening(k) if k == "Door" => Some("arch.door"),
+            ToolKind::Opening(_) => Some("arch.opening"),
+            ToolKind::Points(id) => Some(id),
+            ToolKind::Grid => Some("arch.grid"),
+            ToolKind::Level => Some("arch.level"),
+            ToolKind::Modify(id) => modify::TOOLS.iter().find(|t| t.0 == id).map(|t| t.0),
         }
+    }
+
+    /// 作図・修正ツール中に出るコンテキストタブ(`配置 | 壁` など)の名前と、そこに並べる操作(グループ・ID・名前)。
+    /// ID が `tool.` で始まるものは `App::tool_action` が処理する
+    pub fn tool_context(&self) -> Option<(String, Vec<ToolAction>)> {
+        let t = self.tool.as_ref()?;
+        let name = match &t.kind {
+            ToolKind::Pick(_) => return None,
+            ToolKind::Wall => "配置 | 壁".to_string(),
+            ToolKind::Place(c) => format!("配置 | {c}"),
+            ToolKind::Opening(k) => format!("配置 | {}", if k == "Door" { "ドア" } else { "窓" }),
+            ToolKind::Modify(id) => format!("修正 | {}", modify::label(id)),
+            ToolKind::Points(id) => format!("配置 | {}", self.command_title(id)),
+            ToolKind::Grid => "配置 | 通り芯".to_string(),
+            ToolKind::Level => "配置 | レベル".to_string(),
+        };
+        Some((
+            name,
+            vec![
+                ("ツール", "tool.end", "ツールを終了(Esc)"),
+                ("スナップ", "tool.snap", "スナップ入切(F3)"),
+                ("スナップ", "tool.ortho", "直交(F8)"),
+            ],
+        ))
+    }
+
+    /// `tool.*` の操作(コンテキストタブのボタン)
+    pub fn tool_action(&mut self, id: &str) {
+        match id {
+            "tool.end" => self.key("Esc"),
+            "tool.snap" => self.key("F3"),
+            "tool.ortho" => self.key("F8"),
+            _ => {}
+        }
+    }
+
+    /// 開口の既定の幅(オプションバーの値があればそれ)
+    fn opening_width(&self, kind: &str) -> f64 {
+        self.tool_opts
+            .get("width")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(match kind {
+                "Door" => 0.9,
+                "Shutter" => 4.0,
+                "Void" => 1.0,
+                _ => 1.8,
+            })
+    }
+
+    /// 点 `w` に近い壁と、そこに置く開口の中心の位置(壁の始点から、1 cm 刻み)
+    fn opening_hover(&self, w: [f64; 2], kind: &str) -> Option<(String, f64)> {
+        let width = self.opening_width(kind);
+        daidalos_arch::walls(&self.doc)
+            .into_iter()
+            .filter_map(|(id, d)| {
+                let l = d.length();
+                let (ux, uy) = ((d.end[0] - d.start[0]) / l, (d.end[1] - d.start[1]) / l);
+                let s = (w[0] - d.start[0]) * ux + (w[1] - d.start[1]) * uy;
+                let dist = ((w[0] - d.start[0]) * -uy + (w[1] - d.start[1]) * ux).abs();
+                (l >= width && dist <= d.thickness / 2.0 + 0.3 && (-0.3..=l + 0.3).contains(&s)).then(|| {
+                    let off = ((s.clamp(width / 2.0, l - width / 2.0)) * 100.0).round() / 100.0;
+                    (dist, id, off)
+                })
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .and_then(|(_, id, off)| Some((self.doc.get::<Name>(id)?.0.clone(), off)))
+    }
+
+    /// 他のドメインの一時寸法を登録する(`tempdim::TempDimProvider`)
+    pub fn add_dim_provider(&mut self, p: Box<dyn tempdim::TempDimProvider>) {
+        self.dim_providers.push(p);
+    }
+
+    /// 今の選択の一時寸法(ツール中は出さない)
+    pub fn temp_dims(&self) -> Vec<tempdim::TempDim> {
+        if self.tool.is_some() {
+            return Vec::new();
+        }
+        self.dim_providers
+            .iter()
+            .flat_map(|p| p.dims(&self.doc, &self.view.selection))
+            .chain(decl::decl_dims(
+                &self.doc,
+                &self.view.selection,
+                &self.decls("temp_dims"),
+            ))
+            .collect()
+    }
+
+    /// 一時寸法(選択した要素、またはドア・窓ツールのホバー候補)の線・値の文字。平面図の座標
+    fn temp_dim_items(&self) -> Vec<daidalos_view::Item> {
+        let mut d = Drawing::default();
+        let hover = self.tool.as_ref().and_then(|t| match (&t.kind, &t.opening) {
+            (ToolKind::Opening(k), Some((h, off))) => {
+                let w = *self.doc.get::<daidalos_arch::WallDef>(self.element(h)?)?;
+                let width = self.opening_width(k);
+                Some(
+                    tempdim::ArchDims::opening_dims(&w, *off, width)
+                        .into_iter()
+                        .collect::<Vec<_>>(),
+                )
+            }
+            _ => None,
+        });
+        let dims: Vec<_> = hover.unwrap_or_else(|| self.temp_dims().iter().map(|t| (t.a, t.b, t.value)).collect());
+        let mm = SCALE / 1000.0;
+        let col = [0.1, 0.45, 0.75, 1.0];
+        for (i, (a, b, v)) in dims.into_iter().enumerate() {
+            d.line(None, col, a, b, 0.25 * mm);
+            for p in [a, b] {
+                d.circle(None, col, p, 0.8 * mm, 0.25 * mm);
+            }
+            let txt = match &self.dim_edit {
+                Some((side, t)) if *side == i => format!("{t}|"),
+                _ => format!("{v:.2}"),
+            };
+            d.text(
+                col,
+                [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0],
+                3.0 * mm,
+                &txt,
+                Anchor::Center,
+            );
+        }
+        d.items
+    }
+
+    /// 一時寸法の値をクリックしたか(画面の位置)。当たったら編集を始める
+    fn click_dim(&mut self, p: [f64; 2]) -> bool {
+        for (i, t) in self.temp_dims().into_iter().enumerate() {
+            let m = [(t.a[0] + t.b[0]) / 2.0, (t.a[1] + t.b[1]) / 2.0];
+            if self
+                .plan_px(m)
+                .is_some_and(|q| (q[0] - p[0]).hypot(q[1] - p[1]) <= 16.0)
+            {
+                self.dim_edit = Some((i, String::new()));
+                self.status = "一時寸法: 数値(m)を入力して Enter、Esc で取消".into();
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 一時寸法の編集中のキー。処理したら真
+    fn dim_key(&mut self, k: &str) -> bool {
+        let Some((i, txt)) = self.dim_edit.as_mut() else {
+            return false;
+        };
+        match k {
+            "Esc" => self.dim_edit = None,
+            "Backspace" => {
+                txt.pop();
+            }
+            "Enter" | "Return" => {
+                let (i, v) = (*i, txt.parse::<f64>());
+                self.dim_edit = None;
+                let (Ok(v), Some(d)) = (v, self.temp_dims().into_iter().nth(i)) else {
+                    self.status = "数値で入れてください".into();
+                    return true;
+                };
+                self.command_args(&d.command, d.apply(v));
+            }
+            _ if k.len() == 1 && k.chars().all(|c| c.is_ascii_digit() || c == '.') => txt.push_str(k),
+            _ => return false,
+        }
+        true
     }
 
     /// 自動ルーティングの経路案を比べる。高さの範囲を変えて `mep.route` を試し(結果は Undo で戻す)、追加される長さを表にする。
@@ -1179,14 +1427,7 @@ impl App {
     /// 引数ダイアログの「図面で指定」を始める。結果は `pick_result` に出る
     pub fn start_pick(&mut self, mode: &str) {
         self.pick_result = None;
-        self.tool = Some(Tool {
-            kind: ToolKind::Pick(mode.into()),
-            from: None,
-            hover: None,
-            pts: Vec::new(),
-            input: Default::default(),
-            field: 0,
-        });
+        self.tool = Some(Tool::new(ToolKind::Pick(mode.into())));
         // 図面の座標でクリックを受けるので、専用の図面(線形・縦断など)から通常の平面図に戻す
         if self.sheet_kind.take().is_some() {
             self.invalidate_plan();
@@ -1221,8 +1462,26 @@ impl App {
         let (w, from, wall) = (
             self.world_at(p),
             t.pts.last().copied().or(t.from),
-            matches!(t.kind, ToolKind::Wall | ToolKind::Pick(_)),
+            matches!(
+                t.kind,
+                ToolKind::Wall | ToolKind::Grid | ToolKind::Pick(_) | ToolKind::Modify(_) | ToolKind::Points(_)
+            ),
         );
+        if let ToolKind::Opening(k) = &t.kind {
+            let op = w.and_then(|w| self.opening_hover(w, k));
+            let hv = op.as_ref().and_then(|(h, _)| {
+                let d = self.doc.get::<daidalos_arch::WallDef>(self.element(h)?)?;
+                Some(daidalos_arch::Snap {
+                    point: d.at(op.as_ref()?.1),
+                    kind: daidalos_arch::SnapKind::Line,
+                })
+            });
+            if let Some(t) = &mut self.tool {
+                t.opening = op;
+                t.hover = hv;
+            }
+            return;
+        }
         let hover = w.map(|w| {
             if wall {
                 self.snap_at(w, from)
@@ -1257,6 +1516,60 @@ impl App {
                         args.insert("snap".into(), serde_json::json!(false));
                         self.command_args("arch.wall", serde_json::Value::Object(args));
                         self.tool.as_mut().expect("ある").from = Some(s.point);
+                    }
+                }
+            }
+            ToolKind::Opening(k) => {
+                let Some((host, off)) = self.opening_hover(w, &k) else {
+                    self.status = "開口は壁の上でクリックしてください".into();
+                    return;
+                };
+                let mut args = self.tool_opts.clone();
+                args.insert("host".into(), serde_json::json!(host));
+                args.insert("offset".into(), serde_json::json!(off));
+                args.insert("kind".into(), serde_json::json!(k));
+                let cmd = if k == "Door" { "arch.door" } else { "arch.opening" };
+                self.command_args(cmd, serde_json::Value::Object(args));
+                // 置いたものを選ぶ(一時寸法が出る)。ツールは連続して使える
+                let last = self
+                    .doc
+                    .query::<(&ElementId, &daidalos_arch::OpeningDef)>()
+                    .iter()
+                    .map(|x| *x.0)
+                    .max();
+                if let (Some(id), None) = (last, &self.last_error) {
+                    self.view.selection = vec![id];
+                    self.note_selection();
+                }
+            }
+            ToolKind::Modify(id) => self.modify_click(&id, w),
+            ToolKind::Points(id) => {
+                let s = self.snap_at(w, t.pts.last().copied());
+                self.points_click(&id, s.point);
+            }
+            ToolKind::Level => {
+                // 名前と高さを渡す(省略するとコマンドの呼び出しがまたツールを始めてしまう)。2 層目以降はコマンドが積む
+                let ls = daidalos_arch::levels(&self.doc);
+                let h = self.tool_opts.get("height").and_then(|v| v.as_f64()).unwrap_or(3.0);
+                let mut args = self.tool_opts.clone();
+                args.insert("name".into(), serde_json::json!(format!("{}FL", ls.len() + 1)));
+                args.insert("z".into(), serde_json::json!(ls.last().map_or(0.0, |l| l.2) + h));
+                self.command_args("arch.level", serde_json::Value::Object(args));
+            }
+            ToolKind::Grid => {
+                let s = self.snap_at(w, t.from);
+                match t.from {
+                    None => {
+                        self.tool.as_mut().expect("ある").from = Some(s.point);
+                        self.status = "通り芯: 終点をクリック(本数・間隔はオプションバー)".into();
+                    }
+                    Some(a) => {
+                        let mut args = self.tool_opts.clone();
+                        for (k, v) in [("x0", a[0]), ("y0", a[1]), ("x1", s.point[0]), ("y1", s.point[1])] {
+                            args.insert(k.into(), serde_json::json!(v));
+                        }
+                        self.command_args("arch.grid", serde_json::Value::Object(args));
+                        self.tool.as_mut().expect("ある").from = None;
                     }
                 }
             }
@@ -1345,7 +1658,15 @@ impl App {
         let col = [0.85, 0.28, 0.06, 1.0];
         if let Some(h) = t.hover {
             let r = 2.2 * mm;
-            d.circle(None, col, h.point, r, 0.4 * mm);
+            snap_marker(&mut d, col, h.point, h.kind, r, 0.4 * mm);
+            // 整列の破線: x または y がそろう端点から
+            for q in self.snap_ends() {
+                for k in 0..2 {
+                    if (q[k] - h.point[k]).abs() < 1e-6 && (q[1 - k] - h.point[1 - k]).abs() > 1e-6 {
+                        dashed(&mut d, [0.3, 0.6, 0.3, 1.0], q, h.point, 0.25 * mm, 3.0 * mm);
+                    }
+                }
+            }
             if h.kind != daidalos_arch::SnapKind::None {
                 d.text(
                     col,
@@ -1358,7 +1679,7 @@ impl App {
             if let Some(&a) = t.pts.last() {
                 d.line(None, col, a, h.point, 0.5 * mm);
             }
-            if let (ToolKind::Wall, Some(a)) = (&t.kind, t.from) {
+            if let (ToolKind::Wall | ToolKind::Grid | ToolKind::Modify(_), Some(a)) = (&t.kind, t.from) {
                 d.line(None, col, a, h.point, 0.5 * mm);
                 d.text(
                     col,
@@ -1485,6 +1806,9 @@ impl App {
 
     fn key(&mut self, k: &str) {
         let shifted = |n: usize| format!("Shift {n}");
+        if self.dim_key(k) {
+            return;
+        }
         if k == "Esc"
             && let Some(t) = self.tool.take()
         {
@@ -1492,6 +1816,17 @@ impl App {
                 self.pick_result = Some(None);
             }
             self.status = "作図を終了".into();
+            return;
+        }
+        if k == "Tab"
+            && self
+                .tool
+                .as_ref()
+                .is_some_and(|t| t.input.iter().all(|i| i.is_empty()) && !matches!(t.kind, ToolKind::Opening(_)))
+        {
+            self.snap_cycle += 1;
+            self.tool_hover(self.mouse.last);
+            self.status = "スナップ候補を切り替え(Tab)".into();
             return;
         }
         if self.dynamic_input(k) {
@@ -1723,8 +2058,28 @@ impl App {
         }
         // 座標のない arch.wall / fac.place は、平面図でクリックして作図するツールを始める
         let has = |k: &str| args.get(k).is_some();
+        if self.declared_tool_start(id, &args) {
+            if self.layout == Layout::ThreeD {
+                self.set_layout(Layout::Plan);
+            }
+            return;
+        }
+        if self.modify_start(id, &args) {
+            if self.layout == Layout::ThreeD {
+                self.set_layout(Layout::Plan);
+            }
+            return;
+        }
         let tool = match id {
             "arch.wall" if !has("x1") => Some(ToolKind::Wall),
+            "arch.grid" if !has("x1") => Some(ToolKind::Grid),
+            "arch.level" if !has("z") && !has("name") => Some(ToolKind::Level),
+            "arch.door" | "arch.opening" if !has("host") && !has("offset") => {
+                let d = if id == "arch.door" { "Door" } else { "Window" };
+                Some(ToolKind::Opening(
+                    args.get("kind").and_then(|k| k.as_str()).unwrap_or(d).into(),
+                ))
+            }
             "fac.place" if !has("x") => args
                 .get("catalog")
                 .and_then(|c| c.as_str())
@@ -1732,17 +2087,16 @@ impl App {
             _ => None,
         };
         if let Some(kind) = tool {
-            self.tool = Some(Tool {
-                kind: kind.clone(),
-                from: None,
-                hover: None,
-                pts: Vec::new(),
-                input: Default::default(),
-                field: 0,
-            });
+            self.tool = Some(Tool::new(kind.clone()));
             self.status = match kind {
                 ToolKind::Pick(_) => unreachable!("Pick は start_pick から始める"),
-                ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc で終了)".into(),
+                ToolKind::Wall => "壁: 始点をクリック(端点・交点・通り芯にスナップ、Esc・右クリックで終了)".into(),
+                ToolKind::Modify(_) | ToolKind::Points(_) => unreachable!("専用の関数で始める"),
+                ToolKind::Grid => "通り芯: 始点をクリック(Esc・右クリックで終了)".into(),
+                ToolKind::Level => {
+                    "レベル: クリックで 1 つ上のレベルを作る(階高・層数はオプションバー、Esc で終了)".into()
+                }
+                ToolKind::Opening(k) => format!("{k}: 壁にカーソルを合わせてクリックで配置(Esc・右クリックで終了)"),
                 ToolKind::Place(c) => format!("設備 {c}: 平面図をクリックして配置(Esc で終了)"),
             };
             if self.layout == Layout::ThreeD {
@@ -2355,6 +2709,7 @@ impl App {
         let preview = self
             .tool_preview()
             .into_iter()
+            .chain(Some(self.temp_dim_items()))
             .chain(Some(self.grip_items()))
             .reduce(|mut a, b| {
                 a.extend(b);
@@ -2698,4 +3053,55 @@ fn plan_standard_of(
     let tints = daidalos_view::eval_filters(doc, &view.ext).1;
     daidalos_view::recolor_drawing(&mut d, doc, view, &tints);
     if big && ppm > 0.0 { d.lod(ppm, PLAN_BUDGET) } else { d }
+}
+
+/// スナップ記号。端点 = 四角、中点 = 三角、交点 = ×、直角 = L 字、平行 = 二本線、整列 = ＋、そのほか = 丸
+fn snap_marker(d: &mut Drawing, col: [f32; 4], c: [f64; 2], kind: daidalos_arch::SnapKind, r: f64, w: f64) {
+    use daidalos_arch::SnapKind as K;
+    let p = |dx: f64, dy: f64| [c[0] + dx * r, c[1] + dy * r];
+    let mut seg = |a: [f64; 2], b: [f64; 2]| d.line(None, col, a, b, w);
+    match kind {
+        K::Endpoint => {
+            let q = [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
+            for i in 0..4 {
+                seg(q[i], q[(i + 1) % 4]);
+            }
+        }
+        K::Midpoint => {
+            let q = [p(-1.0, -0.8), p(1.0, -0.8), p(0.0, 1.0)];
+            for i in 0..3 {
+                seg(q[i], q[(i + 1) % 3]);
+            }
+        }
+        K::Intersection => {
+            seg(p(-1.0, -1.0), p(1.0, 1.0));
+            seg(p(-1.0, 1.0), p(1.0, -1.0));
+        }
+        K::Perpendicular => {
+            seg(p(-1.0, -1.0), p(-1.0, 1.0));
+            seg(p(-1.0, -1.0), p(1.0, -1.0));
+            seg(p(-1.0, 0.0), p(0.0, 0.0));
+            seg(p(0.0, 0.0), p(0.0, -1.0));
+        }
+        K::Parallel => {
+            seg(p(-1.0, -0.4), p(1.0, 0.6));
+            seg(p(-1.0, -1.0), p(1.0, 0.0));
+        }
+        K::Align => {
+            seg(p(-1.0, 0.0), p(1.0, 0.0));
+            seg(p(0.0, -1.0), p(0.0, 1.0));
+        }
+        _ => d.circle(None, col, c, r, w),
+    }
+}
+
+/// 破線(長さ `dash` の線と同じ長さの空き)
+fn dashed(d: &mut Drawing, col: [f32; 4], a: [f64; 2], b: [f64; 2], w: f64, dash: f64) {
+    let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let n = (l / dash).floor() as usize;
+    for i in (0..n).step_by(2) {
+        let (t0, t1) = (i as f64 * dash / l, ((i + 1) as f64 * dash / l).min(1.0));
+        let at = |t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        d.line(None, col, at(t0), at(t1), w);
+    }
 }

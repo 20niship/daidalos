@@ -1,0 +1,5 @@
+# 壁 4 枚を閉じる(クリックだけ)
+wclick 0 6
+wclick 0 0
+key Esc
+select 壁 1

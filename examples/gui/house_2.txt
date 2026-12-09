@@ -1,8 +1,4 @@
 open core.select.by
 fill kind Wall
 submit
-open arch.door
-pickc host 0
-fill offset 3
-fill width 0.9
-fill height 2.1
+cmd arch.door {"offset":3,"width":0.9,"height":2.1}

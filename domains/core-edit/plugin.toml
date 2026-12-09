@@ -59,6 +59,7 @@ group = "修正"
 workspaces = ["*"]
 when = "selection.any()"
 ctx = true
+dialog = false
 
 [[contributes.commands.args]]
 name = "dx"
@@ -86,6 +87,7 @@ group = "修正"
 workspaces = ["*"]
 when = "selection.any()"
 ctx = true
+dialog = false
 
 [[contributes.commands.args]]
 name = "dx"
@@ -113,13 +115,15 @@ group = "修正"
 workspaces = ["*"]
 when = "selection.any()"
 ctx = true
+dialog = false
 
 [[contributes.commands.args]]
 name = "nx"
 type = "integer"
 title = "X 方向の個数(元を含む)"
-default = 1
+default = 2
 minimum = 1
+option = true
 
 [[contributes.commands.args]]
 name = "ny"
@@ -161,6 +165,7 @@ group = "修正"
 workspaces = ["*"]
 when = "selection.any()"
 ctx = true
+dialog = false
 
 [[contributes.commands.args]]
 name = "axis"
@@ -181,6 +186,64 @@ name = "copy"
 type = "boolean"
 title = "元を残す"
 default = true
+option = true
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "鏡の線の始点 X"
+description = "x0 y0 x1 y1 の 4 つで斜めの鏡の線を決める"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "鏡の線の始点 Y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "鏡の線の終点 X"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "鏡の線の終点 Y"
+
+[[contributes.commands]]
+id = "core.rotate"
+title = "回転"
+yomi = "かいてん"
+group = "修正"
+workspaces = ["*"]
+when = "selection.any()"
+ctx = true
+dialog = false
+
+[[contributes.commands.args]]
+name = "angle"
+type = "number"
+title = "角度(度)"
+description = "反時計回りが正"
+default = 90.0
+
+[[contributes.commands.args]]
+name = "cx"
+type = "number"
+title = "中心 X"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "cy"
+type = "number"
+title = "中心 Y"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "copy"
+type = "boolean"
+title = "複写して回転"
+default = false
+option = true
 
 [[contributes.commands]]
 id = "core.set"
@@ -431,6 +494,10 @@ at = "ribbon/*/ファイル"
 
 [[contributes.menus]]
 command = "core.move"
+at = "ribbon/*/修正"
+
+[[contributes.menus]]
+command = "core.rotate"
 at = "ribbon/*/修正"
 
 [[contributes.menus]]

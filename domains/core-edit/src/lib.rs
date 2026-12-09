@@ -7,12 +7,13 @@ use daidalos_core::edit::{self, Xf};
 use daidalos_core::{Document, ElementId};
 use serde_json::{Value, json};
 
-pub const COMMANDS: [&str; 7] = [
+pub const COMMANDS: [&str; 8] = [
     "core.set",
     "core.move",
     "core.copy",
     "core.array",
     "core.mirror",
+    "core.rotate",
     "core.delete",
     "core.select.by",
 ];
@@ -95,11 +96,20 @@ fn run(command: &str, cx: &mut Exec<'_>, selection: &[ElementId]) -> Result<Valu
             format!("{} 要素を複写", made.len())
         }
         "core.mirror" => {
+            // 2 点(x0 y0 x1 y1)で鏡の線を決める形は、軸に平行でなくてもよい
+            let pt = |k: &str| cx.args().get(k).and_then(Value::as_f64);
+            let line = match (pt("x0"), pt("y0"), pt("x1"), pt("y1")) {
+                (Some(x0), Some(y0), Some(x1), Some(y1)) if (x1 - x0).hypot(y1 - y0) > 1e-9 => Some(Xf::Reflect {
+                    p: [x0, y0],
+                    rad: (y1 - y0).atan2(x1 - x0),
+                }),
+                _ => None,
+            };
             let vertical = cx.args().get("axis").and_then(Value::as_str) != Some("y");
             let at = cx.args().get("at").and_then(Value::as_f64).unwrap_or(0.0);
             let keep = cx.args().get("copy").and_then(Value::as_bool).unwrap_or(true);
             let tx = cx.edit()?;
-            let xf = Xf::Mirror { vertical, at };
+            let xf = line.unwrap_or(Xf::Mirror { vertical, at });
             for &i in selection {
                 if keep {
                     made.push(edit::duplicate(tx, i, Some(&xf))?);
@@ -108,6 +118,21 @@ fn run(command: &str, cx: &mut Exec<'_>, selection: &[ElementId]) -> Result<Valu
                 }
             }
             format!("{} 要素を鏡像", selection.len())
+        }
+        "core.rotate" => {
+            let c = [num(cx, "cx", 0.0), num(cx, "cy", 0.0)];
+            let rad = num(cx, "angle", 0.0).to_radians();
+            let keep = cx.args().get("copy").and_then(Value::as_bool).unwrap_or(false);
+            let tx = cx.edit()?;
+            let xf = Xf::Rotate { c, rad };
+            for &i in selection {
+                if keep {
+                    made.push(edit::duplicate(tx, i, Some(&xf))?);
+                } else {
+                    edit::transform(tx, i, &xf)?;
+                }
+            }
+            format!("{} 要素を {:.1}° 回転", selection.len(), rad.to_degrees())
         }
         "core.delete" => {
             let tx = cx.edit()?;

@@ -267,7 +267,7 @@ title = "開口を追加"
 yomi = "かいこうをついか"
 group = "開口"
 workspaces = ["arch"]
-when = "selection.any(Wall)"
+dialog = false
 ctx = true
 
 [[contributes.commands.args]]
@@ -290,6 +290,7 @@ type = "number"
 title = "幅"
 description = "m"
 minimum = 0.05
+option = true
 
 [[contributes.commands.args]]
 name = "height"
@@ -297,6 +298,7 @@ type = "number"
 title = "高さ"
 description = "m"
 minimum = 0.05
+option = true
 
 [[contributes.commands.args]]
 name = "sill"
@@ -304,6 +306,7 @@ type = "number"
 title = "腰高"
 description = "m"
 minimum = 0.0
+option = true
 
 [[contributes.commands.args]]
 name = "kind"
@@ -323,7 +326,7 @@ title = "ドア / シャッター"
 yomi = "どあ しゃったー"
 group = "開口"
 workspaces = ["arch"]
-when = "selection.any(Wall)"
+dialog = false
 
 [[contributes.commands.args]]
 name = "host"
@@ -352,6 +355,7 @@ type = "number"
 title = "幅"
 description = "m。ドア 0.9、シャッター 4.0"
 minimum = 0.05
+option = true
 
 [[contributes.commands.args]]
 name = "height"
@@ -359,6 +363,7 @@ type = "number"
 title = "高さ"
 description = "m。ドア 2.1、シャッター 4.5"
 minimum = 0.05
+option = true
 
 [[contributes.commands.args]]
 name = "swing"
@@ -371,6 +376,130 @@ enum = ["左", "右", "両"]
 name = "name"
 type = "string"
 title = "名前"
+
+[[contributes.commands]]
+id = "arch.type_edit"
+title = "タイプを編集"
+yomi = "たいぷをへんしゅう"
+group = "仕上げ"
+workspaces = ["arch"]
+when = "selection.any(Wall)"
+ctx = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "壁タイプ"
+description = "省略すると選択した壁のタイプ"
+default = ""
+enum = ["", "RC200", "ALC100", "CB150", "LGS100", "木外壁", "木内壁", "基礎立上り", "塀", "手すり"]
+
+[[contributes.commands.args]]
+name = "thickness"
+type = "number"
+title = "厚さ"
+description = "m。そのタイプの壁すべてに反映する"
+minimum = 0.01
+
+[[contributes.commands.args]]
+name = "layers"
+type = "string"
+title = "構成"
+description = "/ 区切り(例: モルタル 15/RC 170/モルタル 15)"
+
+[[contributes.commands]]
+id = "arch.offset"
+title = "オフセット"
+yomi = "おふせっと"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "dist"
+type = "number"
+title = "距離"
+description = "m。基準線の進行方向に向かって左が正"
+default = 0.5
+option = true
+
+[[contributes.commands.args]]
+name = "copy"
+type = "boolean"
+title = "複写"
+default = true
+option = true
+
+[[contributes.commands.args]]
+name = "target"
+type = "string"
+title = "壁"
+description = "壁の名前。省略すると選択した壁"
+ref = "Wall"
+
+[[contributes.commands]]
+id = "arch.align"
+title = "位置合わせ"
+yomi = "いちあわせ"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "ref"
+type = "string"
+title = "基準の壁"
+ref = "Wall"
+pick = "element"
+
+[[contributes.commands.args]]
+name = "target"
+type = "string"
+title = "動かす壁"
+ref = "Wall"
+pick = "element"
+
+[[contributes.commands]]
+id = "arch.trim"
+title = "コーナーにトリム/延長"
+yomi = "こーなーにとりむえんちょう"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "a"
+type = "string"
+title = "壁 1"
+ref = "Wall"
+pick = "element"
+
+[[contributes.commands.args]]
+name = "b"
+type = "string"
+title = "壁 2"
+ref = "Wall"
+pick = "element"
+
+[[contributes.commands.args]]
+name = "ax"
+type = "number"
+title = "壁 1 のクリック X"
+
+[[contributes.commands.args]]
+name = "ay"
+type = "number"
+title = "壁 1 のクリック Y"
+
+[[contributes.commands.args]]
+name = "bx"
+type = "number"
+title = "壁 2 のクリック X"
+
+[[contributes.commands.args]]
+name = "by"
+type = "number"
+title = "壁 2 のクリック Y"
 
 [[contributes.commands]]
 id = "arch.finish"
@@ -529,6 +658,18 @@ workspaces = ["arch"]
 when = "selection.any(Wall) || selection.any(Opening) || selection.any(Room)"
 
 [[contributes.commands.args]]
+name = "length"
+type = "string"
+title = "壁の長さ m"
+description = "始点を固定して終点を同じ向きに動かす"
+
+[[contributes.commands.args]]
+name = "offset"
+type = "string"
+title = "開口の位置 m"
+description = "壁の始点から開口の中心までの距離"
+
+[[contributes.commands.args]]
 name = "thickness"
 type = "string"
 title = "厚さ m"
@@ -570,6 +711,7 @@ title = "レベル"
 yomi = "れべる"
 group = "作成"
 workspaces = ["arch"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "name"
@@ -580,7 +722,25 @@ title = "名前"
 name = "z"
 type = "number"
 title = "高さ"
-description = "m"
+description = "m。省略すると最上階の上に階高ぶん積む"
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "階高"
+description = "m。z を省略したときの積み上げ量"
+default = 3.0
+minimum = 0.1
+option = true
+
+[[contributes.commands.args]]
+name = "count"
+type = "integer"
+title = "層数"
+description = "一括で作る数"
+default = 1
+minimum = 1
+option = true
 
 [[contributes.commands]]
 id = "arch.grid"
@@ -588,6 +748,7 @@ title = "通り芯"
 yomi = "とおりしん"
 group = "作成"
 workspaces = ["arch"]
+dialog = false
 
 [[contributes.commands.args]]
 name = "name"
@@ -613,6 +774,23 @@ title = "終点 x"
 name = "y1"
 type = "number"
 title = "終点 y"
+
+[[contributes.commands.args]]
+name = "count"
+type = "integer"
+title = "本数"
+description = "平行に一括で作る数"
+default = 1
+minimum = 1
+option = true
+
+[[contributes.commands.args]]
+name = "spacing"
+type = "number"
+title = "間隔"
+description = "m。一括作成の通り芯どうしの間隔"
+default = 6.0
+option = true
 
 [[contributes.commands]]
 id = "arch.stair"
@@ -763,6 +941,22 @@ at = "ribbon/arch/開口"
 [[contributes.menus]]
 command = "arch.door"
 at = "ribbon/arch/開口"
+
+[[contributes.menus]]
+command = "arch.type_edit"
+at = "ribbon/arch/仕上げ"
+
+[[contributes.menus]]
+command = "arch.offset"
+at = "ribbon/arch/修正"
+
+[[contributes.menus]]
+command = "arch.align"
+at = "ribbon/arch/修正"
+
+[[contributes.menus]]
+command = "arch.trim"
+at = "ribbon/arch/修正"
 
 [[contributes.menus]]
 command = "arch.finish"

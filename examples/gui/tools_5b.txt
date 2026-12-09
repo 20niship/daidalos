@@ -1,0 +1,7 @@
+# 回転ツール: 壁 2 を選び、中心・基準・回す先をクリック
+key Esc
+select 壁 2
+cmd core.rotate
+wclick 8 0
+wclick 8 3
+whover 11 0

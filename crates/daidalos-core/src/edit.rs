@@ -14,6 +14,16 @@ pub enum Xf {
         vertical: bool,
         at: f64,
     },
+    /// 点 `c` を中心に `rad` ラジアン回す
+    Rotate {
+        c: [f64; 2],
+        rad: f64,
+    },
+    /// 点 `p` を通り向き `rad`(ラジアン)の線に対する鏡像
+    Reflect {
+        p: [f64; 2],
+        rad: f64,
+    },
 }
 
 impl Xf {
@@ -22,6 +32,16 @@ impl Xf {
             Xf::Move(d) => p.iter_mut().zip(d).for_each(|(x, d)| *x += d),
             Xf::Mirror { vertical: true, at } => p[0] = 2.0 * at - p[0],
             Xf::Mirror { vertical: false, at } => p[1] = 2.0 * at - p[1],
+            Xf::Rotate { c, rad } => {
+                let (s, k) = rad.sin_cos();
+                let (x, y) = (p[0] - c[0], p[1] - c[1]);
+                (p[0], p[1]) = (c[0] + x * k - y * s, c[1] + x * s + y * k);
+            }
+            Xf::Reflect { p: o, rad } => {
+                let (s, k) = (2.0 * rad).sin_cos();
+                let (x, y) = (p[0] - o[0], p[1] - o[1]);
+                (p[0], p[1]) = (o[0] + x * k + y * s, o[1] + x * s - y * k);
+            }
         }
     }
 
@@ -30,6 +50,8 @@ impl Xf {
             Xf::Move(_) => r,
             Xf::Mirror { vertical: true, .. } => std::f64::consts::PI - r,
             Xf::Mirror { vertical: false, .. } => -r,
+            Xf::Rotate { rad, .. } => r + rad,
+            Xf::Reflect { rad, .. } => 2.0 * rad - r,
         }
     }
 }

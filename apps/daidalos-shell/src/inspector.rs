@@ -248,6 +248,25 @@ fn domain_groups(doc: &Document, ids: &[ElementId]) -> Vec<Group> {
                         "height",
                     ),
                     edit("腰高 m", os.iter().map(|o| o.sill), &[0.0, 0.9, 1.1], "sill"),
+                    // タイプ(幅×高さ mm)を選ぶと両方が変わる
+                    Field {
+                        label: "タイプ",
+                        value: common(
+                            os.iter()
+                                .map(|o| format!("{:.0}×{:.0}", o.width * 1000.0, o.height * 1000.0)),
+                        ),
+                        choices: [
+                            "800×2000",
+                            "900×2100",
+                            "1000×2100",
+                            "1650×1100",
+                            "1800×1200",
+                            "2400×2100",
+                        ]
+                        .map(String::from)
+                        .to_vec(),
+                        apply: Some(("arch.edit", "dim")),
+                    },
                     ro("種類", common(os.iter().map(|o| o.kind.label().to_string())).text()),
                     ro("符号", common(os.iter().map(|o| o.mark.clone())).text()),
                     ro("開き勝手", common(os.iter().map(|o| o.swing.clone())).text()),

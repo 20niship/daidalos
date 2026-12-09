@@ -18,6 +18,10 @@ pub enum SnapKind {
     Ortho,
     /// 格子の点
     Grid,
+    /// 直前の点から、近くの線と平行な方向
+    Parallel,
+    /// 既存の点と x または y がそろう位置(整列)
+    Align,
     /// スナップしなかった(カーソルそのまま)
     None,
 }
@@ -33,6 +37,8 @@ impl SnapKind {
             SnapKind::Polar => "極角度",
             SnapKind::Ortho => "直交",
             SnapKind::Grid => "格子",
+            SnapKind::Parallel => "平行",
+            SnapKind::Align => "整列",
             SnapKind::None => "なし",
         }
     }
@@ -161,6 +167,79 @@ pub fn snap_with(prev: Option<P>, points: &[P], lines: &[(P, P)], cursor: P, tol
     base
 }
 
+/// カーソルの近くにあるスナップ候補を優先順(端点 > 中点 > 交点 > 直角 > 平行 > 整列 > 線上)に全部返す。
+/// Tab で順に切り替える元になる。候補がなければ空
+pub fn candidates(prev: Option<P>, points: &[P], lines: &[(P, P)], cursor: P, tol: f64) -> Vec<Snap> {
+    let near = |kind: SnapKind, c: Vec<P>| {
+        let mut v: Vec<P> = c.into_iter().filter(|p| dist(*p, cursor) <= tol).collect();
+        v.sort_by(|a, b| dist(*a, cursor).total_cmp(&dist(*b, cursor)));
+        v.into_iter().map(move |point| Snap { point, kind })
+    };
+    let ls: Vec<(P, P)> = lines.iter().copied().filter(|l| dist(l.0, l.1) > 1e-9).collect();
+    let ends: Vec<P> = points
+        .iter()
+        .copied()
+        .chain(ls.iter().flat_map(|l| [l.0, l.1]))
+        .collect();
+    let mut out: Vec<Snap> = near(SnapKind::Endpoint, ends.clone()).collect();
+    out.extend(near(
+        SnapKind::Midpoint,
+        ls.iter()
+            .map(|l| [(l.0[0] + l.1[0]) / 2.0, (l.0[1] + l.1[1]) / 2.0])
+            .collect(),
+    ));
+    let mut xs = Vec::new();
+    for (i, a) in ls.iter().enumerate() {
+        for b in &ls[i + 1..] {
+            xs.extend(intersect(*a, *b));
+        }
+    }
+    out.extend(near(SnapKind::Intersection, xs));
+    if let Some(q) = prev {
+        let feet = ls
+            .iter()
+            .map(|l| nearest(q, l.0, l.1))
+            .filter(|f| dist(*f, q) > 1e-6)
+            .collect();
+        out.extend(near(SnapKind::Perpendicular, feet));
+        // 平行: q から線 l と同じ向きに延ばした直線上のカーソルの足(3 度以内)
+        let (dx, dy) = (cursor[0] - q[0], cursor[1] - q[1]);
+        let r = dx.hypot(dy);
+        if r > 1e-9 {
+            for l in &ls {
+                let (ux, uy) = ((l.1[0] - l.0[0]) / dist(l.0, l.1), (l.1[1] - l.0[1]) / dist(l.0, l.1));
+                let t = dx * ux + dy * uy;
+                if (dx * -uy + dy * ux).abs() <= r * 3f64.to_radians().sin() && t.abs() > 1e-9 {
+                    out.push(Snap {
+                        point: [q[0] + ux * t, q[1] + uy * t],
+                        kind: SnapKind::Parallel,
+                    });
+                }
+            }
+        }
+    }
+    // 整列: 端点と x または y がそろう(許容の中の最も近い 1 つずつ)
+    for k in 0..2 {
+        if let Some(p) = ends
+            .iter()
+            .filter(|p| (p[k] - cursor[k]).abs() <= tol * 0.5 && dist(**p, cursor) > tol)
+            .min_by(|a, b| (a[k] - cursor[k]).abs().total_cmp(&(b[k] - cursor[k]).abs()))
+        {
+            let mut q = cursor;
+            q[k] = p[k];
+            out.push(Snap {
+                point: q,
+                kind: SnapKind::Align,
+            });
+        }
+    }
+    out.extend(near(
+        SnapKind::Line,
+        ls.iter().map(|l| nearest(cursor, l.0, l.1)).collect(),
+    ));
+    out
+}
+
 /// `cursor` に最も合うスナップ点。`points` は既存の点、`grids`・`walls` は線分(始点・終点)、
 /// `prev` は連続入力の直前の点(直角の基準)、`tol` は許容距離(m)
 pub fn snap(prev: Option<P>, points: &[P], grids: &[(P, P)], walls: &[(P, P)], cursor: P, tol: f64) -> Snap {
@@ -227,6 +306,26 @@ pub fn snap(prev: Option<P>, points: &[P], grids: &[(P, P)], walls: &[(P, P)], c
 #[cfg(test)]
 mod ext_tests {
     use super::*;
+
+    #[test]
+    fn candidates_cycle_kinds() {
+        let l = [([0.0, 0.0], [4.0, 0.0]), ([2.0, -2.0], [2.0, 2.0])];
+        let c = candidates(None, &[], &l, [2.05, 0.05], 0.3);
+        let k: Vec<_> = c.iter().map(|s| s.kind).collect();
+        assert!(
+            k.contains(&SnapKind::Midpoint) && k.contains(&SnapKind::Intersection),
+            "{k:?}"
+        );
+        // 平行: (0,3) から x 軸に平行
+        let c = candidates(Some([0.0, 3.0]), &[], &l[..1], [3.0, 3.05], 0.3);
+        assert!(
+            c.iter()
+                .any(|s| s.kind == SnapKind::Parallel && (s.point[1] - 3.0).abs() < 1e-9)
+        );
+        // 整列: 端点 (4,0) と x がそろう
+        let c = candidates(None, &[], &l[..1], [4.1, 5.0], 0.3);
+        assert!(c.iter().any(|s| s.kind == SnapKind::Align && s.point == [4.0, 5.0]));
+    }
 
     #[test]
     fn midpoint_polar_ortho_and_grid() {
