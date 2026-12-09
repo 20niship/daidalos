@@ -15,8 +15,8 @@ pub fn read(path: &str) -> Result<Cloud, String> {
         "ply" => read_ply(&b),
         "las" => read_las(&b),
         "laz" => Err("LAZ(圧縮)は未対応です。LAS に展開してください".into()),
-        "e57" => Err("E57 は未対応です".into()),
-        e => Err(format!("拡張子 {e:?} の点群は読めません(ply・las)")),
+        "e57" => crate::e57::read(&b),
+        e => Err(format!("拡張子 {e:?} の点群は読めません(ply・las・e57)")),
     }
 }
 

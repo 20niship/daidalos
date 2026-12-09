@@ -242,6 +242,12 @@ impl Shell {
                 }
                 _ => {}
             }
+            if verb == "pub" {
+                if let Err(e) = self.pub_script(rest) {
+                    eprintln!("{line}: {e}");
+                }
+                continue;
+            }
             if verb == "lx" {
                 if let Err(e) = self.lx_script(rest) {
                     eprintln!("{line}: {e}");

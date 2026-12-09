@@ -119,6 +119,7 @@ pub(crate) struct Shell {
     pub ru: crate::render_ui::RenderUi,
     /// 取り込み・書き出し・リンク管理などの画面
     pub io: crate::io_ui::IoUi,
+    pub publ: crate::publish_ui::PublishUi,
     pub lx: crate::landxml_ui::LxUi,
     pub clash: crate::clash_ui::ClashUi,
     pub cube: crate::cube_ui::CubeUi,
@@ -162,6 +163,7 @@ pub(crate) fn implemented(id: &str) -> bool {
                 | "io.links"
                 | "io.issues"
                 | "io.clash"
+                | "io.publish"
                 | "io.measure"
         )
         || daidalos_civil::COMMANDS.contains(&id)
@@ -260,6 +262,7 @@ impl Shell {
             vu: Default::default(),
             ru: Default::default(),
             io: Default::default(),
+            publ: Default::default(),
             lx: Default::default(),
             clash: Default::default(),
             cube: Default::default(),
@@ -331,7 +334,7 @@ impl Shell {
             self.app.tool_action(id);
             return;
         }
-        if self.io_open(id) || self.iss_open(id) || self.clash_open(id) || self.lx_open(id) {
+        if self.io_open(id) || self.iss_open(id) || self.clash_open(id) || self.lx_open(id) || self.pub_open(id) {
             return;
         }
         if !self.open_dialog(id, None) {
@@ -696,6 +699,7 @@ impl eframe::App for Shell {
         self.iss_dialogs(&ctx);
         self.clash_dialog(&ctx);
         self.lx_dialog(&ctx);
+        self.pub_dialog(&ctx);
         self.sheet_dialogs(&ctx);
         self.file_menu_ui(&ctx);
         if let Some(mut d) = self.dialog.take() {

@@ -66,6 +66,12 @@ fn 柱を当てはめ_ずれた柱だけ許容を超える() {
     h.set_budget(std::time::Duration::from_secs(60));
     let v = run(&mut h, &mut doc, "pc.import", json!({"path": ply}));
     println!("{}", v["message"]);
+    // リンク(要素)の削除は Undo で戻る
+    let n = doc.query::<&PointCloud>().iter().count();
+    run(&mut h, &mut doc, "pc.remove", json!({"name": "点群 scan"}));
+    assert_eq!(doc.query::<&PointCloud>().iter().count(), n - 1);
+    assert!(doc.undo());
+    assert_eq!(doc.query::<&PointCloud>().iter().count(), n);
     let v = run(&mut h, &mut doc, "pc.filter", json!({"mode": "outlier"}));
     println!("{}", v["message"]);
     assert!(

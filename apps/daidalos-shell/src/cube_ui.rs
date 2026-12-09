@@ -35,7 +35,11 @@ pub fn drag_delta(cam: &Camera, at: [f64; 3], axis: usize, w: f64, h: f64, dpx: 
     };
     let d = [b[0] - a[0], b[1] - a[1]];
     let n = d[0] * d[0] + d[1] * d[1];
-    if n < 1e-9 { 0.0 } else { (dpx[0] * d[0] + dpx[1] * d[1]) / n }
+    if n < 1e-9 {
+        0.0
+    } else {
+        (dpx[0] * d[0] + dpx[1] * d[1]) / n
+    }
 }
 
 impl Shell {
@@ -71,8 +75,12 @@ impl Shell {
                 self.cube.sec_drag.is_some()
             }
             Input::Move(x, y) => {
-                let Some((k, last)) = self.cube.sec_drag else { return false };
-                let Some(mut b) = self.app.view.section else { return true };
+                let Some((k, last)) = self.cube.sec_drag else {
+                    return false;
+                };
+                let Some(mut b) = self.app.view.section else {
+                    return true;
+                };
                 let (axis, max) = (k / 2, k % 2 == 1);
                 let at = face_centers(&b)[k];
                 let d = drag_delta(

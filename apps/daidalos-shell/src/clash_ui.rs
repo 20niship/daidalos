@@ -57,7 +57,9 @@ pub fn find(doc: &daidalos_core::Document, a: &str, b: &str, tol_mm: f64) -> Vec
                 continue;
             }
             let y = info(o);
-            let ov: Vec<f64> = (0..3).map(|k| x.3.max[k].min(y.3.max[k]) - x.3.min[k].max(y.3.min[k])).collect();
+            let ov: Vec<f64> = (0..3)
+                .map(|k| x.3.max[k].min(y.3.max[k]) - x.3.min[k].max(y.3.min[k]))
+                .collect();
             let depth = ov.iter().cloned().fold(f64::INFINITY, f64::min) * 1e3;
             if depth > tol_mm {
                 out.push(Row {

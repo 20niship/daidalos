@@ -1496,6 +1496,7 @@ dependencies = [
  "daidalos-geom",
  "daidalos-testkit",
  "daidalos-view",
+ "roxmltree",
  "serde",
  "serde_json",
 ]

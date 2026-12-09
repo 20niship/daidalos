@@ -2,6 +2,7 @@
 //! すべての変更は `daidalos_command::execute`(= `Host::execute`)を通る。
 
 mod cmd;
+pub mod e57;
 pub mod filter;
 pub mod fit;
 pub mod io;

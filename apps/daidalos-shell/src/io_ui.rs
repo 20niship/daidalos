@@ -16,7 +16,7 @@ const IMPORT_KINDS: [(&str, &str); 4] = [
     ("ifc", "IFC(.ifc)"),
     ("dxf", "DXF(.dxf)"),
     ("dwg", "DWG(.dwg)"),
-    ("pointcloud", "点群(.las / .ply)"),
+    ("pointcloud", "点群(.las / .ply / .e57)"),
 ];
 const EXPORT_FMTS: [&str; 5] = ["IFC", "DXF", "DWG", "glTF", "PDF(シート)"];
 const MVDS: [(&str, &str); 3] = [
@@ -402,6 +402,10 @@ fn preset_bar(
 }
 
 impl Shell {
+    pub fn io_save_presets(&self) {
+        let _ = self.io.presets.save(&self.io.presets_path);
+    }
+
     fn project_dir(&self) -> PathBuf {
         self.app
             .project_path()
@@ -751,7 +755,7 @@ impl Shell {
         if browse {
             self.io.picking = Some((
                 Pick::Import,
-                file_dialog(false, &d.path, &["ifc", "dxf", "dwg", "las", "ply"]),
+                file_dialog(false, &d.path, &["ifc", "dxf", "dwg", "las", "ply", "e57"]),
             ));
         }
         self.io.import = open.then_some(d);
@@ -923,6 +927,7 @@ impl Shell {
         let mut act: Option<(String, String, Value)> = None;
         let mut relink = None;
         let mut pc_toggle = None;
+        let mut pc_remove: Option<String> = None;
         egui::Window::new("リンクを管理")
             .collapsible(false)
             .default_width(640.0)
@@ -976,7 +981,9 @@ impl Shell {
                             if ui.small_button(if *vis { "隠す" } else { "表示" }).clicked() {
                                 pc_toggle = Some((n.clone(), !*vis));
                             }
-                            ui.label("(点群の表示設定で詳細)");
+                            if ui.small_button("削除").clicked() {
+                                pc_remove = Some(n.clone());
+                            }
                             ui.end_row();
                         }
                     });
@@ -1019,6 +1026,9 @@ impl Shell {
         self.io.links = open.then_some(d);
         if let Some(n) = relink {
             self.io.picking = Some((Pick::Relink(n), file_dialog(false, "", &["ifc", "dxf", "dwg"])));
+        }
+        if let Some(n) = pc_remove {
+            self.run_args("pc.remove", json!({"name": n}));
         }
         if let Some((n, v)) = pc_toggle {
             self.run_args("pc.display", json!({"name": n, "visible": v}));
@@ -1248,6 +1258,7 @@ impl Shell {
                     self.export_go();
                 }
             }
+            "pcremove" => self.run_args("pc.remove", json!({"name": arg})),
             "sel" => self.io.links.get_or_insert_with(Default::default).sel = arg.into(),
             "link" => {
                 let (v, x) = arg.split_once(' ').map_or((arg, ""), |(a, b)| (a, b.trim()));

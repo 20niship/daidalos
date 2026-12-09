@@ -587,8 +587,22 @@ impl Shell {
                 ("home", "ホームに戻る"),
                 ("sethome", "現在のビューをホームに設定"),
                 ("resethome", "ホームを既定(等角)に戻す"),
-                ("lock", if self.cube.lock.is_some() { "向きの固定を解除" } else { "向きを固定" }),
-                ("ortho", if self.app.view.camera.ortho { "透視投影にする" } else { "平行投影にする" }),
+                (
+                    "lock",
+                    if self.cube.lock.is_some() {
+                        "向きの固定を解除"
+                    } else {
+                        "向きを固定"
+                    },
+                ),
+                (
+                    "ortho",
+                    if self.app.view.camera.ortho {
+                        "透視投影にする"
+                    } else {
+                        "平行投影にする"
+                    },
+                ),
                 ("fit", "全体表示"),
             ] {
                 if ui.button(l).clicked() {
@@ -603,7 +617,11 @@ impl Shell {
             Some("resethome") => self.cube.home = None,
             Some("lock") => {
                 let c = &self.app.view.camera;
-                self.cube.lock = if self.cube.lock.is_some() { None } else { Some((c.yaw, c.pitch)) };
+                self.cube.lock = if self.cube.lock.is_some() {
+                    None
+                } else {
+                    Some((c.yaw, c.pitch))
+                };
             }
             Some("ortho") => self.app.view.camera.ortho = !self.app.view.camera.ortho,
             Some("fit") => self.app.event(Input::Key("F".into())),

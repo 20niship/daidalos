@@ -15,7 +15,14 @@ use crate::fit::{Shape, fit_columns};
 use crate::{Cloud, PcColumn, PcDeviation, PointCloud, filter, io, latest, octree};
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 5] = ["pc.import", "pc.filter", "pc.fit", "pc.compare", "pc.display"];
+pub const COMMANDS: [&str; 6] = [
+    "pc.import",
+    "pc.filter",
+    "pc.fit",
+    "pc.compare",
+    "pc.display",
+    "pc.remove",
+];
 
 type R = Result<Value, CommandError>;
 
@@ -119,6 +126,7 @@ impl Handler for Pointcloud {
             "pc.fit" => fit(cx),
             "pc.compare" => compare(cx),
             "pc.display" => display(cx),
+            "pc.remove" => remove(cx),
             _ => Err(CommandError::NotImplemented(command.into())),
         }
     }
@@ -227,6 +235,22 @@ fn import(cx: &mut Exec) -> R {
     let id = cx.create(None, &name, "点群", None)?;
     cx.set(id, r)?;
     Ok(json!({"message": msg, "id": id.0, "count": n}))
+}
+
+/// 点群のリンク(要素)を削除する(Undo で戻る)。八分木のファイルは残す(再読み込みで再利用される)
+fn remove(cx: &mut Exec) -> R {
+    let Some(n) = text(cx, "name") else {
+        return fail("name(点群の名前)が必要です");
+    };
+    let id = cx
+        .doc()
+        .query::<(&ElementId, &daidalos_core::components::Name, &PointCloud)>()
+        .iter()
+        .find(|(_, x, _)| x.0 == n)
+        .map(|(i, _, _)| *i)
+        .ok_or_else(|| CommandError::Failed(format!("点群 {n} がありません")))?;
+    cx.despawn(id)?;
+    Ok(json!({"message": format!("点群 {n} を削除しました")}))
 }
 
 /// 表示設定(`name` の点群。省略すると最新)。指定した項目だけ変える。`clear_z`・`clear_region` で制限を外す

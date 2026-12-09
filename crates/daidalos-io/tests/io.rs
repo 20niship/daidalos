@@ -486,6 +486,13 @@ fn links_load_unload_reload_and_undo() {
     let (ifc, dxf) = (tmp("l.ifc"), tmp("l.dxf"));
     run(&mut doc, "io.ifc", json!({"path": ifc})).unwrap();
     run(&mut doc, "io.dxf", json!({"path": dxf, "scale": 100})).unwrap();
+    // ifczip: zip の中に IFC が 1 つ入る
+    let zp = tmp("l.ifczip");
+    run(&mut doc, "io.ifc", json!({"path": zp})).unwrap();
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&zp).unwrap()).unwrap();
+    let mut head = String::new();
+    std::io::Read::read_to_string(&mut z.by_index(0).unwrap(), &mut head).unwrap();
+    assert!(head.starts_with("ISO-10303-21"));
     let n0 = doc.len();
     // IFC: 子要素(形状)ができ、配置の「中心から原点」で外接箱の中心が原点に来る
     let v = run(&mut doc, "io.link", json!({"path": ifc, "placement": "center"})).unwrap();

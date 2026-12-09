@@ -68,7 +68,13 @@ impl Shell {
                     .iter()
                     .zip(&u.surf)
                     .filter(|(_, on)| **on)
-                    .map(|(t, _)| if t.name.is_empty() { "地形".to_string() } else { t.name.clone() })
+                    .map(|(t, _)| {
+                        if t.name.is_empty() {
+                            "地形".to_string()
+                        } else {
+                            t.name.clone()
+                        }
+                    })
                     .collect(),
                 _ => vec![],
             };
@@ -90,7 +96,11 @@ impl Shell {
         let mut open = true;
         let mut go = false;
         let u = &mut self.lx;
-        let title = if u.export { "LandXML 書き出し" } else { "LandXML 取り込み" };
+        let title = if u.export {
+            "LandXML 書き出し"
+        } else {
+            "LandXML 取り込み"
+        };
         egui::Window::new(title)
             .collapsible(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
@@ -158,7 +168,11 @@ impl Shell {
         let (verb, arg) = rest.split_once(' ').map_or((rest, ""), |(a, b)| (a, b.trim()));
         match verb {
             "open" => {
-                self.lx_open(if arg == "export" { "civil.landxml" } else { "civil.landxml.import" });
+                self.lx_open(if arg == "export" {
+                    "civil.landxml"
+                } else {
+                    "civil.landxml.import"
+                });
             }
             "path" => {
                 self.lx.path = arg.into();
