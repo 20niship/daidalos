@@ -96,6 +96,7 @@ pub struct DiffSession {
     pub show_unchanged: bool,
     /// 全フロアの平面図を並べて比較する
     pub floors: bool,
+    fit_rev: u64,
     /// 旧版のゴーストの濃さ
     pub alpha: f32,
     /// スワイプの境界(0〜1)
@@ -159,7 +160,11 @@ fn recolor(d: &mut Drawing, f: impl Fn(ElementId) -> Option<[f32; 4]>) {
         match f(id) {
             Some(c) if c[3] > 0.0 => {
                 // 塗りは線より薄くして、下の図形(室の中の設備など)を隠さない
-                let k = if matches!(it.shape, Shape::Fill { .. }) { 0.5 } else { 1.0 };
+                let k = if matches!(it.shape, Shape::Fill { .. }) {
+                    0.5
+                } else {
+                    1.0
+                };
                 it.color = [c[0], c[1], c[2], c[3] * it.color[3] * k];
                 true
             }
@@ -365,34 +370,17 @@ pub fn compose_with(
             let xs = lo[0] + (hi[0] - lo[0]) * s.swipe as f64;
             let mut out = clip_x(&o, xs, true);
             out.items.extend(clip_x(&n, xs, false).items);
-            out.line(
+            let hot = [1.0, 0.82, 0.12, 1.0];
+            out.line(None, hot, [xs, lo[1] - 2.0], [xs, hi[1] + 2.0], 1.2 * mm);
+            let (cy, r) = ((lo[1] + hi[1]) / 2.0, 3.0 * mm);
+            out.outline(
                 None,
-                [0.12, 0.12, 0.14, 1.0],
-                [xs, lo[1] - 2.0],
-                [xs, hi[1] + 2.0],
-                0.8 * mm,
+                hot,
+                &[vec![[xs - r, cy], [xs, cy + r], [xs + r, cy], [xs, cy - r]]],
+                1.2 * mm,
             );
-            out.circle(
-                None,
-                [0.12, 0.12, 0.14, 1.0],
-                [xs, (lo[1] + hi[1]) / 2.0],
-                3.0 * mm,
-                0.8 * mm,
-            );
-            out.text(
-                [0.35, 0.35, 0.4, 1.0],
-                [xs - 2.0 * mm, hi[1] + 3.0 * mm],
-                3.0 * mm,
-                "旧",
-                Anchor::Left,
-            );
-            out.text(
-                [0.35, 0.35, 0.4, 1.0],
-                [xs + 2.0 * mm, hi[1] + 3.0 * mm],
-                3.0 * mm,
-                "新",
-                Anchor::Left,
-            );
+            out.text(hot, [xs - 4.0 * mm, hi[1] + 4.0 * mm], 4.0 * mm, "旧", Anchor::Center);
+            out.text(hot, [xs + 4.0 * mm, hi[1] + 4.0 * mm], 4.0 * mm, "新", Anchor::Center);
             return out;
         }
         DiffMode::Diff => {}
@@ -455,8 +443,13 @@ pub fn compose_with(
                 if sel {
                     // 旧位置と新位置の目印(四角の枠。円は塗りが下の図を隠す)
                     for at in [p, q] {
-                        let r = 5.0 * mm;
-                        let ring = vec![[at[0] - r, at[1] - r], [at[0] + r, at[1] - r], [at[0] + r, at[1] + r], [at[0] - r, at[1] + r]];
+                        let r = 2.5 * mm;
+                        let ring = vec![
+                            [at[0] - r, at[1] - r],
+                            [at[0] + r, at[1] - r],
+                            [at[0] + r, at[1] + r],
+                            [at[0] - r, at[1] + r],
+                        ];
                         out.outline(None, c, &[ring], 0.8 * mm);
                     }
                 }
@@ -515,6 +508,7 @@ impl App {
             vis: [true; 4],
             show_unchanged: true,
             floors: false,
+            fit_rev: 0,
             alpha: 0.35,
             swipe: 0.5,
             rev: 1,
@@ -723,6 +717,8 @@ impl App {
                 tint: (c[3] > 0.0).then_some(c),
             });
         }
+        // 保守エリアなど、床に重ねる領域の塗りは、比較の色を邪魔するので出さない
+        self.scene.zones.clear();
         // 移動の矢印(3D)
         let s = self.diff.as_ref().expect("あり");
         self.view.lines3d.clear();
@@ -828,10 +824,11 @@ impl App {
             let mut floors: Vec<(String, f64)> = daidalos_view::floors(&self.doc)
                 .into_iter()
                 .filter(|f| {
-                    s.diff
-                        .b
-                        .iter()
-                        .any(|e| e.level == f.1 && e.kind != Some(daidalos_core::components::Kind::Level))
+                    !self.view.hidden_levels.contains(&f.0)
+                        && s.diff
+                            .b
+                            .iter()
+                            .any(|e| e.level == f.1 && e.kind != Some(daidalos_core::components::Kind::Level))
                 })
                 .map(|f| (f.1, f.2))
                 .collect();
@@ -867,8 +864,16 @@ impl App {
             out
         } else {
             let olds = old_plans(s, &self.doc, &self.workspace, &self.view, self.plan_level);
-            compose_plan(s, &new, &olds, &sel, mm)
+            // 断面図では、平面の座標の矢印は意味がないので描かない
+            compose_with(s, &new, &olds, &sel, mm, cut.is_none())
         };
+        if s.floors && cut.is_none() && s.fit_rev != s.rev {
+            s.fit_rev = s.rev;
+            self.plan_bounds = Some(d.bounds());
+            if let (_, Some(r)) = self.rects() {
+                self.sheet = Some(Self::fit_sheet(&d, r, 8.0));
+            }
+        }
         self.diff_plan = Some((k64, d));
     }
 

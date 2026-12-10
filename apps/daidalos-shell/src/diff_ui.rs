@@ -44,6 +44,7 @@ pub struct DiffUi {
     pub group: GroupBy,
     pub sort: (usize, bool),
     pub filter: String,
+    pub only_changed: bool,
     pub snap: Option<(daidalos_core::Document, daidalos_geom::Geom)>,
     stats: Option<(u64, GroupBy, Stats)>,
     /// 手動の対応づけの入力(旧の要素・新の要素)
@@ -70,8 +71,9 @@ impl Default for DiffUi {
             panel: false,
             tab: Tab::List,
             group: GroupBy::Kind,
-            sort: (0, true),
+            sort: (9, false),
             filter: String::new(),
+            only_changed: true,
             snap: None,
             stats: None,
             pair: (None, None),
@@ -521,6 +523,7 @@ impl Shell {
             }
             ui.label("絞り込み");
             ui.add(egui::TextEdit::singleline(&mut self.diff.filter).desired_width(90.0));
+            ui.checkbox(&mut self.diff.only_changed, "変更のある行だけ");
         });
         let g = self.diff.group;
         if self.diff.stats.as_ref().is_none_or(|c| c.0 != gen_ || c.1 != g) {
@@ -533,6 +536,7 @@ impl Shell {
             .rows
             .iter()
             .filter(|r| f.is_empty() || r.group.to_lowercase().contains(&f))
+            .filter(|r| !self.diff.only_changed || r.added + r.removed + r.moved + r.changed > 0)
             .collect();
         let (col, asc) = self.diff.sort;
         let key = |r: &daidalos_diff::StatRow| -> f64 {
@@ -546,6 +550,7 @@ impl Shell {
                 6 => d.length,
                 7 => d.area,
                 8 => d.volume,
+                9 => (r.added + r.removed + r.moved + r.changed) as f64,
                 _ => 0.0,
             }
         };
@@ -624,6 +629,7 @@ impl Shell {
             "延長Δm",
             "面積Δm²",
             "体積Δm³",
+            "変更計",
         ];
         egui::ScrollArea::both()
             .auto_shrink([false, true])
@@ -631,7 +637,7 @@ impl Shell {
             .show(ui, |ui| {
                 egui::Grid::new("diff-stats")
                     .striped(true)
-                    .num_columns(9)
+                    .num_columns(10)
                     .show(ui, |ui| {
                         for (i, h) in heads.iter().enumerate() {
                             let l = if i == col {
@@ -649,7 +655,10 @@ impl Shell {
                                 l
                             };
                             if ui
-                                .add(egui::Label::new(RichText::new(l).strong()).sense(Sense::click()))
+                                .add(
+                                    egui::Label::new(RichText::new(l).color(ui.visuals().text_color()))
+                                        .sense(Sense::click()),
+                                )
                                 .clicked()
                             {
                                 self.diff.sort = (i, if i == col { !asc } else { i == 0 });
@@ -672,6 +681,7 @@ impl Shell {
                             ui.label(fmt(d.length, 1));
                             ui.label(fmt(d.area, 1));
                             ui.label(fmt(d.volume, 2));
+                            ui.label((r.added + r.removed + r.moved + r.changed).to_string());
                             ui.end_row();
                         }
                     });

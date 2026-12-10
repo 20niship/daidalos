@@ -1370,10 +1370,13 @@ impl Renderer {
                     if gpu_cull.is_some() {
                         calls += self.draw_cull(&mut pass, false);
                     }
-                    for (n, (k, lod, r)) in p.draws.iter().enumerate() {
-                        if n == p.n_opaque && style != Style::XRay {
-                            pass.set_pipeline(&self.p.xray);
-                        }
+                    // 半透明の色の要素は地面より後に描く(地面が上から被さって見えなくなるのを避ける)
+                    let split = if style == Style::XRay {
+                        p.draws.len()
+                    } else {
+                        p.n_opaque
+                    };
+                    for (k, lod, r) in &p.draws[..split] {
                         let Some(m) = self.meshes.get(&(*k, *lod)) else {
                             continue;
                         };
@@ -1386,6 +1389,18 @@ impl Renderer {
                 // 地面は面の後に描き、縁の半透明が要素に重ならないようにする
                 pass.set_pipeline(&self.p.ground);
                 pass.draw(0..6, 0..1);
+                if style != Style::Wireframe && style != Style::XRay && p.n_opaque < p.draws.len() {
+                    pass.set_pipeline(&self.p.xray);
+                    for (k, lod, r) in &p.draws[p.n_opaque..] {
+                        let Some(m) = self.meshes.get(&(*k, *lod)) else {
+                            continue;
+                        };
+                        pass.set_vertex_buffer(0, m.faces.slice(..));
+                        pass.draw(0..m.n_faces, r.clone());
+                        calls += 1;
+                        tris += (m.n_faces / 3) as usize * r.len();
+                    }
+                }
                 if style != Style::Shaded {
                     pass.set_pipeline(&self.p.edge);
                     if gpu_cull.is_some() {
