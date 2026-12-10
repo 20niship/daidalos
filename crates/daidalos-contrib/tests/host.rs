@@ -520,7 +520,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 222);
-    assert_eq!(h.registry().len(), 296 + 1000);
+    assert_eq!(h.registry().len(), 300 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");
