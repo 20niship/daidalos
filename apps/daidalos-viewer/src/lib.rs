@@ -3,6 +3,7 @@
 pub mod decl;
 pub mod domains;
 pub mod large;
+pub mod livecut;
 mod modify;
 mod plugins;
 pub mod sample;
@@ -196,6 +197,12 @@ pub struct App {
     pub tool: Option<Tool>,
     /// 断面図を出しているときの切断線
     pub section_cut: Option<([f64; 2], [f64; 2])>,
+    /// 編集中の断面が対応する保存済みのビュー(`livecut`)
+    pub live_view: Option<ElementId>,
+    /// 切断位置をドラッグ中(2D は下書きで間引いて更新する)
+    pub cut_drag: bool,
+    cut_dirty: bool,
+    cut_at: Option<Instant>,
     /// シートなど、平面図の代わりに出す図面(シェルが組む)
     pub custom_sheet: Option<Drawing>,
     /// 実行中のジョブ(DES など)
@@ -356,6 +363,10 @@ impl App {
             want_dialog: None,
             tool: None,
             section_cut: None,
+            live_view: None,
+            cut_drag: false,
+            cut_dirty: false,
+            cut_at: None,
             custom_sheet: None,
             jobs: Vec::new(),
             play: None,
@@ -411,6 +422,8 @@ impl App {
         self.view.isolated = None;
         self.tool = None;
         self.section_cut = None;
+        self.live_view = None;
+        self.view.ext.cut = None;
         self.invalidate_plan();
         self.sheet = None;
         self.play = None;
@@ -610,6 +623,19 @@ impl App {
         match self.layout {
             Layout::ThreeD => (Some(r(0.0, h)), None),
             Layout::Plan => (None, Some(r(0.0, h))),
+            // 断面を切っている間は、3D(左)と断面図(右)を横に並べる
+            Layout::Split if self.cut_mode().is_some() => {
+                let x = (w * 0.45).round();
+                (
+                    Some(Rect {
+                        x: 0.0,
+                        y: 0.0,
+                        w: x,
+                        h,
+                    }),
+                    Some(Rect { x, y: 0.0, w: w - x, h }),
+                )
+            }
             Layout::Split => (Some(r(0.0, (h * 0.6).round())), Some(r((h * 0.6).round(), h))),
             Layout::Frame => (None, Some(r((h * 0.6).round(), h))),
         }
@@ -627,6 +653,11 @@ impl App {
 
     fn aspect3d(&self) -> f64 {
         self.rects().0.map_or(1.6, |r| r.w as f64 / r.h as f64)
+    }
+
+    /// 3D の外接箱(断面の切り箱や UI の位置決めに使う)
+    pub fn scene_bounds(&self) -> daidalos_geom::Aabb {
+        self.scene.bounds
     }
 
     pub fn host(&self) -> &Host {
@@ -903,7 +934,11 @@ impl App {
             });
             if let Some(w) = self
                 .world_at(p)
-                .or(in3d.filter(|_| matches!(self.tool.as_ref().map(|t| &t.kind), Some(ToolKind::Pick(_)))))
+                .or(in3d.filter(|_| match self.tool.as_ref().map(|t| &t.kind) {
+                    Some(ToolKind::Pick(_)) => true,
+                    Some(ToolKind::Points(id)) => id == "arch.sectionview",
+                    _ => false,
+                }))
             {
                 self.tool_click(w);
             } else {
@@ -1362,12 +1397,13 @@ impl App {
         let name = s("name");
         let views = daidalos_view::views(&self.doc);
         let found = views.iter().find(|v| v.1 == name).cloned();
-        let kind = if self.layout == Layout::Plan {
-            ViewKind::Plan {
+        let kind = match (self.section_cut, self.cut_mode()) {
+            (Some((a, b)), _) => ViewKind::Section { a, b },
+            (None, Some(livecut::CutMode::Horizontal(z))) => ViewKind::Plan { elevation: z },
+            _ if self.layout == Layout::Plan => ViewKind::Plan {
                 elevation: self.plan_level,
-            }
-        } else {
-            ViewKind::ThreeD
+            },
+            _ => ViewKind::ThreeD,
         };
         // 空のモデルでは視点が NaN になり、保存(JSON)できない
         let finite = serde_json::to_value(self.view.to_def(kind, SCALE as u32))
@@ -1546,6 +1582,19 @@ impl App {
             }
             ToolKind::Modify(id) => self.modify_click(&id, w),
             ToolKind::Points(id) => {
+                // 断面線: 「壁・通り芯の面で切る」なら、クリックした壁・通り芯の面をそのまま切断線にする
+                if id == "arch.sectionview"
+                    && self.tool_opts.get("onface").and_then(|v| v.as_bool()) == Some(true)
+                    && let Some((a, b, flip)) = self.face_line_at(w, 0.4)
+                {
+                    let mut args = self.tool_opts.clone();
+                    for (k, v) in [("x0", a[0]), ("y0", a[1]), ("x1", b[0]), ("y1", b[1])] {
+                        args.insert(k.into(), serde_json::json!(v));
+                    }
+                    args.insert("flip".into(), serde_json::json!(flip));
+                    self.command_args(&id, serde_json::Value::Object(args));
+                    return;
+                }
                 let s = self.snap_at(w, t.pts.last().copied());
                 self.points_click(&id, s.point);
             }
@@ -2071,6 +2120,10 @@ impl App {
             }
             return;
         }
+        if id == "core.cut" {
+            self.cut_command(&args);
+            return;
+        }
         if id == "core.new" {
             let kind = args.get("kind").and_then(|k| k.as_str()).unwrap_or("empty");
             self.new_project(kind_id(kind));
@@ -2079,7 +2132,13 @@ impl App {
         // 座標のない arch.wall / fac.place は、平面図でクリックして作図するツールを始める
         let has = |k: &str| args.get(k).is_some();
         if self.declared_tool_start(id, &args) {
-            if self.layout == Layout::ThreeD {
+            if id == "arch.sectionview" {
+                // 引いている間は平面図を出す(切断中の断面図の座標ではクリックを受けられない)。3D も並べて、どちらでもクリックできる
+                self.section_cut = None;
+                self.view.section = None;
+                self.invalidate_plan();
+                self.set_layout(Layout::Split);
+            } else if self.layout == Layout::ThreeD {
                 self.set_layout(Layout::Plan);
             }
             return;
@@ -2165,7 +2224,7 @@ impl App {
             Ok(Dispatch::Done(v)) => {
                 match id {
                     "arch.plan" => {
-                        self.section_cut = None;
+                        self.cut_off();
                         self.sheet = None;
                         let lv = args_n.get("level").and_then(|l| l.as_str());
                         self.plan_level = daidalos_arch::levels(&self.doc)
@@ -2218,12 +2277,7 @@ impl App {
                         self.play = v.get("day").and_then(|d| d.as_i64());
                         self.apply_play();
                     }
-                    "arch.sectionview" => {
-                        self.sheet = None;
-                        let n = |k: &str| args_n.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                        self.section_cut = Some(([n("x0"), n("y0")], [n("x1"), n("y1")]));
-                        self.set_layout(Layout::Plan);
-                    }
+                    "arch.sectionview" => self.cut_from_command(&args_n),
                     _ => {}
                 }
                 match id {
@@ -2575,13 +2629,21 @@ impl App {
                 None,
                 0.0,
             )),
-            ViewKind::Section { a, b } => Some(daidalos_arch::section_drawing(
-                &self.doc,
-                &self.geom,
-                a,
-                b,
-                scale as f64,
-            )),
+            ViewKind::Section { a, b } => {
+                let c = def.ext.cut.unwrap_or_default();
+                Some(daidalos_arch::cutview::cut_drawing(
+                    &self.doc,
+                    &self.geom,
+                    a,
+                    b,
+                    scale as f64,
+                    daidalos_arch::cutview::CutOpts {
+                        depth: c.depth,
+                        flip: c.flip,
+                        draft: false,
+                    },
+                ))
+            }
             ViewKind::Elevation { azimuth } => {
                 let a = azimuth.to_radians();
                 Some(daidalos_arch::box_drawing(
@@ -2619,7 +2681,7 @@ impl App {
         self.plan.as_ref().or(self.plan_old.as_ref())
     }
 
-    fn ensure_plan(&mut self) {
+    pub(crate) fn ensure_plan(&mut self) {
         let (_, r2) = self.rects();
         let Some(r) = r2 else { return };
         if let Some(re) = self.elev_rect() {
@@ -2639,6 +2701,7 @@ impl App {
             self.plan_seen = None;
             let special = match self.section_cut {
                 _ if self.custom_sheet.is_some() => self.custom_sheet.clone(),
+                Some(_) if self.view.ext.cut.is_some() => self.cut_sheet(),
                 Some((a, b)) => Some(daidalos_arch::section_drawing(&self.doc, &self.geom, a, b, SCALE)),
                 None if self.workspace == "civil"
                     && !self.sheet_kind.as_deref().is_some_and(|k| k.starts_with("civil:"))
@@ -2785,6 +2848,7 @@ impl App {
             }
         }
         self.apply_view_ext();
+        self.cut_tick();
         self.ensure_plan();
         // 作図ツールのプレビューは平面図の複製に足して描く(保存する図面は汚さない)
         let preview = self
