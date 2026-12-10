@@ -41,6 +41,15 @@ fn near(a: P, b: P) -> bool {
     (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-6
 }
 
+/// 通り芯の向き `u` の法線(座標の和が増える側。X 通りは +x、Y 通りは +y)
+pub fn normal(u: P) -> P {
+    if u[0] - u[1] < 0.0 {
+        [u[1], -u[0]]
+    } else {
+        [-u[1], u[0]]
+    }
+}
+
 pub fn unit(g: &GridLine) -> Option<P> {
     let (dx, dy) = (g.end[0] - g.start[0], g.end[1] - g.start[1]);
     let l = dx.hypot(dy);
@@ -157,8 +166,8 @@ fn slots(doc: &Document) -> Vec<Slot> {
         {
             let vertical = near([l[0][0], l[0][1]], [l[1][0], l[1][1]]);
             let p = pins_of(*id).unwrap_or_default();
-            for e in 0..2 {
-                let old = [l[e][0], l[e][1]];
+            for (e, pt) in l.iter().enumerate() {
+                let old = [pt[0], pt[1]];
                 let (pins, loose) = if vertical {
                     (refs.iter().take(2).copied().collect(), None)
                 } else {
@@ -220,7 +229,18 @@ pub fn plan(doc: &Document, edit: &Edit) -> Result<Plan, String> {
         Edit::Grids(g) => (g.clone(), BTreeMap::new()),
         Edit::Walls(d) => (BTreeMap::new(), d.clone()),
     };
-    let all = slots(doc);
+    // 壁の平行移動(室・辺)は、動かした壁と同じレベルの壁だけが追従する。柱・梁・他の階は動かさない
+    let level_of = |i: ElementId| doc.get::<Level>(i).map(|l| l.0);
+    let scope: Option<Vec<Option<ElementId>>> = match edit {
+        Edit::Walls(d) => Some(d.keys().map(|i| level_of(*i)).collect()),
+        Edit::Grids(_) => None,
+    };
+    let in_scope = |i: ElementId| {
+        scope
+            .as_ref()
+            .is_none_or(|s| doc.get::<WallDef>(i).is_some() && s.contains(&level_of(i)))
+    };
+    let all: Vec<Slot> = slots(doc).into_iter().filter(|s| in_scope(s.id)).collect();
     // 1. 直接決まる端点(ピン・平行移動)
     let mut new: Vec<Option<P>> = Vec::new();
     let mut map: Vec<(P, P)> = Vec::new();
@@ -296,7 +316,9 @@ pub fn plan(doc: &Document, edit: &Edit) -> Result<Plan, String> {
     }
     check_openings(doc, &mut p)?;
     check_locks(doc, &p)?;
-    rooms(doc, &mut p, &map);
+    rooms(doc, &mut p, &map, &|i| {
+        scope.as_ref().is_none_or(|s| s.contains(&level_of(i)))
+    });
     Ok(p)
 }
 
@@ -340,11 +362,14 @@ fn check_locks(doc: &Document, p: &Plan) -> Result<(), String> {
 
 /// 室の境界を、動いた壁で検出し直した領域に差し替える(動いた頂点の平均が入る領域。見つからなければ頂点だけ写す)
 // ponytail: 室は壁から再検出する。T 字で壁の途中に頂点がある室も、領域の内点で対応づける
-fn rooms(doc: &Document, p: &mut Plan, map: &[(P, P)]) {
+fn rooms(doc: &Document, p: &mut Plan, map: &[(P, P)], in_scope: &dyn Fn(ElementId) -> bool) {
     if p.walls.is_empty() {
         return;
     }
     for (id, r) in doc.query::<(&ElementId, &RoomDef)>().iter() {
+        if !in_scope(*id) {
+            continue;
+        }
         let mapped: Vec<P> = r
             .boundary
             .iter()
@@ -436,4 +461,68 @@ pub fn pins_at(gs: &BTreeMap<ElementId, GridLine>, p: P, tol: f64) -> Vec<Elemen
         }
     }
     out
+}
+
+/// 通り芯 `id` の両隣(平行で最も近い 2 本)との間隔。(隣の ID、隣の線上の点、`id` 上の点、距離 m)。点は始点から 0.8 m
+pub fn neighbors(doc: &Document, id: ElementId) -> Vec<(ElementId, P, P, f64)> {
+    let all = grids(doc);
+    let Some(g) = all.get(&id) else { return Vec::new() };
+    let Some(u) = unit(g) else { return Vec::new() };
+    let at = [g.start[0] + u[0] * 0.8, g.start[1] + u[1] * 0.8];
+    let n = [-u[1], u[0]];
+    let mut side: [Option<(ElementId, P, f64)>; 2] = [None, None];
+    for (o, h) in &all {
+        if *o == id || unit(h).is_none_or(|v| (u[0] * v[1] - u[1] * v[0]).abs() > 1e-6) {
+            continue;
+        }
+        let q = project(h, at);
+        let s = (q[0] - at[0]) * n[0] + (q[1] - at[1]) * n[1];
+        let k = usize::from(s > 0.0);
+        if s.abs() > 1e-6 && side[k].is_none_or(|b| s.abs() < b.2) {
+            side[k] = Some((*o, q, s.abs()));
+        }
+    }
+    side.into_iter().flatten().map(|(o, q, d)| (o, q, at, d)).collect()
+}
+
+/// 基準の通り芯(同じ向きに並ぶ通り芯のうち、名前の頭文字が同じシリーズの最初のもの)
+pub fn base_of(doc: &Document, id: ElementId) -> Option<ElementId> {
+    let all = grids(doc);
+    let g = all.get(&id)?;
+    let u = unit(g)?;
+    let n = normal(u);
+    all.iter()
+        .filter(|(_, h)| unit(h).is_some_and(|v| (u[0] * v[1] - u[1] * v[0]).abs() < 1e-6))
+        .min_by(|a, b| {
+            let k = |h: &GridLine| h.start[0] * n[0] + h.start[1] * n[1];
+            k(a.1).total_cmp(&k(b.1))
+        })
+        .map(|x| *x.0)
+}
+
+/// 基準側の隣の通り芯と、その間隔(m)。基準自身なら `None`
+pub fn toward_base(doc: &Document, id: ElementId) -> Option<(ElementId, f64)> {
+    let all = grids(doc);
+    let base = all.get(&base_of(doc, id)?)?;
+    let me = neighbors(doc, id);
+    let mine = dist(base, me.first()?.2);
+    me.into_iter()
+        .find(|n| dist(base, n.1) < mine - 1e-6)
+        .map(|n| (n.0, n.3))
+}
+
+/// 基準から順に並ぶ同じ向きの通り芯とその間隔(m)
+pub fn series(doc: &Document, id: ElementId) -> Vec<(ElementId, f64)> {
+    let all = grids(doc);
+    let Some(base) = base_of(doc, id).and_then(|b| all.get(&b)) else {
+        return Vec::new();
+    };
+    let Some(u) = unit(base) else { return Vec::new() };
+    let mut v: Vec<(ElementId, f64)> = all
+        .iter()
+        .filter(|(_, h)| unit(h).is_some_and(|w| (u[0] * w[1] - u[1] * w[0]).abs() < 1e-6))
+        .map(|(i, h)| (*i, dist(base, h.start)))
+        .collect();
+    v.sort_by(|a, b| a.1.total_cmp(&b.1));
+    v
 }

@@ -1746,7 +1746,6 @@ title = "通り芯を移動"
 yomi = "とおりしんをいどう"
 group = "修正"
 workspaces = ["arch"]
-dialog = false
 undo = true
 
 [[contributes.commands.args]]
@@ -1805,7 +1804,6 @@ title = "通り芯を回転"
 yomi = "とおりしんをかいてん"
 group = "修正"
 workspaces = ["arch"]
-dialog = false
 undo = true
 
 [[contributes.commands.args]]
@@ -1854,7 +1852,6 @@ title = "通り芯に結びつける"
 yomi = "とおりしんにむすびつける"
 group = "修正"
 workspaces = ["arch"]
-dialog = false
 undo = true
 
 [[contributes.commands.args]]
@@ -1871,7 +1868,6 @@ title = "通り芯の寸法"
 yomi = "とおりしんのすんぽう"
 group = "注釈"
 workspaces = ["arch"]
-dialog = false
 undo = true
 
 [[contributes.commands.args]]
@@ -1900,7 +1896,6 @@ title = "通り芯の間隔を編集"
 yomi = "とおりしんのかんかくをへんしゅう"
 group = "注釈"
 workspaces = ["arch"]
-dialog = false
 undo = true
 
 [[contributes.commands.args]]
@@ -1940,7 +1935,6 @@ title = "通り芯の間隔表"
 yomi = "とおりしんのかんかくひょう"
 group = "修正"
 workspaces = ["arch"]
-dialog = false
 undo = true
 
 [[contributes.commands.args]]
@@ -1975,7 +1969,6 @@ title = "室を移動"
 yomi = "しつをいどう"
 group = "修正"
 workspaces = ["arch"]
-dialog = false
 undo = true
 
 [[contributes.commands.args]]
@@ -2028,7 +2021,6 @@ title = "室の辺を動かす"
 yomi = "しつのへんをうごかす"
 group = "修正"
 workspaces = ["arch"]
-dialog = false
 undo = true
 
 [[contributes.commands.args]]

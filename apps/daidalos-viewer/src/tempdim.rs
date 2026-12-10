@@ -95,6 +95,25 @@ impl TempDimProvider for ArchDims {
                 l,
             )];
         }
+        let gname = |i: ElementId| doc.get::<daidalos_core::components::Name>(i).map(|n| n.0.clone());
+        // 通り芯: 両隣との間隔(値を直すと選んだ通り芯が動く)。通り芯の寸法を選んだら、基準 a を固定して b が動く
+        if doc.get::<daidalos_core::components::Kind>(id) == Some(&daidalos_core::components::Kind::Grid) {
+            let Some(me) = gname(id) else { return Vec::new() };
+            return daidalos_arch::grid::neighbors(doc, id)
+                .into_iter()
+                .filter_map(|(o, q, p, v)| {
+                    let args = serde_json::json!({"fixed": gname(o)?, "moving": me, "value": "$v"});
+                    Some(edit_cmd("arch.grid.dimedit", args, q, p, v))
+                })
+                .collect();
+        }
+        if let Some(g) = doc.get::<daidalos_arch::GridDim>(id) {
+            let (Some((a, b, v)), Some(fa), Some(fb)) = (g.points(doc), gname(g.a), gname(g.b)) else {
+                return Vec::new();
+            };
+            let args = serde_json::json!({"fixed": fa, "moving": fb, "value": "$v"});
+            return vec![edit_cmd("arch.grid.dimedit", args, a, b, v)];
+        }
         if let Some(w) = doc.get::<WallDef>(id) {
             let l = w.length();
             let (ux, uy) = ((w.end[0] - w.start[0]) / l, (w.end[1] - w.start[1]) / l);

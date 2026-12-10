@@ -179,13 +179,21 @@ impl Arch {
             (Some(f), Some(m)) => (f, m),
             _ => {
                 let sel = self.selection.lock().expect("lock").clone();
-                let Some(d) = sel.iter().find_map(|i| cx.doc().get::<GridDim>(*i).copied()) else {
-                    return fail("通り芯の寸法を選ぶか、fixed と moving を渡してください");
-                };
-                if text(cx, "fix").as_deref() == Some("b") {
-                    (d.b, d.a)
+                let doc = cx.doc();
+                if let Some(d) = sel.iter().find_map(|i| doc.get::<GridDim>(*i).copied()) {
+                    if text(cx, "fix").as_deref() == Some("b") {
+                        (d.b, d.a)
+                    } else {
+                        (d.a, d.b)
+                    }
+                } else if let Some(g) = self.selected(doc, Kind::Grid).first().copied() {
+                    // 通り芯を選んだときは、基準側の隣との間隔を直す
+                    match grid::toward_base(doc, g) {
+                        Some((f, _)) => (f, g),
+                        None => return fail("基準の通り芯は間隔では動かせません(隣の通り芯を選んでください)"),
+                    }
                 } else {
-                    (d.a, d.b)
+                    return fail("通り芯か通り芯の寸法を選ぶか、fixed と moving を渡してください");
                 }
             }
         };
@@ -229,8 +237,13 @@ impl Arch {
 
     /// シリーズ(`series`: 名前の頭文字。例 X)の通り芯の間隔を、基準(最初の通り芯)から順に決め直す。`spacings` を省くと現在の間隔を返す
     pub(crate) fn grid_spacing(&self, cx: &mut Exec) -> R {
-        let Some(prefix) = text(cx, "series") else {
-            return fail("series(通り芯の頭文字。例: X)が必要です");
+        let from_sel = self.selected(cx.doc(), Kind::Grid).first().map(|g| {
+            gname(cx.doc(), *g)
+                .trim_end_matches(|c: char| c.is_ascii_digit())
+                .to_string()
+        });
+        let Some(prefix) = text(cx, "series").or(from_sel) else {
+            return fail("series(通り芯の頭文字。例: X)を渡すか、通り芯を選んでください");
         };
         let doc = cx.doc();
         let all = grid::grids(doc);
@@ -245,11 +258,7 @@ impl Arch {
             return fail(format!("{prefix} の通り芯がありません"));
         };
         let u = grid::unit(&first).ok_or_else(|| CommandError::Failed("通り芯の長さが 0 です".into()))?;
-        let n = if -u[1] + u[0] < 0.0 {
-            [u[1], -u[0]]
-        } else {
-            [-u[1], u[0]]
-        };
+        let n = grid::normal(u);
         let off = |g: &GridLine| (g.start[0] - first.start[0]) * n[0] + (g.start[1] - first.start[1]) * n[1];
         if ser
             .iter()
