@@ -2,14 +2,17 @@
 //! すべての変更は `daidalos_command::execute`(= `Host::execute`)を通る。座標は m、風量は m³/h。
 
 mod cmd;
+mod conn;
 mod fitting;
 mod load;
+mod mv;
 mod net;
 mod phys;
 mod route;
 mod view;
 
 pub use cmd::{COMMANDS, Mep, clashes};
+pub use conn::{Graph, Scope, connections, ports};
 pub use fitting::{Fitting, GEOM_INPUTS, counts as fitting_counts, spec};
 pub use load::{Load, hvac};
 pub use net::*;

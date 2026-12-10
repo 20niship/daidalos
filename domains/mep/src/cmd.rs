@@ -14,7 +14,14 @@ use crate::phys::*;
 use crate::route::{Opts, route};
 use crate::{DuctCalc, HvacLoad, Load, MepClash, Terminal, hvac};
 
-pub const COMMANDS: [&str; 11] = [
+pub const COMMANDS: [&str; 18] = [
+    "mep.move",
+    "mep.tap",
+    "mep.connect",
+    "mep.disconnect",
+    "mep.rotate",
+    "mep.select.connected",
+    "mep.connections",
     "mep.fixture",
     "mep.fittings",
     "mep.duct",
@@ -34,8 +41,19 @@ fn fail<T>(msg: impl Into<String>) -> Result<T, CommandError> {
     Err(CommandError::Failed(msg.into()))
 }
 
+/// `selection` は画面の選択(`ids` を省略したときの対象)
 #[derive(Default)]
-pub struct Mep;
+pub struct Mep {
+    selection: Option<std::sync::Arc<std::sync::Mutex<Vec<ElementId>>>>,
+}
+
+impl Mep {
+    pub fn new(selection: std::sync::Arc<std::sync::Mutex<Vec<ElementId>>>) -> Self {
+        Self {
+            selection: Some(selection),
+        }
+    }
+}
 
 impl NativePlugin for Mep {}
 
@@ -66,7 +84,19 @@ fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 impl Handler for Mep {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
+        let sel = self
+            .selection
+            .as_ref()
+            .map(|s| s.lock().expect("lock").clone())
+            .unwrap_or_default();
         match command {
+            "mep.move" => crate::mv::run(cx, &sel, false),
+            "mep.tap" => crate::mv::tap(cx, &sel),
+            "mep.connect" => crate::mv::connect(cx, &sel),
+            "mep.disconnect" => crate::mv::disconnect(cx, &sel),
+            "mep.rotate" => crate::mv::run(cx, &sel, true),
+            "mep.select.connected" => crate::mv::select_connected(cx, &sel),
+            "mep.connections" => crate::mv::connections(cx, &sel),
             "mep.fixture" => fixture(cx),
             "mep.fittings" => crate::fitting::fittings(cx),
             "mep.duct" => duct(cx),
