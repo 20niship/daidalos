@@ -178,6 +178,7 @@ fn sample_with(rays: bool) -> CadDocument {
     add(&mut cad, EntityType::Text(t));
     let mut m = MText::with_value("{\\fMS ゴシック|b0;見出し}\\P2 行目 \\C1;赤", v3(100.0, 300.0));
     m.height = 20.0;
+    m.rectangle_width = 0.0;
     add(&mut cad, EntityType::MText(Box::new(m)));
     let mut h = Hatch::new();
     h.is_solid = true;
@@ -454,7 +455,10 @@ fn 文字の回転と揃えとmtext整形() {
             _ => None,
         })
         .collect();
-    assert_eq!(lines, vec!["見出し".to_string(), "2 行目 赤".to_string()]);
+    assert_eq!(
+        lines,
+        vec!["見出し".to_string(), "2 行目".to_string(), "赤".to_string()]
+    );
     assert_eq!(
         daidalos_io::cadplot::mtext_lines("a\\Pb{\\H2x;c}\\S1/2;"),
         vec!["a", "bc1/2"]
@@ -771,4 +775,649 @@ fn 確認用の合成ファイルを書く() {
     std::fs::create_dir_all(&dir).unwrap();
     cadent::write_file(&sample_with(false), &dir.join("sample.dxf")).unwrap();
     cadent::write_file(&sample_with(false), &dir.join("sample.dwg")).unwrap();
+}
+
+// ---- 文字 ----
+
+const JP: &str = "日本語のテスト ABC123 全角ＡＢＣ 半角ｱｲｳ";
+
+/// 文字だけを集めた合成文書(単位 m。色違い・回転・鏡像・幅係数・傾き・揃え全種・複数行・折り返し・書式コード・日本語)
+fn text_sample() -> CadDocument {
+    let mut cad = CadDocument::new();
+    cad.header.insertion_units = 6;
+    for (name, color) in [("TXT", Color::Index(5)), ("MEMO", Color::Rgb { r: 0, g: 140, b: 70 })] {
+        let mut l = Layer::new(name);
+        l.color = color;
+        cad.layers.add(l).unwrap();
+    }
+    let add = |cad: &mut CadDocument, e: EntityType| {
+        cad.add_entity(e).unwrap();
+    };
+    let t = |s: &str, x: f64, y: f64, h: f64| {
+        let mut t = Text::with_value(s, v3(x, y));
+        t.height = h;
+        t.common.layer = "TXT".into();
+        t
+    };
+    // 色: ByLayer(青)・ACI 1・RGB・ByBlock
+    let mut c0 = t("ByLayer 青", 0.0, 28.0, 0.8);
+    c0.common.color = Color::ByLayer;
+    add(&mut cad, EntityType::Text(c0));
+    let mut c1 = t("ACI 1 赤", 6.0, 28.0, 0.8);
+    c1.common.color = Color::Index(1);
+    add(&mut cad, EntityType::Text(c1));
+    let mut c2 = t("RGB 橙 #ff8000", 12.0, 28.0, 0.8);
+    c2.common.color = Color::Rgb { r: 255, g: 128, b: 0 };
+    add(&mut cad, EntityType::Text(c2));
+    let mut c3 = t("MEMO 緑", 20.0, 28.0, 0.8);
+    c3.common.layer = "MEMO".into();
+    add(&mut cad, EntityType::Text(c3));
+    // 回転 0・30・90・180
+    for (i, deg) in [0.0_f64, 30.0, 90.0, 180.0].iter().enumerate() {
+        let mut r = t(&format!("回転 {deg} Rot"), 4.0 + i as f64 * 8.0, 22.0, 0.7);
+        r.rotation = deg.to_radians();
+        r.common.color = Color::Index(7);
+        add(&mut cad, EntityType::Text(r));
+    }
+    // 鏡像・上下逆さ・幅係数・傾き
+    let mut m = t("鏡像 Mirror", 4.0, 16.0, 0.7);
+    m.generation_flags = 2;
+    add(&mut cad, EntityType::Text(m));
+    let mut m = t("逆さ Upside", 12.0, 16.0, 0.7);
+    m.generation_flags = 4;
+    add(&mut cad, EntityType::Text(m));
+    let mut w = t("幅係数 0.5 Wide", 16.0, 16.0, 0.7);
+    w.width_factor = 0.5;
+    add(&mut cad, EntityType::Text(w));
+    let mut w = t("幅係数 2 Wide", 22.0, 16.0, 0.7);
+    w.width_factor = 2.0;
+    add(&mut cad, EntityType::Text(w));
+    let mut o = t("傾き 20 Oblique", 34.0, 16.0, 0.7);
+    o.oblique_angle = 20.0_f64.to_radians();
+    add(&mut cad, EntityType::Text(o));
+    // 揃え: 水平 Left/Center/Right/Middle × 垂直 Baseline/Bottom/Middle/Top(基準点に十字)
+    let hs = [
+        TextHorizontalAlignment::Left,
+        TextHorizontalAlignment::Center,
+        TextHorizontalAlignment::Right,
+        TextHorizontalAlignment::Middle,
+    ];
+    let vs = [
+        TextVerticalAlignment::Baseline,
+        TextVerticalAlignment::Bottom,
+        TextVerticalAlignment::Middle,
+        TextVerticalAlignment::Top,
+    ];
+    for (i, h) in hs.iter().enumerate() {
+        for (j, v) in vs.iter().enumerate() {
+            let (x, y) = (3.0 + j as f64 * 9.0, 11.0 - i as f64 * 1.8);
+            let mut a = t(&format!("{h:?}{}", &format!("{v:?}")[..2]), x, y, 0.6);
+            a.horizontal_alignment = *h;
+            a.vertical_alignment = *v;
+            a.alignment_point = Some(v3(x, y));
+            a.common.color = Color::Index(7);
+            add(&mut cad, EntityType::Text(a));
+            add(&mut cad, EntityType::Point(Point::from_coords(x, y, 0.0)));
+        }
+    }
+    // アライン・フィット
+    let mut a = t("アライン Aligned", 3.0, 3.5, 0.6);
+    a.horizontal_alignment = TextHorizontalAlignment::Aligned;
+    a.alignment_point = Some(v3(11.0, 3.5));
+    add(&mut cad, EntityType::Text(a));
+    let mut a = t("フィット Fit", 14.0, 3.5, 0.6);
+    a.horizontal_alignment = TextHorizontalAlignment::Fit;
+    a.alignment_point = Some(v3(20.0, 3.5));
+    add(&mut cad, EntityType::Text(a));
+    add(
+        &mut cad,
+        EntityType::Text(t(&format!("{JP} %%c10 %%d %%p %%uU%%u"), 22.0, 3.5, 0.6)),
+    );
+    // MTEXT: 複数行・折り返し・行間・書式コード・色コード・日本語
+    let mt = |cad: &mut CadDocument, s: &str, x: f64, y: f64, w: f64, ap: AttachmentPoint, sp: f64| {
+        let mut m = MText::with_value(s, v3(x, y));
+        m.height = 0.6;
+        m.rectangle_width = w;
+        m.attachment_point = ap;
+        m.line_spacing_factor = sp;
+        m.common.layer = "MEMO".into();
+        m.common.color = Color::Index(7);
+        cad.add_entity(EntityType::MText(Box::new(m))).unwrap();
+    };
+    mt(
+        &mut cad,
+        "1 行目\\P2 行目 日本語\\P3 行目 Third line",
+        45.0,
+        27.0,
+        0.0,
+        AttachmentPoint::TopLeft,
+        1.0,
+    );
+    mt(
+        &mut cad,
+        "行間 2 倍\\P二行目\\P三行目",
+        53.0,
+        27.0,
+        0.0,
+        AttachmentPoint::TopLeft,
+        2.0,
+    );
+    mt(
+        &mut cad,
+        "これは折り返しのテストです。日本語は文字単位で、English words wrap at spaces. 幅 8 m。",
+        45.0,
+        21.0,
+        8.0,
+        AttachmentPoint::TopLeft,
+        1.0,
+    );
+    mt(
+        &mut cad,
+        "\\L下線\\l \\O上線\\o \\K取消\\k \\C1;赤\\C5;青\\c65280;緑\\C0; \\H1.5x;大\\H0.7x;小\\H1x; \\S1/2; x\\S2^; y\\S^3; \\fMS ゴシック|b1;太\\f;",
+        45.0,
+        16.0,
+        0.0,
+        AttachmentPoint::TopLeft,
+        1.0,
+    );
+    for (k, ap) in [
+        AttachmentPoint::TopLeft,
+        AttachmentPoint::TopCenter,
+        AttachmentPoint::TopRight,
+        AttachmentPoint::MiddleLeft,
+        AttachmentPoint::MiddleCenter,
+        AttachmentPoint::MiddleRight,
+        AttachmentPoint::BottomLeft,
+        AttachmentPoint::BottomCenter,
+        AttachmentPoint::BottomRight,
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (x, y) = (47.0 + (k % 3) as f64 * 6.0, 10.0 - (k / 3) as f64 * 3.0);
+        mt(&mut cad, &format!("AP{}\\P{ap:?}", k + 1), x, y, 0.0, *ap, 1.0);
+        add(&mut cad, EntityType::Point(Point::from_coords(x, y, 0.0)));
+    }
+    let mut r = MText::with_value("回転 30 度\\Pの複数行", v3(62.0, 22.0));
+    r.height = 0.6;
+    r.rectangle_width = 0.0;
+    r.rotation = 30.0_f64.to_radians();
+    r.common.color = Color::Index(1);
+    add(&mut cad, EntityType::MText(Box::new(r)));
+    cad
+}
+
+fn text_items(rig: &Rig) -> Vec<(ElementId, daidalos_view::Item)> {
+    daidalos_io::cadplot::plan_items(&rig.doc, 100.0)
+        .into_iter()
+        .filter(|i| matches!(i.shape, Shape::Text { .. }))
+        .filter_map(|i| Some((i.id?, i)))
+        .collect()
+}
+
+fn open_text(rig: &mut Rig, name: &str) {
+    let p = tmp(name);
+    cadent::write_file(&text_sample(), &p).unwrap();
+    rig.run("io.cad.open", json!({"path": p, "unit": "m"})).unwrap();
+}
+
+#[test]
+fn 文字の色と向きと変形が平面図の項目に出る() {
+    let mut rig = Rig::new();
+    open_text(&mut rig, "t1.dxf");
+    let it = text_items(&rig);
+    let by = |s: &str| -> (daidalos_view::Item, ElementId) {
+        it.iter()
+            .find(|(_, i)| matches!(&i.shape, Shape::Text { text, .. } if text == s))
+            .map(|(id, i)| (i.clone(), *id))
+            .unwrap_or_else(|| panic!("{s} がない"))
+    };
+    // 色: ByLayer は TXT レイヤの青(ACI 5)、ACI 1 は赤、RGB は橙、MEMO は緑
+    let c = |s: &str| by(s).0.color;
+    assert!(
+        c("ByLayer 青")[2] > 0.9 && c("ByLayer 青")[0] < 0.1,
+        "{:?}",
+        c("ByLayer 青")
+    );
+    assert!(c("ACI 1 赤")[0] > 0.9 && c("ACI 1 赤")[1] < 0.1);
+    assert!((c("RGB 橙 #ff8000")[1] - 128.0 / 255.0).abs() < 0.01);
+    assert!(c("MEMO 緑")[1] > 0.5 && c("MEMO 緑")[0] < 0.1);
+    // 回転
+    for deg in [0.0_f64, 30.0, 90.0, 180.0] {
+        let Shape::Text { rot, .. } = by(&format!("回転 {deg} Rot")).0.shape else {
+            unreachable!()
+        };
+        assert!((rot - deg.to_radians()).abs() < 1e-9, "{deg} {rot}");
+    }
+    // 鏡像・逆さ・幅係数・傾き
+    let tf = |s: &str| match by(s).0.shape {
+        Shape::Text { tf, .. } => tf,
+        _ => unreachable!(),
+    };
+    assert!(tf("鏡像 Mirror").flip_x && !tf("鏡像 Mirror").flip_y);
+    assert!(tf("逆さ Upside").flip_y && !tf("逆さ Upside").flip_x);
+    assert_eq!(tf("幅係数 0.5 Wide").width, 0.5);
+    assert_eq!(tf("幅係数 2 Wide").width, 2.0);
+    assert!((tf("傾き 20 Oblique").oblique - 20.0_f64.to_radians()).abs() < 1e-9);
+    // 高さ
+    let Shape::Text { size, .. } = by("ByLayer 青").0.shape else {
+        unreachable!()
+    };
+    assert!((size - 0.8).abs() < 1e-9);
+    // 特殊コード: %%c %%d %%p と日本語(全角・半角混在)
+    let jp = it
+        .iter()
+        .find_map(|(_, i)| match &i.shape {
+            Shape::Text { text, .. } if text.starts_with("日本語") => Some(text.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(jp.contains("全角ＡＢＣ 半角ｱｲｳ") && jp.contains("φ10 ° ±"), "{jp}");
+}
+
+#[test]
+fn 揃えの位置は水平と垂直の定義どおり() {
+    let mut rig = Rig::new();
+    open_text(&mut rig, "t2.dxf");
+    let it = text_items(&rig);
+    let pos = |s: &str| -> ([f64; 2], f64) {
+        it.iter()
+            .find_map(|(_, i)| match &i.shape {
+                Shape::Text { text, at, size, .. } if text == s => Some((*at, *size)),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{s}"))
+    };
+    // 基準点 (3, 11) の Left/Baseline: 文字の縦中心は基線より 0.35 h 上
+    let (a, h) = pos("LeftBa");
+    assert!(
+        (a[0] - 3.0).abs() < 1e-9 && (a[1] - (11.0 + 0.35 * h)).abs() < 1e-9,
+        "{a:?}"
+    );
+    // 下(Bottom)は基線が 0.2 h 上がる → 中心は 0.55 h 上、Middle は 0、Top は 0.35 h 下
+    let (b, _) = pos("LeftBo");
+    assert!((b[1] - (11.0 + 0.55 * h)).abs() < 1e-9);
+    let (m, _) = pos("LeftMi");
+    assert!((m[1] - 11.0).abs() < 1e-9);
+    let (t, _) = pos("LeftTo");
+    assert!((t[1] - (11.0 - 0.35 * h)).abs() < 1e-9);
+    // 水平: Center は文字幅の半分、Right は文字幅だけ左へ(行 2 = y 9.2、行 3 = y 7.4)
+    let w = |s: &str| daidalos_io::cadtext::width_em(s) * 0.6;
+    let (c, _) = pos("CenterBa");
+    assert!((c[0] - (3.0 - w("CenterBa") / 2.0)).abs() < 1e-9, "{c:?}");
+    let (r, _) = pos("RightBa");
+    assert!((r[0] - (3.0 - w("RightBa"))).abs() < 1e-9);
+    // 中央(Middle): 水平・垂直とも中央
+    let (mm, _) = pos("MiddleBa");
+    assert!((mm[0] - (3.0 - w("MiddleBa") / 2.0)).abs() < 1e-9);
+    // アライン: 2 点の間に収まる(幅は高さを変えて合わせる)、フィット: 高さは変えず幅係数で合わせる
+    let (al, ah) = pos("アライン Aligned");
+    let l = daidalos_io::cadtext::width_em("アライン Aligned") * ah;
+    assert!((l - 8.0).abs() < 1e-9, "アラインは 8 m に収まる: {l}");
+    assert!((al[0] - 3.0).abs() < 1e-9);
+    let fit = it
+        .iter()
+        .find_map(|(_, i)| match &i.shape {
+            Shape::Text { text, size, tf, .. } if text == "フィット Fit" => Some((*size, tf.width)),
+            _ => None,
+        })
+        .unwrap();
+    assert!((fit.0 - 0.6).abs() < 1e-9);
+    assert!(
+        (daidalos_io::cadtext::width_em("フィット Fit") * 0.6 * fit.1 - 6.0).abs() < 1e-9,
+        "{fit:?}"
+    );
+}
+
+#[test]
+fn mtextの複数行と折り返しと色コードと書式() {
+    let mut rig = Rig::new();
+    open_text(&mut rig, "t3.dxf");
+    let it = text_items(&rig);
+    let lines_of = |first: &str| -> Vec<(String, [f32; 4], [f64; 2])> {
+        // 先頭の文字が `first` で始まる MTEXT の項目(同じ要素番号)
+        let id = it
+            .iter()
+            .find_map(|(id, i)| matches!(&i.shape, Shape::Text { text, .. } if text.starts_with(first)).then_some(*id))
+            .unwrap_or_else(|| panic!("{first}"));
+        it.iter()
+            .filter(|(i, _)| *i == id)
+            .map(|(_, i)| match &i.shape {
+                Shape::Text { text, at, .. } => (text.clone(), i.color, *at),
+                _ => unreachable!(),
+            })
+            .collect()
+    };
+    // 3 行
+    let l = lines_of("1 行目");
+    assert_eq!(
+        l.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(),
+        vec!["1 行目", "2 行目 日本語", "3 行目 Third line"]
+    );
+    // 行送りは高さの 5/3(行間 1)と 10/3(行間 2)
+    assert!(((l[0].2[1] - l[1].2[1]) - 0.6 * 5.0 / 3.0).abs() < 1e-9);
+    let l2 = lines_of("行間 2 倍");
+    assert!(((l2[0].2[1] - l2[1].2[1]) - 0.6 * 10.0 / 3.0).abs() < 1e-9);
+    // 折り返し(幅 8 m)
+    let w = lines_of("これは折り返し");
+    assert!(w.len() >= 3, "{w:?}");
+    let max_w = w
+        .iter()
+        .map(|x| daidalos_io::cadtext::width_em(&x.0) * 0.6)
+        .fold(0.0, f64::max);
+    assert!(max_w <= 8.0 + 1e-9, "{max_w}");
+    assert!(w.iter().all(|x| !x.0.starts_with('。') && !x.0.starts_with('、')));
+    // 書式コード: 色が部分的に変わる
+    let f = lines_of("下線");
+    let col = |s: &str| {
+        f.iter()
+            .find(|x| x.0 == s)
+            .unwrap_or_else(|| panic!("{s} {:?}", f.iter().map(|x| &x.0).collect::<Vec<_>>()))
+            .1
+    };
+    assert!(col("赤")[0] > 0.9 && col("赤")[1] < 0.1);
+    assert!(col("青")[2] > 0.9);
+    assert!(col("緑")[1] > 0.9 && col("緑")[0] < 0.1);
+    // 下線・上線・取り消し線は線になる
+    let id = it
+        .iter()
+        .find_map(|(id, i)| matches!(&i.shape, Shape::Text { text, .. } if text == "下線").then_some(*id))
+        .unwrap();
+    let rules = daidalos_io::cadplot::plan_items(&rig.doc, 100.0)
+        .iter()
+        .filter(|i| i.id == Some(id) && matches!(i.shape, Shape::Line { .. }))
+        .count();
+    assert!(rules >= 4, "下線・上線・取り消し線・分数線: {rules}");
+    // 高さコード 1.5x / 0.7x
+    let size = |s: &str| {
+        it.iter()
+            .find_map(|(_, i)| match &i.shape {
+                Shape::Text { text, size, .. } if text == s => Some(*size),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!((size("大") - 0.9).abs() < 1e-9 && (size("小") - 0.42).abs() < 1e-9);
+    // アタッチメント点 9 通り: TopLeft の 1 行目は基準点の下、BottomLeft の最終行は基準点の上
+    let ap = |k: usize, name: &str| {
+        lines_of(&format!("AP{k}"))
+            .into_iter()
+            .find(|x| x.0 == name || x.0.starts_with(name))
+            .unwrap()
+            .2
+    };
+    let tl = ap(1, "AP1");
+    let bl = ap(7, "AP7");
+    assert!(tl[1] < 10.0 && bl[1] > 4.0 - 0.0, "{tl:?} {bl:?}");
+    // 右上は文字の右端が基準点(x = 59)、上中央は文字の中心が基準点(x = 53)
+    let wd = daidalos_io::cadtext::width_em("AP3") * 0.6;
+    assert!((lines_of("AP3")[0].2[0] + wd - 59.0).abs() < 1e-9);
+    assert!((lines_of("AP2")[0].2[0] + wd / 2.0 - 53.0).abs() < 1e-9);
+}
+
+#[test]
+fn 文字の往復は日本語を含め全版で内容と色と向きと揃えが一致する() {
+    // R2000 は RGB を持てず、近い ACI に直る
+    let want_texts = |c: &CadDocument, rgb: bool| -> Vec<String> {
+        let mut v: Vec<String> = c
+            .model_space_entities()
+            .filter_map(|e| match e {
+                EntityType::Text(t) => Some(format!(
+                    "{}|{:.3}|{:.3}|{}|{}|{:?}|{:?}|{:?}|{}",
+                    t.value,
+                    t.height,
+                    t.rotation,
+                    t.width_factor,
+                    t.generation_flags,
+                    t.horizontal_alignment,
+                    t.vertical_alignment,
+                    if rgb || !matches!(t.common.color, Color::Rgb { .. } | Color::Index(30)) {
+                        format!("{:?}", t.common.color)
+                    } else {
+                        String::new()
+                    },
+                    t.common.layer
+                )),
+                EntityType::MText(m) => Some(format!(
+                    "{}|{:.3}|{:.3}|{}|{:?}|{}|{:?}",
+                    m.value,
+                    m.height,
+                    m.rotation,
+                    m.rectangle_width,
+                    m.attachment_point,
+                    m.line_spacing_factor,
+                    if rgb || !matches!(m.common.color, Color::Rgb { .. }) {
+                        format!("{:?}", m.common.color)
+                    } else {
+                        String::new()
+                    }
+                )),
+                _ => None,
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    let src = text_sample();
+    let want = want_texts(&src, true);
+    let want_old = want_texts(&src, false);
+    assert!(want.iter().any(|s| s.contains("全角ＡＢＣ 半角ｱｲｳ")));
+    let mut rig = Rig::new();
+    open_text(&mut rig, "t4.dxf");
+    for (ver, ext) in [
+        ("2018", "dxf"),
+        ("2013", "dxf"),
+        ("2010", "dxf"),
+        ("2007", "dxf"),
+        ("2004", "dxf"),
+        ("2000", "dxf"),
+        ("2018", "dwg"),
+        ("2013", "dwg"),
+        ("2010", "dwg"),
+        ("2007", "dwg"),
+        ("2004", "dwg"),
+        ("2000", "dwg"),
+    ] {
+        let out = tmp(&format!("jp-{ver}.{ext}"));
+        rig.run("io.cad.save", json!({"path": out, "version": ver})).unwrap();
+        let back = if ext == "dxf" {
+            daidalos_io::cad::read_dxf(std::fs::read(&out).unwrap())
+        } else {
+            daidalos_io::cad::read_dwg(std::fs::read(&out).unwrap())
+        }
+        .unwrap();
+        let old = ver == "2000";
+        let got = want_texts(&back, !old);
+        let want = if old { &want_old } else { &want };
+        assert_eq!(got.len(), want.len(), "{ver} {ext}");
+        for (g, w) in got.iter().zip(want) {
+            assert_eq!(g, w, "{ver} {ext}");
+        }
+    }
+}
+
+#[test]
+fn 文字を置くコマンドとプロパティの編集はundoで戻り_3dにも出る() {
+    let mut rig = Rig::new();
+    open_text(&mut rig, "t5.dxf");
+    // 新しい文字: 位置は m、複数行・色・レイヤ・回転
+    let n0 = text_items(&rig).len();
+    let v = rig
+        .run("io.cad.text", json!({"x": 5.0, "y": 6.0, "text": "新規\nふたこめ", "height": 0.5, "rotation": 45.0, "color": "#112233", "layer": "MEMO", "halign": "Center"}))
+        .unwrap();
+    let id = ElementId(v["id"].as_u64().unwrap());
+    let e = rig.doc.get::<CadEntity>(id).unwrap().clone();
+    assert_eq!(
+        (e.kind.as_str(), e.layer.as_str(), e.color.as_str()),
+        ("MText", "MEMO", "#112233")
+    );
+    let its: Vec<_> = text_items(&rig).into_iter().filter(|(i, _)| *i == id).collect();
+    assert_eq!(its.len(), 2);
+    assert_eq!(text_items(&rig).len(), n0 + 2);
+    assert!(rig.run("io.cad.text", json!({"text": "x", "layer": "NOPE"})).is_err());
+    // 1 行は TEXT
+    let v = rig
+        .run(
+            "io.cad.text",
+            json!({"x": 1.0, "y": 1.0, "text": "単行", "halign": "Right", "valign": "Top"}),
+        )
+        .unwrap();
+    let t = rig.doc.get::<CadEntity>(ElementId(v["id"].as_u64().unwrap())).unwrap();
+    assert_eq!(t.kind, "Text");
+    // プロパティ: 内容(複数行)・高さ・色・折り返し幅・行間を編集 → 項目に反映 → undo
+    let ps = daidalos_io::cadprops::props(&rig.doc, &[id]);
+    let p = ps.iter().find(|p| p.label == "内容").unwrap();
+    assert!(p.multiline && p.value.as_deref() == Some("新規\nふたこめ"));
+    let e = p.edit.clone().unwrap();
+    rig.run(e.command, e.call_args("あ\nい\nう")).unwrap();
+    assert_eq!(text_items(&rig).iter().filter(|(i, _)| *i == id).count(), 3);
+    let e = ps.iter().find(|p| p.label == "高さ").unwrap().edit.clone().unwrap();
+    rig.run(e.command, e.call_args("1.0")).unwrap();
+    let size = text_items(&rig)
+        .iter()
+        .find_map(|(i, x)| match (&x.shape, *i == id) {
+            (Shape::Text { size, .. }, true) => Some(*size),
+            _ => None,
+        })
+        .unwrap();
+    assert!((size - 1.0).abs() < 1e-9);
+    for k in ["色", "折り返し幅", "行間の係数", "アタッチ点"] {
+        assert!(ps.iter().any(|p| p.label == k && p.edit.is_some()), "{k}");
+    }
+    let e = ps
+        .iter()
+        .find(|p| p.label == "アタッチ点")
+        .unwrap()
+        .edit
+        .clone()
+        .unwrap();
+    rig.run(e.command, e.call_args("BottomRight")).unwrap();
+    assert!(rig.doc.undo() && rig.doc.undo() && rig.doc.undo());
+    let ps = daidalos_io::cadprops::props(&rig.doc, &[id]);
+    assert_eq!(
+        ps.iter().find(|p| p.label == "内容").unwrap().value.as_deref(),
+        Some("新規\nふたこめ")
+    );
+    // TEXT の専用欄: 鏡像・揃え・傾き・幅係数・スタイル
+    let tid = id_of(&rig, |e| e.kind == "Text" && e.data["Text"]["value"] == "単行");
+    let ps = daidalos_io::cadprops::props(&rig.doc, &[tid]);
+    for k in [
+        "内容",
+        "高さ",
+        "回転(度)",
+        "幅係数",
+        "傾き(度)",
+        "水平揃え",
+        "垂直揃え",
+        "文字スタイル",
+        "鏡像(左右反転)",
+        "上下逆さ",
+    ] {
+        assert!(ps.iter().any(|p| p.label == k && p.edit.is_some()), "{k}");
+    }
+    let e = ps
+        .iter()
+        .find(|p| p.label == "鏡像(左右反転)")
+        .unwrap()
+        .edit
+        .clone()
+        .unwrap();
+    rig.run(e.command, e.call_args("はい")).unwrap();
+    assert!(
+        text_items(&rig)
+            .iter()
+            .any(|(i, x)| *i == tid && matches!(x.shape, Shape::Text { tf, .. } if tf.flip_x))
+    );
+    // 文字スタイルの一覧と編集
+    let d = cadent::docs(&rig.doc)[0].0;
+    let ps = daidalos_io::cadprops::props(&rig.doc, &[d]);
+    let wf = ps
+        .iter()
+        .find(|p| p.group == "文字スタイル" && p.label.ends_with("幅係数"))
+        .unwrap()
+        .edit
+        .clone()
+        .unwrap();
+    rig.run(wf.command, wf.call_args("0.8")).unwrap();
+    assert_eq!(daidalos_io::cadprops::styles(&rig.doc, d.0)[0].3, 0.8);
+    // 3D の平面に置くと文字も出る。水平面は x・y 方向、鉛直面は x・z 方向(上から読める向き)
+    rig.run("io.cad.plane", json!({"op": "horizontal", "z": 2.0})).unwrap();
+    let (_, t3) = daidalos_io::cadplane::geometry3d(&rig.doc, 100.0);
+    assert!(t3.len() >= n0);
+    assert!(
+        t3.iter()
+            .all(|t| (t.at[2] - 2.0).abs() < 1e-9 && t.v[2].abs() < 1e-9 && t.u[2].abs() < 1e-9)
+    );
+    let r90 = t3.iter().find(|t| t.text.starts_with("回転 90")).unwrap();
+    assert!(r90.u[0].abs() < 1e-9 && (r90.u[1] - 1.0).abs() < 1e-9, "{:?}", r90.u);
+    rig.run(
+        "io.cad.plane",
+        json!({"op": "three_points", "points": "0,-2,0;1,-2,0;0,-2,1"}),
+    )
+    .unwrap();
+    let (_, t3) = daidalos_io::cadplane::geometry3d(&rig.doc, 100.0);
+    let r0 = t3.iter().find(|t| t.text.starts_with("回転 0")).unwrap();
+    assert!(
+        (r0.u[0] - 1.0).abs() < 1e-9 && (r0.v[2] - 1.0).abs() < 1e-9,
+        "{:?} {:?}",
+        r0.u,
+        r0.v
+    );
+    assert!((r0.size - 0.7).abs() < 1e-9);
+    // レイヤ off は 3D の文字にも効く
+    let n = t3.len();
+    rig.run("io.cad.layer", json!({"name": "TXT", "show": "off"})).unwrap();
+    assert!(daidalos_io::cadplane::geometry3d(&rig.doc, 100.0).1.len() < n);
+}
+
+/// スクショ用: 文字だけの合成 DXF・DWG を `DAIDALOS_CAD_SAMPLE_DIR/text/` に書く
+#[test]
+fn 文字確認用の合成ファイルを書く() {
+    let Some(dir) = std::env::var_os("DAIDALOS_CAD_SAMPLE_DIR") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir).join("text");
+    std::fs::create_dir_all(&dir).unwrap();
+    cadent::write_file(&text_sample(), &dir.join("text.dxf")).unwrap();
+    cadent::write_file(&text_sample(), &dir.join("text.dwg")).unwrap();
+}
+
+#[test]
+fn shift_jisのdxfを読める() {
+    // R2000 の DXF は $DWGCODEPAGE に従う。ANSI_932(Shift_JIS)の「日本語テスト」
+    let sjis: &[u8] = &[0x93, 0xFA, 0x96, 0x7B, 0x8C, 0xEA, 0x83, 0x65, 0x83, 0x58, 0x83, 0x67];
+    let mut b: Vec<u8> = Vec::new();
+    b.extend(b"0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$DWGCODEPAGE\n3\nANSI_932\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n0.0\n20\n0.0\n30\n0.0\n40\n1.0\n1\n");
+    b.extend(sjis);
+    b.extend(b"\n0\nENDSEC\n0\nEOF\n");
+    let cad = daidalos_io::cad::read_dxf(b).unwrap();
+    let t = cad
+        .entities()
+        .find_map(|e| match e {
+            EntityType::Text(t) => Some(t.value.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(t, "日本語テスト");
+    // 書き出した R2000 の DXF は、読み戻して同じ(書き出しのコードページは版による)
+    let mut c2 = CadDocument::with_version(acadrust::types::DxfVersion::AC1015);
+    c2.add_entity(EntityType::Text(Text::with_value("日本語テスト", v3(0.0, 0.0))))
+        .unwrap();
+    let out = tmp("sjis-out.dxf");
+    cadent::write_file(&c2, &out).unwrap();
+    let bytes = std::fs::read(&out).unwrap();
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4000)]).to_string();
+    eprintln!(
+        "コードページ: {}",
+        head.lines()
+            .skip_while(|l| !l.contains("DWGCODEPAGE"))
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    let back = daidalos_io::cad::read_dxf(bytes).unwrap();
+    assert!(
+        back.entities()
+            .any(|e| matches!(e, EntityType::Text(t) if t.value == "日本語テスト"))
+    );
 }

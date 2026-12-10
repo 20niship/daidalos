@@ -1053,3 +1053,163 @@ at = "ribbon/*/交換"
 [[contributes.menus]]
 command = "io.cad.plane"
 at = "ribbon/*/交換"
+
+[[contributes.commands]]
+id = "io.cad.text"
+title = "CAD の文字を置く"
+yomi = "きゃどのもじをおく"
+group = "交換"
+workspaces = ["*"]
+undo = true
+dialog = false
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "位置 x(m)"
+description = "平面図の座標"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "位置 y(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "text"
+type = "string"
+title = "文字"
+description = "改行(\\P か改行文字)を含むと複数行の文字(MTEXT)になる"
+default = "文字"
+option = true
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ(図面の単位。0 は 1:100 の紙で 2.5 mm)"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "rotation"
+type = "number"
+title = "回転(度)"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "layer"
+type = "string"
+title = "CAD レイヤ"
+default = "0"
+option = true
+
+[[contributes.commands.args]]
+name = "color"
+type = "string"
+title = "色"
+description = "ByLayer・1〜255(ACI)・#rrggbb"
+default = "ByLayer"
+option = true
+
+[[contributes.commands.args]]
+name = "width"
+type = "number"
+title = "折り返し幅(0 は折り返さない)"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "halign"
+type = "string"
+title = "水平揃え"
+default = "Left"
+enum = ["Left", "Center", "Right"]
+option = true
+
+[[contributes.commands.args]]
+name = "valign"
+type = "string"
+title = "垂直揃え"
+default = "Baseline"
+enum = ["Baseline", "Bottom", "Middle", "Top"]
+option = true
+
+[[contributes.commands.args]]
+name = "style"
+type = "string"
+title = "文字スタイル"
+
+[[contributes.commands.args]]
+name = "width_factor"
+type = "number"
+title = "幅係数"
+
+[[contributes.commands.args]]
+name = "oblique"
+type = "number"
+title = "傾き(度)"
+
+[[contributes.commands.args]]
+name = "line_spacing"
+type = "number"
+title = "行間の係数"
+
+[[contributes.commands.args]]
+name = "doc"
+type = "number"
+title = "CAD 文書の要素番号"
+
+[[contributes.tools]]
+command = "io.cad.text"
+points = 1
+args = ["x", "y"]
+chain = true
+
+[[contributes.commands]]
+id = "io.cad.style"
+title = "CAD の文字スタイルを編集"
+yomi = "きゃどのもじすたいるをへんしゅう"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "スタイル名"
+required = true
+
+[[contributes.commands.args]]
+name = "font"
+type = "string"
+title = "フォント"
+
+[[contributes.commands.args]]
+name = "height"
+type = "number"
+title = "高さ(0 は図形ごと)"
+
+[[contributes.commands.args]]
+name = "width_factor"
+type = "number"
+title = "幅係数"
+
+[[contributes.commands.args]]
+name = "oblique"
+type = "number"
+title = "傾き(度)"
+
+[[contributes.commands.args]]
+name = "doc"
+type = "number"
+title = "CAD 文書の要素番号"
+
+[[contributes.menus]]
+command = "io.cad.text"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.cad.style"
+at = "ribbon/*/交換"

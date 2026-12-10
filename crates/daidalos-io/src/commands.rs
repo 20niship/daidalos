@@ -12,13 +12,15 @@ use daidalos_view::ViewState;
 use serde_json::{Value, json};
 
 /// 実装しているコマンド
-pub const COMMANDS: [&str; 23] = [
+pub const COMMANDS: [&str; 25] = [
     "io.cad.open",
     "io.cad.save",
     "io.cad.layer",
     "io.cad.entity",
     "io.cad.move",
     "io.cad.plane",
+    "io.cad.text",
+    "io.cad.style",
     "io.issues.store",
     "io.link",
     "io.link.reload",

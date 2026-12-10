@@ -1,0 +1,3 @@
+# 鉛直面(y = -2 m)に置き換える
+cmd io.cad.plane {"op":"three_points","points":"0,-2,0;1,-2,0;0,-2,1"}
+cam 16 -2 22 -90 10 16

@@ -1219,6 +1219,24 @@ impl Renderer {
                 );
             }
         }
+        if let Some(vp) = f.view3d.filter(|_| !f.view.text3d.is_empty()) {
+            let cam = &f.view.camera;
+            let ppm = Self::px_scale(f.view, vp) / cam.distance.max(1e-6);
+            let (vx, vy, vw, vh) = (vp.x as f64, vp.y as f64, vp.w as f64, vp.h as f64);
+            let project = |p: [f64; 3]| cam.project(p, vw, vh).map(|q| [(q[0] + vx) as f32, (q[1] + vy) as f32]);
+            let mut v = Vec::new();
+            for t in &f.view.text3d {
+                // 画面での文字の大きさ(px)。小さすぎる文字は描かない
+                let px = (t.size * ppm) as f32;
+                if px >= 4.0 {
+                    ui::text3d(t, px.min(96.0), &project, &mut self.text, &mut v);
+                }
+            }
+            // 3D の範囲の外は三角形ごと捨てる
+            v.chunks(3)
+                .filter(|t| t.iter().all(|p| vp.contains([p.pos[0] as f64, p.pos[1] as f64])))
+                .for_each(|t| out.extend_from_slice(t));
+        }
         if let Some(o) = f.overlay {
             ui::tessellate(
                 o,

@@ -1,0 +1,4 @@
+# 文字だけを集めた合成 DXF(色・回転・鏡像・幅係数・傾き・揃え・複数行・折り返し・書式コード・日本語)を平面図に出す
+# 素材: ~/Desktop/programs/daidalos-shots/cad/text/text.dxf(合成。リポジトリには置かない)
+new arch
+cmd io.cad.open {"path":"/home/owner/Desktop/programs/daidalos-shots/cad/text/text.dxf","unit":"m","place":"plan"}
