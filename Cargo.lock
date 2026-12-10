@@ -1210,8 +1210,10 @@ dependencies = [
  "daidalos-testkit",
  "daidalos-units",
  "daidalos-view",
+ "rayon",
  "serde",
  "serde_json",
+ "spade",
 ]
 
 [[package]]

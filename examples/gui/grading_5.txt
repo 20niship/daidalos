@@ -1,0 +1,7 @@
+# 敷地造成: フィーチャラインの造成面 → サーフェス間の土量(切盛の色分けマップ)→ CSV
+cmd civil.grading.feature {"line": "40,200 140,200 140,270 40,270", "level": 20.5, "cut_slope": 1.5, "fill_slope": 2.0, "cell": 3}
+open civil.volume.surface
+fill to 造成面
+fill cell 2
+submit
+cmd civil.report {"path": "$DATA/civil-earthwork.csv"}

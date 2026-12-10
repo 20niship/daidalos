@@ -269,3 +269,38 @@ at = "ribbon/pc/入力"
 [[contributes.menus]]
 command = "pc.display"
 at = "ribbon/pc/入力"
+
+[[contributes.commands]]
+id = "pc.terrain"
+title = "地形の点群を作る(試験用)"
+yomi = "ちけいのてんぐんをつくる"
+group = "入力"
+workspaces = ["pc", "civil"]
+
+[[contributes.commands.args]]
+name = "points"
+type = "integer"
+title = "地面の点数"
+default = 200000
+
+[[contributes.commands.args]]
+name = "w"
+type = "number"
+title = "東西 m"
+default = 400.0
+
+[[contributes.commands.args]]
+name = "h"
+type = "number"
+title = "南北 m"
+default = 300.0
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+default = "地形点群"
+
+[[contributes.menus]]
+command = "pc.terrain"
+at = "ribbon/pc/入力"

@@ -3,6 +3,9 @@
 
 pub mod align;
 mod cmd;
+pub mod contour;
+pub mod earthwork;
+pub mod grade;
 mod item;
 pub mod landxml;
 mod layout;
@@ -10,6 +13,8 @@ mod qty;
 pub mod section;
 pub mod sheets;
 mod sheets2;
+mod surf_cmd;
+pub mod surface;
 pub mod tin;
 mod view;
 pub mod works;
@@ -31,6 +36,58 @@ pub const PLUGIN: &str = "dd.civil";
 pub struct Tin {
     pub points: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
+}
+
+/// サーフェスの表示(スタイル)。TIN と同じ要素に付き、無ければ既定。等高線の間隔・主曲線・ラベル・平滑化と、面の色分け
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SurfaceStyle {
+    /// 面の表示: elevation(標高)/ slope(勾配)/ aspect(斜面方向)/ triangles(三角網)/ none
+    pub mode: String,
+    pub contours: bool,
+    pub interval: f64,
+    /// 主曲線(太線・ラベル)は何本ごとか
+    pub major: u32,
+    pub labels: bool,
+    /// 平滑化の回数(0 で折れ線のまま)
+    pub smooth: u32,
+    /// これより短い開いた等高線を捨てる m
+    pub min_len: f64,
+    /// これより小さい閉じた等高線を捨てる m²
+    pub min_area: f64,
+    /// 出す標高の範囲 [下, 上]
+    pub range: Option<[f64; 2]>,
+}
+
+impl Default for SurfaceStyle {
+    fn default() -> Self {
+        SurfaceStyle {
+            mode: "elevation".into(),
+            contours: true,
+            interval: 1.0,
+            major: 5,
+            labels: true,
+            smooth: 0,
+            min_len: 0.0,
+            min_area: 0.0,
+            range: None,
+        }
+    }
+}
+
+/// サーフェス間の土量の設定(既存地盤 → 計画面)。結果は表示のたびに計算する
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Earthwork {
+    /// 既存地盤・計画面のサーフェスの名前
+    pub from: String,
+    pub to: String,
+    /// 計算の格子 m
+    pub cell: f64,
+    /// 範囲(多角形。空なら全体)
+    pub region: Vec<[f64; 2]>,
+    /// 土量変化率 L(ほぐし)・C(締固め)
+    pub l: f64,
+    pub c: f64,
 }
 
 /// 平面線形の IP(交点)。`radius` = 円曲線の半径、`spiral` = 緩和曲線の長さ(0 なら円曲線だけ)。始点と終点は 0 でよい
@@ -78,11 +135,18 @@ pub struct Corridor {
     pub ditch: f64,
     /// 土量変化率 C(締固め後 / 地山)
     pub c: f64,
+    /// 土量変化率 L(ほぐした土 / 地山)
+    #[serde(default = "default_l")]
+    pub l: f64,
     /// 横断図に出す測点(起点からの距離 m)
     pub cross_at: f64,
     /// 舗装構成(上から。名前と厚さ m)。横断図・数量・舗装の要素に使う
     #[serde(default = "default_layers")]
     pub layers: Vec<(String, f64)>,
+}
+
+fn default_l() -> f64 {
+    1.2
 }
 
 fn default_layers() -> Vec<(String, f64)> {
@@ -101,6 +165,7 @@ impl Default for Corridor {
             fill_slope: 1.5,
             ditch: 0.6,
             c: 0.9,
+            l: 1.2,
             cross_at: 0.0,
             layers: default_layers(),
         }
@@ -111,6 +176,8 @@ pub fn register(doc: &mut Document) {
     let c = |n: &str| ComponentInfo::new(n, PLUGIN);
     [
         doc.register::<Tin>(c("Tin").coords(&[("points", daidalos_core::Coord::XyzList)])),
+        doc.register::<SurfaceStyle>(c("SurfaceStyle")),
+        doc.register::<Earthwork>(c("Earthwork")),
         doc.register::<Alignment>(c("Alignment")),
         doc.register::<Profile>(c("Profile")),
         doc.register::<Corridor>(c("Corridor")),
@@ -132,6 +199,11 @@ pub(crate) fn latest<T: daidalos_core::Data + Clone>(doc: &Document) -> Option<(
         .map(|(i, v)| (*i, v.clone()))
 }
 
+/// 計画面(造成面・計画面で始まる名前)。現況地盤からは除く
+pub fn is_design_name(n: &str) -> bool {
+    n.starts_with("造成面") || n.starts_with("計画面")
+}
+
 /// 現況地盤の TIN(名前が「造成面」でないもののうち最新)
 pub fn ground(doc: &Document) -> Option<(ElementId, Tin)> {
     let name = |i: ElementId| {
@@ -140,9 +212,46 @@ pub fn ground(doc: &Document) -> Option<(ElementId, Tin)> {
     };
     doc.query::<(&ElementId, &Tin)>()
         .iter()
-        .filter(|(i, _)| name(**i) != "造成面")
+        .filter(|(i, _)| !is_design_name(&name(**i)))
         .max_by_key(|x| *x.0)
         .map(|(i, v)| (*i, v.clone()))
+}
+
+/// 要素のサーフェススタイル(無ければ既定)
+pub fn style_of(doc: &Document, id: ElementId) -> SurfaceStyle {
+    doc.get::<SurfaceStyle>(id).cloned().unwrap_or_default()
+}
+
+/// すべてのサーフェス(ID 順)
+pub fn surfaces(doc: &Document) -> Vec<(ElementId, String, Tin)> {
+    let mut v: Vec<_> = doc
+        .query::<(&ElementId, &Tin)>()
+        .iter()
+        .map(|(i, t)| {
+            (
+                *i,
+                doc.get::<daidalos_core::components::Name>(*i)
+                    .map_or(String::new(), |n| n.0.clone()),
+                t.clone(),
+            )
+        })
+        .collect();
+    v.sort_by_key(|x| x.0);
+    v
+}
+
+/// 名前でサーフェスを探す(空なら `None`)
+pub fn surface_named(doc: &Document, name: &str) -> Option<(ElementId, Tin)> {
+    surfaces(doc)
+        .into_iter()
+        .rev()
+        .find(|s| s.1 == name)
+        .map(|s| (s.0, s.2))
+}
+
+/// 最新のサーフェス間土量の設定
+pub fn earthwork(doc: &Document) -> Option<(ElementId, Earthwork)> {
+    latest(doc)
 }
 
 pub fn alignment(doc: &Document) -> Option<(ElementId, Alignment)> {
@@ -163,6 +272,7 @@ pub struct Road {
     pub profile: Profile,
     pub corridor: Corridor,
     pub ground: tin::Surface,
+    pub style: SurfaceStyle,
     pub sections: Vec<section::Section>,
     pub volume: section::Volume,
     pub bridges: Vec<Bridge>,
@@ -175,7 +285,8 @@ pub struct Road {
 pub fn road(doc: &Document) -> Option<Road> {
     let built = align::build(&alignment(doc)?.1).ok()?;
     let (profile, corridor) = (profile(doc)?, corridor(doc)?.1);
-    let ground = tin::Surface::new(&ground(doc)?.1);
+    let (gid, gtin) = ground(doc)?;
+    let (ground, style) = (tin::Surface::new(&gtin), style_of(doc, gid));
     let bridges: Vec<Bridge> = doc.query::<&Bridge>().iter().cloned().collect();
     let walls: Vec<RetWall> = doc.query::<&RetWall>().iter().cloned().collect();
     let spans: Vec<(f64, f64, f64)> = walls.iter().map(|w| (w.from, w.to, w.side)).collect();
@@ -195,6 +306,7 @@ pub fn road(doc: &Document) -> Option<Road> {
         profile,
         corridor,
         ground,
+        style,
         sections,
         volume,
         bridges,

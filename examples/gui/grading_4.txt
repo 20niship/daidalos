@@ -1,0 +1,11 @@
+# 線形をクリックで引く → 地盤線から縦断 → PVI を平面図のクリックで足す → アセンブリ → コリドー
+cmd civil.surface.style {"mode": "elevation"}
+cmd civil.align.pi
+wclick 30 40
+wclick 140 120
+wclick 260 90
+wclick 370 200
+key Escape
+cmd civil.profile.ground {"step": 60}
+cmd civil.assembly {"name": "lane", "value": 3.5}
+cmd civil.corridor {"lane": 3.5, "shoulder": 1.0}

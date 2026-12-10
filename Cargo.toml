@@ -62,6 +62,8 @@ geo = { version = "0.34.0", default-features = false, features = ["earcut"] }
 toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse"] }
 semver = { version = "1.0.28", features = ["serde"] }
 rayon = "1.12.0"
+# 点群からの三角網(制約つきドロネー)。solidcraft が使う版に合わせる
+spade = "2.15.1"
 wana_kana = "5.0.0"
 # 描画(M3)。wgpu は egui-wgpu 0.37 と solidcraft v0.55.0 に合わせて 30 に固定
 wgpu = { version = "30.0", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12", "gles"] }

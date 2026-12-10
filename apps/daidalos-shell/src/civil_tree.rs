@@ -42,8 +42,19 @@ pub fn prospector(doc: &Document) -> Vec<Node> {
         doc,
         |n, t| format!("{n}({} 点・{} 三角形)", t.points.len(), t.triangles.len()),
         &[
+            ("点群からサーフェスを作成...", "civil.surface.pc"),
+            ("等高線を設定...", "civil.contour"),
+            ("サーフェスのスタイル...", "civil.surface.style"),
             ("地形を作成...", "civil.tin"),
             ("LandXML を読み込む...", "civil.landxml.import"),
+        ],
+    );
+    let earth = items::<daidalos_civil::Earthwork>(
+        doc,
+        |n, e| format!("{n}({} → {})", e.from, e.to),
+        &[
+            ("土量を再計算...", "civil.volume.surface"),
+            ("レポート(CSV)", "civil.report"),
         ],
     );
     let aligns = items::<Alignment>(
@@ -77,6 +88,8 @@ pub fn prospector(doc: &Document) -> Vec<Node> {
             "サーフェス",
             surfaces,
             &[
+                ("点群からサーフェスを作成...", "civil.surface.pc"),
+                ("フィーチャラインで造成...", "civil.grading.feature"),
                 ("地形を作成...", "civil.tin"),
                 ("LandXML を読み込む...", "civil.landxml.import"),
             ],
@@ -100,6 +113,14 @@ pub fn prospector(doc: &Document) -> Vec<Node> {
         group("アセンブリ", asm, &[("アセンブリ(コリドー)を作成", "civil.corridor")]),
         group("コリドー", corr, &[("コリドーを作成", "civil.corridor")]),
     ];
+    out.push(group(
+        "土量(サーフェス間)",
+        earth,
+        &[
+            ("サーフェス間の土量...", "civil.volume.surface"),
+            ("レポート(CSV)", "civil.report"),
+        ],
+    ));
     // サンプルライン: 測点ごと。クリックでその測点の横断図にする
     if let Some(r) = daidalos_civil::road(doc) {
         let kids: Vec<Node> = r

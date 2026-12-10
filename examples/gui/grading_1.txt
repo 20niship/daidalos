@@ -1,0 +1,8 @@
+# 点群 → サーフェス(1/4): 合成の地形点群(うねる地面 + 建物・樹木)を作り、「点群からサーフェスを作成」ダイアログを開く
+cmd pc.terrain {"points": 250000, "w": 400, "h": 300, "name": "地形点群"}
+open civil.surface.pc
+fill name 現況地盤
+fill thin 2
+fill max_edge 14
+fill tol 0.3
+fill object 30
