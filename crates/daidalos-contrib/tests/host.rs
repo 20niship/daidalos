@@ -111,7 +111,7 @@ fn mock_plugins_all_registered() {
             w("Tint", &["dd.plant", "dd.pointcloud", "dd.render"]),
             w(
                 "Transform",
-                &["dd.civil", "dd.elec", "dd.factory", "dd.mep", "dd.plant"]
+                &["dd.civil", "dd.elec", "dd.factory", "dd.mech", "dd.mep", "dd.plant"]
             ),
             w("ViewDef", &["dd.arch", "dd.render"]),
         ]

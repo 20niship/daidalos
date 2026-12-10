@@ -107,10 +107,10 @@ fn 平面図のギズモで移動と回転() {
     let (mut a, id) = app_with_wall();
     a.set_layout(Layout::Plan);
     a.run_line("whover 0 0").unwrap();
-    a.run_line("gz 2 y 0 1.5 0").unwrap();
+    a.run_line("gz 2 free 0 1.5 0").unwrap();
     let s = wall(&a, id).0;
     assert!(s[0].abs() < 1e-6 && (s[1] - 1.5).abs() < 0.1, "{s:?}");
-    a.run_line("gz 2 free 1 0 0").unwrap();
+    a.run_line("gz 2 x 1 0 0").unwrap();
     assert!((wall(&a, id).0[0] - 1.0).abs() < 0.1);
     a.run_line("gz 2 rz 90").unwrap();
     let (s, e) = wall(&a, id);

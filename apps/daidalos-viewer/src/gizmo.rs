@@ -386,6 +386,11 @@ impl App {
         if !self.gizmo_active() {
             return false;
         }
+        // 一時寸法の値(壁の中点)がギズモの中央と重なるときは、寸法の編集を優先する
+        let on_dim = self.temp_dims().iter().any(|t| {
+            let m = [(t.a[0] + t.b[0]) / 2.0, (t.a[1] + t.b[1]) / 2.0];
+            self.plan_px(m).is_some_and(|q| px_dist(q, p) <= 16.0)
+        });
         let Some(pivot) = self.pivot() else { return false };
         let basis = self.gizmo_basis(pivot);
         if let Some(r) = self.rect3_at(p) {
@@ -441,6 +446,9 @@ impl App {
         let Some(handle) = gz::hit_2d(c, p, self.rotate_ok(View::D2)) else {
             return false;
         };
+        if on_dim {
+            return false;
+        }
         let w = x.inverse(p);
         let op = if matches!(handle, Handle::Ring(_)) {
             Op::Rotate
@@ -938,6 +946,7 @@ impl App {
         s
     }
 
+    #[allow(clippy::needless_range_loop)]
     fn draw_handles3(&self, pen: &mut Pen, r: Rect, pivot: DVec3) {
         let cam = self.view.camera;
         let basis = self.gizmo_basis(pivot);
@@ -1186,35 +1195,6 @@ fn ghost_items(plan: &Drawing, id: ElementId, d: Delta, pivot: [f64; 2], plane: 
         .collect()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ドライランの返り値を読む() {
-        let v = json!({"moved": [{"id": 3, "delta": [1.0, 2.0, 0.0]}, {"id": 4, "delta": [1.0, 2.0]}], "added": [{"id": 9}], "removed": [7]});
-        let d = parse_dry(&v).unwrap();
-        assert_eq!(
-            d.moved,
-            [(ElementId(3), [1.0, 2.0, 0.0]), (ElementId(4), [1.0, 2.0, 0.0])]
-        );
-        assert_eq!((d.added, d.removed.len()), (1, 1));
-        assert!(parse_dry(&json!({"message": "x"})).is_none());
-        assert!(parse_dry(&json!({"moved": [{"id": "a"}]})).is_none());
-    }
-
-    #[test]
-    fn 断面の座標変換は往復できる() {
-        let p = Plane2::Section {
-            a: [1.0, 1.0],
-            u: [0.0, 1.0],
-        };
-        let w = DVec3::new(1.0, 4.0, 2.5);
-        assert_eq!(p.to2(w), [3.0, 2.5]);
-        assert_eq!(p.to_world([3.0, 2.5]), DVec3::new(0.0, 3.0, 2.5));
-    }
-}
-
 /// 台本の `gz` 行(画面確認・GUI 台本用)。実際のマウス入力と同じ経路(`App::event`)でギズモを動かす
 impl App {
     pub(crate) fn gizmo_script(&mut self, rest: &str) -> Result<(), String> {
@@ -1343,5 +1323,34 @@ impl App {
             };
             Ok((g, x.px(tw).map(f64::from)))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ドライランの返り値を読む() {
+        let v = json!({"moved": [{"id": 3, "delta": [1.0, 2.0, 0.0]}, {"id": 4, "delta": [1.0, 2.0]}], "added": [{"id": 9}], "removed": [7]});
+        let d = parse_dry(&v).unwrap();
+        assert_eq!(
+            d.moved,
+            [(ElementId(3), [1.0, 2.0, 0.0]), (ElementId(4), [1.0, 2.0, 0.0])]
+        );
+        assert_eq!((d.added, d.removed.len()), (1, 1));
+        assert!(parse_dry(&json!({"message": "x"})).is_none());
+        assert!(parse_dry(&json!({"moved": [{"id": "a"}]})).is_none());
+    }
+
+    #[test]
+    fn 断面の座標変換は往復できる() {
+        let p = Plane2::Section {
+            a: [1.0, 1.0],
+            u: [0.0, 1.0],
+        };
+        let w = DVec3::new(1.0, 4.0, 2.5);
+        assert_eq!(p.to2(w), [3.0, 2.5]);
+        assert_eq!(p.to_world([3.0, 2.5]), DVec3::new(0.0, 3.0, 2.5));
     }
 }

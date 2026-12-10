@@ -788,3 +788,11 @@ title = "フィレット"
 [[contributes.workflows.steps]]
 command = "mech.info"
 title = "諸元"
+
+[[contributes.menus]]
+command = "mech.move"
+at = "ribbon/mech/修正"
+
+[[contributes.menus]]
+command = "mech.rotate"
+at = "ribbon/mech/修正"

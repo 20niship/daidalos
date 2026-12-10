@@ -941,3 +941,7 @@ dialog = false
 [[contributes.menus]]
 command = "view.closeinactive"
 at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "core.place"
+at = "ribbon/*/修正"

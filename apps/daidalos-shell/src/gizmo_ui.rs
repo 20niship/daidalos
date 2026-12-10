@@ -105,7 +105,7 @@ impl Shell {
                     ui.painter(),
                     pos2(cell.left() + 8.0, cell.center().y),
                     egui::Align2::LEFT_CENTER,
-                    &format!("{cur}(未対応)"),
+                    format!("{cur}(未対応)"),
                     crate::style::body(st::F_SM),
                     t.mute.color(),
                 );
