@@ -81,8 +81,23 @@ pub(crate) fn align_del(cx: &mut Exec) -> R {
 
 /// PVI を足す(同じ測点にあれば置き換える)。測点順に並べ直す
 pub(crate) fn profile_pvi(cx: &mut Exec) -> R {
-    let (Some(sta), Some(z)) = (num(cx, "sta"), num(cx, "z")) else {
-        return fail("sta(測点)と z(計画高)が要ります");
+    // 平面図をクリックしたとき(x, y): 線形上の最も近い測点と、その地盤高(0.1 m 丸め)+ dz を計画高にする
+    let (sta, z) = match (num(cx, "sta"), num(cx, "z"), num(cx, "x"), num(cx, "y")) {
+        (Some(s), Some(z), _, _) => (s, z),
+        (_, _, Some(x), Some(y)) => {
+            let Some((s, _)) = crate::station_at(cx.doc(), [x, y]) else {
+                return fail("線形がありません(先に PI をクリックして線形を作ってください)");
+            };
+            let sta0 = crate::alignment(cx.doc()).map_or(0.0, |a| a.1.sta0);
+            let (p, _) = crate::align::build(&crate::alignment(cx.doc()).expect("確認済み").1)
+                .map_err(CommandError::Failed)?
+                .at(s);
+            let gz = crate::ground(cx.doc())
+                .and_then(|g| Surface::new(&g.1).z(p[0], p[1]))
+                .ok_or_else(|| CommandError::Failed("地盤の外です(先にサーフェスを作ってください)".into()))?;
+            (sta0 + s, (gz * 10.0).round() / 10.0 + num(cx, "dz").unwrap_or(0.0))
+        }
+        _ => return fail("sta(測点)と z(計画高)、または x と y(平面図をクリック)が要ります"),
     };
     let v = Pvi {
         sta,

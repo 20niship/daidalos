@@ -1005,6 +1005,7 @@ title = "PVI を追加"
 yomi = "ぴーぶいあいをついか"
 group = "線形"
 workspaces = ["civil"]
+dialog = false
 
 
 [[contributes.commands.args]]
@@ -1023,6 +1024,25 @@ type = "number"
 title = "縦断曲線長"
 description = "m"
 default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args]]
+name = "dz"
+type = "number"
+title = "地盤からの盛り m"
+description = "クリックした位置の地盤高に足す(切土は負)"
+default = 0.0
+option = true
 
 [[contributes.menus]]
 command = "civil.profile.pvi"
@@ -1486,3 +1506,9 @@ at = "ribbon/civil/土量"
 [[contributes.menus]]
 command = "pc.terrain"
 at = "ribbon/civil/サーフェス"
+
+[[contributes.tools]]
+command = "civil.profile.pvi"
+points = 1
+args = ["x", "y"]
+chain = true

@@ -56,6 +56,7 @@ fn partial_sheet(doc: &daidalos_core::Document) -> Option<Vec<Item>> {
     if let Some(g) = &ground {
         terrain_styled(&mut d, g, &ground_style(doc), u);
     }
+    earthwork_map(doc, &mut d, u);
     if let Some((a, b)) = &built {
         poly(&mut d, ALIGN, &b.polyline(2.0), 0.3 * u);
         for (k, s) in b.stations().into_iter().enumerate() {
@@ -89,6 +90,7 @@ pub fn sheet(doc: &daidalos_core::Document) -> Option<Vec<Item>> {
     let wc = r.align.length.max(w * 0.8);
     let u = ((w + wc) / 115.0).max(0.5); // 文字の高さの基準(m)
     plan(&mut d, &r, u, lo, hi);
+    earthwork_map(doc, &mut d, u);
     let x0 = hi[0] + 12.0 * u;
     let prof_bottom = profile(&mut d, &r, u, [x0, hi[1] - 2.0 * u], wc * 0.27, wc);
     let y2 = prof_bottom - 14.0 * u;
@@ -107,7 +109,7 @@ pub fn sheet(doc: &daidalos_core::Document) -> Option<Vec<Item>> {
 pub fn terrain_styled(d: &mut Drawing, g: &crate::tin::Surface, st: &crate::SurfaceStyle, u: f64) {
     use daidalos_view::colormap::{ColorScale, Palette};
     let (z0, z1) = g.z_range();
-    let slope_scale = ColorScale::new(Palette::Turbo, 0.0, 30.0, "勾配", "°");
+    let slope_scale = ColorScale::new(Palette::Turbo, 0.0, 12.0, "勾配", "°");
     let aspect_scale = ColorScale::new(Palette::Jet, 0.0, 360.0, "斜面方向", "°");
     for t in &g.tin.triangles {
         let p = t.map(|i| g.tin.points[i as usize]);
@@ -552,4 +554,57 @@ fn ground_style(doc: &daidalos_core::Document) -> crate::SurfaceStyle {
     crate::ground(doc)
         .map(|g| crate::style_of(doc, g.0))
         .unwrap_or_default()
+}
+
+/// 切盛の色分けマップ(既存地盤 - 計画面。青 = 盛土、赤 = 切土)と凡例。サーフェス間の土量の設定があるときだけ
+fn earthwork_map(doc: &daidalos_core::Document, d: &mut Drawing, u: f64) {
+    use daidalos_view::colormap::{ColorScale, Palette};
+    let Some((_, e)) = crate::earthwork(doc) else { return };
+    let (Some(a), Some(b)) = (crate::surface_named(doc, &e.from), crate::surface_named(doc, &e.to)) else {
+        return;
+    };
+    let region = Some(&e.region[..]).filter(|r| r.len() >= 3);
+    let m = crate::earthwork::diff(
+        &crate::tin::Surface::new(&a.1),
+        &crate::tin::Surface::new(&b.1),
+        e.cell,
+        region,
+    );
+    let (lo, hi) = m.extent();
+    let r = lo.abs().max(hi.abs()).max(0.1);
+    // 差の符号: 切土(正)を赤、盛土(負)を青にするため、盛土 → 切土の順に並べる
+    let scale = ColorScale::new(Palette::Diverging, -r, r, "切土(+)/盛土(-)", "m");
+    for j in 0..m.ny {
+        for i in 0..m.nx {
+            let z = m.dz[j * m.nx + i];
+            if z.is_nan() || z.abs() < 0.02 {
+                continue;
+            }
+            let (x, y) = (m.lo[0] + i as f64 * m.cell, m.lo[1] + j as f64 * m.cell);
+            let mut c = scale.color(z);
+            c[3] = 0.75;
+            d.fill(
+                None,
+                c,
+                vec![vec![[x, y], [x + m.cell, y], [x + m.cell, y + m.cell], [x, y + m.cell]]],
+            );
+        }
+    }
+    let t = m.totals();
+    let (g0, g1) = crate::tin::Surface::new(&a.1).bounds();
+    scale.legend(d, [g1[0] + 3.0 * u, g0[1]], [3.0 * u, 20.0 * u], 1.4 * u);
+    d.text(
+        ink(),
+        [g0[0], g0[1] - 5.0 * u],
+        1.6 * u,
+        &format!(
+            "切盛マップ {} → {}: 切土 {:.0} m³ / 盛土 {:.0} m³ / 差引 {:+.0} m³",
+            e.from,
+            e.to,
+            t.cut,
+            t.fill,
+            t.cut - t.fill
+        ),
+        Anchor::Left,
+    );
 }

@@ -15,7 +15,10 @@ pub fn item_view(doc: &Document, sel: &[ElementId]) -> Option<Value> {
     sel.iter().find_map(|&id| {
         let name = doc.get::<Name>(id).map_or(String::new(), |n| n.0.clone());
         if let Some(t) = doc.get::<Tin>(id) {
-            return Some(tin_view(&name, t));
+            return Some(tin_view(&name, t, &crate::style_of(doc, id)));
+        }
+        if let Some(e) = doc.get::<crate::Earthwork>(id) {
+            return Some(earthwork_view(doc, &name, e));
         }
         if let Some(a) = doc.get::<Alignment>(id) {
             return Some(align_view(&name, a));
@@ -27,7 +30,7 @@ pub fn item_view(doc: &Document, sel: &[ElementId]) -> Option<Value> {
     })
 }
 
-fn tin_view(name: &str, t: &Tin) -> Value {
+fn tin_view(name: &str, t: &Tin, st: &crate::SurfaceStyle) -> Value {
     let s = crate::tin::Surface::new(t);
     let (lo, hi) = s.z_range();
     let (b0, b1) = s.bounds();
@@ -47,6 +50,16 @@ fn tin_view(name: &str, t: &Tin) -> Value {
             ["範囲", format!("{:.0} × {:.0} m", b1[0] - b0[0], b1[1] - b0[1])],
             ["平面面積", format!("{area:.0} m²")],
         ]},
+        {"type": "section", "title": "サーフェススタイル", "children": [{"type": "kv", "rows": [
+            ["面", st.mode.clone()],
+            ["等高線", if st.contours { format!("{} m ごと、主曲線 {} 本ごと{}", st.interval, st.major, if st.smooth > 0 { format!("、平滑化 {}", st.smooth) } else { String::new() }) } else { "なし".into() }],
+            ["等高線の本数", crate::contour::lines(t, st).len().to_string()],
+        ]},
+            btn("面の表示を変える(標高・勾配・斜面方向・三角網)", "civil.surface.style"),
+            btn("等高線を設定", "civil.contour"),
+            btn("このサーフェスを計画面に土量を出す", "civil.volume.surface")]},
+        btn("点群からサーフェスを作成", "civil.surface.pc"),
+        btn("フィーチャラインで造成", "civil.grading.feature"),
         btn("地形を作成(点・等高線・LandXML・境界)", "civil.tin"),
         btn("LandXML を読み込む", "civil.landxml.import"),
     ]})
@@ -183,4 +196,39 @@ fn corridor_view(doc: &Document, name: &str, c: &Corridor) -> Value {
         kids.push(json!({"type": "kv", "rows": [["状態", "地形・線形・縦断がそろうと横断・土量を計算します"]]}));
     }
     json!({"type": "section", "title": format!("Item View: コリドー {name}"), "children": kids})
+}
+
+fn earthwork_view(doc: &Document, name: &str, e: &crate::Earthwork) -> Value {
+    let (Some(a), Some(b)) = (crate::surface_named(doc, &e.from), crate::surface_named(doc, &e.to)) else {
+        return json!({"type": "section", "title": format!("Item View: 土量 {name}"), "children": [
+            {"type": "kv", "rows": [["状態", format!("サーフェス {} / {} がありません", e.from, e.to)]]}]});
+    };
+    let region = Some(&e.region[..]).filter(|r| r.len() >= 3);
+    let m = crate::earthwork::diff(
+        &crate::tin::Surface::new(&a.1),
+        &crate::tin::Surface::new(&b.1),
+        e.cell,
+        region,
+    );
+    let t = m.totals();
+    let (lo, hi) = m.extent();
+    let bal = t.cut - t.fill / e.c;
+    json!({"type": "section", "title": format!("Item View: 土量 {name}({} → {})", e.from, e.to), "children": [
+        {"type": "table", "columns": ["項目", "体積 m³", "面積 m²"], "rows": [
+            ["切土", format!("{:.0}", t.cut), format!("{:.0}", t.cut_area)],
+            ["盛土", format!("{:.0}", t.fill), format!("{:.0}", t.fill_area)],
+            ["差引(切土 - 盛土)", format!("{:+.0}", t.cut - t.fill), String::new()],
+            [format!("切土のほぐし(L={})", e.l), format!("{:.0}", t.cut * e.l), String::new()],
+            [format!("盛土の地山換算(C={})", e.c), format!("{:.0}", t.fill / e.c), String::new()],
+            ["地山換算の差引", format!("{:+.0}{}", bal, if bal < 0.0 { "(不足)" } else { "(余剰)" }), String::new()],
+        ]},
+        {"type": "kv", "rows": [
+            ["最大の切土の深さ", format!("{hi:.2} m")],
+            ["最大の盛土の高さ", format!("{:.2} m", -lo)],
+            ["格子", format!("{} m", e.cell)],
+            ["領域", if e.region.is_empty() { "全体".to_string() } else { format!("多角形 {} 点", e.region.len()) }],
+        ]},
+        btn("土量を計算し直す(領域・L・C)", "civil.volume.surface"),
+        btn("レポート(CSV)を書き出す", "civil.report"),
+    ]})
 }
