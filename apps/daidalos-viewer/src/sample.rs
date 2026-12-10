@@ -77,6 +77,10 @@ impl App {
             }
         }
         self.last_error = None;
+        // 台本の最後の解析(日射など)が専用の図面を残すので、開いた直後は標準の平面図に戻す
+        self.sheet_kind = None;
+        self.invalidate_plan();
+        self.sheet = None;
         if failed.len() == lines.len() {
             return Err(format!(
                 "サンプル「{}」を開けません: {}",

@@ -2090,3 +2090,12 @@ at = "ribbon/arch/空間"
 [[contributes.menus]]
 command = "arch.room.edge"
 at = "ribbon/arch/空間"
+
+[[contributes.move_handlers]]
+kind = "Grid"
+move = "arch.grid.move"
+rotate = "arch.grid.rotate"
+
+[[contributes.move_handlers]]
+kind = "Room"
+move = "arch.room.move"

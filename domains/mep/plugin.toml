@@ -879,3 +879,13 @@ default = 2.0
 [[contributes.menus]]
 command = "mep.disconnect"
 at = "ribbon/mep/作成"
+
+[[contributes.move_handlers]]
+kind = ["Pipe", "Duct", "Equipment"]
+move = "mep.move"
+rotate = "mep.rotate"
+
+[[contributes.select_expanders]]
+kind = ["Pipe", "Duct"]
+command = "mep.select.connected"
+title = "つながっている配管を選択"

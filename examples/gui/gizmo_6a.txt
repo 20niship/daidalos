@@ -1,0 +1,5 @@
+# 通り芯 X2 を選び、平面図のギズモで動かす(ドラッグ中は追従する壁・柱・梁のゴースト)
+cmd core.sample {"id": "house"}
+cmd arch.grid.bind {"tol": 10}
+select X2
+whover 3.64 5

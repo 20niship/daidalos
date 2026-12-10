@@ -72,6 +72,18 @@ pub struct Dry {
     pub moved: Vec<(ElementId, [f64; 3])>,
     pub added: usize,
     pub removed: Vec<ElementId>,
+    /// 新しい位置の線(`moved` の `start`・`end` と、`added` の管の `start`・`end`)。ゴーストの線にする
+    pub lines: Vec<([f64; 3], [f64; 3])>,
+    /// `added` の継手などの位置(`at`)
+    pub points: Vec<[f64; 3]>,
+    /// 線で出す `moved` の要素(箱のゴーストは出さない)
+    pub line_ids: Vec<ElementId>,
+}
+
+fn p3(v: Option<&Value>) -> Option<[f64; 3]> {
+    let a = v?.as_array()?;
+    let f = |k: usize| a.get(k).and_then(Value::as_f64);
+    Some([f(0)?, f(1)?, f(2).unwrap_or(0.0)])
 }
 
 /// `{"moved": [{"id", "delta"}], "added": [...], "removed": [id]}` を読む。形が違えば `None`
@@ -80,21 +92,33 @@ pub fn parse_dry(v: &Value) -> Option<Dry> {
     let mut d = Dry::default();
     for m in moved {
         let id = ElementId(m.get("id")?.as_u64()?);
-        let dl = m.get("delta")?.as_array()?;
-        d.moved.push((
-            id,
-            [
-                dl.first()?.as_f64()?,
-                dl.get(1)?.as_f64()?,
-                dl.get(2).and_then(Value::as_f64).unwrap_or(0.0),
-            ],
-        ));
+        let Some(dl) = m.get("delta").and_then(Value::as_array) else {
+            continue;
+        };
+        let f = |k: usize| dl.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        d.moved.push((id, [f(0), f(1), f(2)]));
+        if let (Some(a), Some(b)) = (p3(m.get("start")), p3(m.get("end"))) {
+            d.lines.push((a, b));
+            d.line_ids.push(id);
+        }
     }
-    d.added = v.get("added").and_then(Value::as_array).map_or(0, Vec::len);
+    let added = v.get("added").and_then(Value::as_array);
+    d.added = added.map_or(0, Vec::len);
+    for a in added.into_iter().flatten() {
+        match (p3(a.get("start")), p3(a.get("end")), p3(a.get("at"))) {
+            (Some(s), Some(e), _) => d.lines.push((s, e)),
+            (_, _, Some(at)) => d.points.push(at),
+            _ => {}
+        }
+    }
     d.removed = v
         .get("removed")
         .and_then(Value::as_array)
-        .map(|r| r.iter().filter_map(|i| i.as_u64().map(ElementId)).collect())
+        .map(|r| {
+            r.iter()
+                .filter_map(|i| i.as_u64().or_else(|| i.get("id")?.as_u64()).map(ElementId))
+                .collect()
+        })
         .unwrap_or_default();
     Some(d)
 }
@@ -197,6 +221,12 @@ fn with_alpha(c: [f32; 4], a: f32) -> [f32; 4] {
 }
 
 impl App {
+    /// ドライランの結果の件数(moved・added・removed)。テスト・台本の確認用
+    pub fn gizmo_dry_counts(&self) -> Option<(usize, usize, usize)> {
+        let d = self.gz.dry.as_ref()?.1.as_ref()?;
+        Some((d.moved.len(), d.added, d.removed.len()))
+    }
+
     // ---- 選択の基準 ---------------------------------------------------------------------------
 
     /// 要素ごとの外接箱。形状を持たない要素は通り芯の線・平面図の図形から作る
@@ -891,14 +921,23 @@ impl App {
             .as_ref()
             .filter(|(c, _)| *c == a.cmd)
             .and_then(|(_, d)| d.as_ref());
-        let ids: Vec<(ElementId, [f64; 3])> = match dry {
-            Some(d) if !d.moved.is_empty() => d.moved.clone(),
-            _ => self.view.selection.iter().map(|i| (*i, [0.0; 3])).collect(),
-        };
-        let own = dry.is_none_or(|d| d.moved.is_empty());
+        let mut ids: Vec<(ElementId, Option<[f64; 3]>)> = dry
+            .map(|d| {
+                d.moved
+                    .iter()
+                    .filter(|m| !d.line_ids.contains(&m.0))
+                    .map(|m| (m.0, Some(m.1)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for i in &self.view.selection {
+            if !dry.is_some_and(|d| d.moved.iter().any(|m| m.0 == *i)) {
+                ids.push((*i, None));
+            }
+        }
         for (id, b) in self.element_bounds(&ids.iter().map(|x| x.0).collect::<Vec<_>>()) {
-            let extra = ids.iter().find(|x| x.0 == id).map_or([0.0; 3], |x| x.1);
-            let dl = if own { a.delta } else { Delta::Move(DVec3::from(extra)) };
+            let extra = ids.iter().find(|x| x.0 == id).and_then(|x| x.1);
+            let dl = extra.map_or(a.delta, |e| Delta::Move(DVec3::from(e)));
             let c = self.moved_corners(&b, dl, pivot);
             self.draw_box3(pen, r, &c, with_alpha(COL_GHOST, 0.95), 0.25, 2.0);
             // 元の位置の薄いゴースト
@@ -917,6 +956,23 @@ impl App {
                 .project(p.into(), r.w as f64, r.h as f64)
                 .map(|q| [q[0] + r.x as f64, q[1] + r.y as f64])
         };
+        for (s, e) in dry.map(|d| d.lines.as_slice()).unwrap_or_default() {
+            if let (Some(p0), Some(p1)) = (to_px((*s).into()), to_px((*e).into())) {
+                pen.line(with_alpha(COL_GHOST, 0.95), p0, p1, 4.0);
+            }
+        }
+        for at in dry.map(|d| d.points.as_slice()).unwrap_or_default() {
+            if let Some(p) = to_px((*at).into()) {
+                let q = [
+                    [p[0], p[1] - 7.0],
+                    [p[0] + 7.0, p[1]],
+                    [p[0], p[1] + 7.0],
+                    [p[0] - 7.0, p[1]],
+                ];
+                pen.fill(with_alpha(COL_HOT, 0.85), &q);
+                pen.poly(COL_GHOST, &q, 1.5);
+            }
+        }
         if let Delta::Move(v) = a.delta
             && let (Some(p0), Some(p1)) = (to_px(pivot), to_px(pivot + v))
         {
@@ -1093,19 +1149,42 @@ impl App {
                 .as_ref()
                 .filter(|(c, _)| *c == a.cmd)
                 .and_then(|(_, d)| d.as_ref());
-            let own = dry.is_none_or(|d| d.moved.is_empty());
-            let groups: Vec<(ElementId, Delta)> = if own {
-                sel.iter().map(|i| (*i, a.delta)).collect()
-            } else {
-                dry.map_or_else(Vec::new, |d| {
+            let mut groups: Vec<(ElementId, Delta)> = dry
+                .map(|d| {
                     d.moved
                         .iter()
                         .map(|(i, v)| (*i, Delta::Move(DVec3::from(*v))))
                         .collect()
                 })
-            };
+                .unwrap_or_default();
+            for i in sel {
+                if !groups.iter().any(|g| g.0 == *i) {
+                    groups.push((*i, a.delta));
+                }
+            }
             for (id, dl) in groups {
                 items.extend(ghost_items(plan, id, dl, [pivot.x, pivot.y], plane));
+            }
+            for (s, e) in dry.map(|d| d.lines.as_slice()).unwrap_or_default() {
+                let (p, q) = (plane.to2(DVec3::from(*s)), plane.to2(DVec3::from(*e)));
+                d_line(&mut items, p, q, px * 4.0);
+            }
+            for at in dry.map(|d| d.points.as_slice()).unwrap_or_default() {
+                let c = plane.to2(DVec3::from(*at));
+                let r = 5.0 * px;
+                for (u, v) in [
+                    ([-r, 0.0], [0.0, -r]),
+                    ([0.0, -r], [r, 0.0]),
+                    ([r, 0.0], [0.0, r]),
+                    ([0.0, r], [-r, 0.0]),
+                ] {
+                    d_line(
+                        &mut items,
+                        [c[0] + u[0], c[1] + u[1]],
+                        [c[0] + v[0], c[1] + v[1]],
+                        px * 3.0,
+                    );
+                }
             }
             let at = self.mouse.last;
             pen.label([at[0] + 18.0, at[1] + 18.0], &self.gizmo_label(a));
@@ -1151,6 +1230,19 @@ impl App {
         items.extend(d.items);
         items
     }
+}
+
+fn d_line(items: &mut Vec<Item>, a: [f64; 2], b: [f64; 2], width: f64) {
+    items.push(Item {
+        id: None,
+        color: with_alpha(COL_GHOST, 0.95),
+        shape: Shape::Line {
+            a,
+            b,
+            width,
+            dashed: false,
+        },
+    });
 }
 
 /// 図面の中の要素 `id` の図形を、動かした位置に半透明で複製する(ゴースト)
@@ -1224,6 +1316,11 @@ impl App {
                     alt: false,
                 });
             }
+            Some("connected") => {
+                if !self.select_connected() {
+                    return Err("連鎖選択の宣言がありません".into());
+                }
+            }
             Some("up") => {
                 let p = self.mouse.last;
                 self.event(Input::Up(Button::Left, p[0], p[1]));
@@ -1252,6 +1349,9 @@ impl App {
                 }
                 // 途中の位置を経由して、実際のドラッグに近づける
                 for k in 1..=4 {
+                    if k == 4 {
+                        self.gz.dry_at = None;
+                    }
                     let t = k as f64 / 4.0;
                     self.event(Input::Move(
                         from[0] + (to[0] - from[0]) * t,
@@ -1300,7 +1400,14 @@ impl App {
             };
             Ok((px(g)?, px(t)?))
         } else {
-            let (plane, x) = self.plane2().zip(self.sheet).ok_or("平面図が出ていません")?;
+            let (plane, x) = self.plane2().zip(self.sheet).ok_or_else(|| {
+                format!(
+                    "平面図が出ていません(sheet_kind={:?} plan={} layout={:?})",
+                    self.sheet_kind,
+                    self.plan.is_some(),
+                    self.layout
+                )
+            })?;
             let c = x.px(plane.to2(pivot)).map(f64::from);
             let s = gz::shape_2d(c);
             let g = match handle {
@@ -1341,6 +1448,16 @@ mod tests {
         assert_eq!((d.added, d.removed.len()), (1, 1));
         assert!(parse_dry(&json!({"message": "x"})).is_none());
         assert!(parse_dry(&json!({"moved": [{"id": "a"}]})).is_none());
+    }
+
+    #[test]
+    fn 配管の移動結果は線と継手の位置も読む() {
+        let v = json!({"moved": [{"id": 1, "delta": [0.0, 0.0, 1.0], "start": [0, 0, 4], "end": [3, 0, 4]}],
+            "added": [{"kind": "pipe", "start": [0, 0, 3], "end": [0, 0, 4]}, {"kind": "elbow", "at": [0, 0, 4]}],
+            "removed": [{"id": 7, "kind": "pipe"}]});
+        let d = parse_dry(&v).unwrap();
+        assert_eq!((d.lines.len(), d.points.len(), d.added), (2, 1, 2));
+        assert_eq!((d.line_ids, d.removed), (vec![ElementId(1)], vec![ElementId(7)]));
     }
 
     #[test]
