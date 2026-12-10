@@ -10,7 +10,10 @@ use crate::style as st;
 use crate::theme::Theme;
 
 fn dir_label(d: &Value) -> String {
-    let v: Vec<f64> = d.as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+    let v: Vec<f64> = d
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
     if v.len() != 3 {
         return "-".into();
     }
@@ -24,7 +27,11 @@ fn dir_label(d: &Value) -> String {
 fn size_label(s: &Value) -> String {
     match s {
         Value::Number(n) => format!("φ{:.0}", n.as_f64().unwrap_or(0.0)),
-        Value::Array(a) if a.len() == 2 => format!("{:.0}×{:.0}", a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0)),
+        Value::Array(a) if a.len() == 2 => format!(
+            "{:.0}×{:.0}",
+            a[0].as_f64().unwrap_or(0.0),
+            a[1].as_f64().unwrap_or(0.0)
+        ),
         _ => "-".into(),
     }
 }
@@ -58,7 +65,13 @@ impl Shell {
                 ui,
                 t,
                 end_l,
-                &format!("{} {}  向き {} {}", size_label(&p["size_mm"]), sys, dir_label(&p["dir"]), ""),
+                &format!(
+                    "{} {}  向き {} {}",
+                    size_label(&p["size_mm"]),
+                    sys,
+                    dir_label(&p["dir"]),
+                    ""
+                ),
                 None,
             );
             let conn = p["connected"].as_array().cloned().unwrap_or_default();
@@ -66,14 +79,25 @@ impl Shell {
                 prow_text(ui, t, "  接続先", "なし(開放端)", None);
             }
             for c in conn {
-                let (cid, name, ce) = (c["id"].as_u64().unwrap_or(0), c["name"].as_str().unwrap_or(""), c["end"].as_str().unwrap_or(""));
+                let (cid, name, ce) = (
+                    c["id"].as_u64().unwrap_or(0),
+                    c["name"].as_str().unwrap_or(""),
+                    c["end"].as_str().unwrap_or(""),
+                );
                 let ce = match ce {
                     "start" => "始点",
                     "end" => "終点",
                     "middle" => "途中",
                     _ => "ポート",
                 };
-                let r = ui.add(egui::Label::new(egui::RichText::new(format!("    → {name}({ce})")).color(t.accent.color()).size(st::F_SM)).sense(Sense::click()));
+                let r = ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(format!("    → {name}({ce})"))
+                            .color(t.accent.color())
+                            .size(st::F_SM),
+                    )
+                    .sense(Sense::click()),
+                );
                 if r.clicked() {
                     jump = Some(cid);
                 }
@@ -85,13 +109,22 @@ impl Shell {
                 cmd = Some(("mep.tap", json!({"target": id.0, "dir": "0,0,1", "length": 1.0})));
             }
             if st::button(ui, t, "つながっている配管を選択", true, false).clicked() {
-                cmd = Some(("mep.select.connected", json!({"ids": sel.iter().map(|i| i.0).collect::<Vec<_>>()})));
+                cmd = Some((
+                    "mep.select.connected",
+                    json!({"ids": sel.iter().map(|i| i.0).collect::<Vec<_>>()}),
+                ));
             }
             if st::button(ui, t, "接続を切る", true, false).clicked() {
-                cmd = Some(("mep.disconnect", json!({"ids": sel.iter().map(|i| i.0).collect::<Vec<_>>()})));
+                cmd = Some((
+                    "mep.disconnect",
+                    json!({"ids": sel.iter().map(|i| i.0).collect::<Vec<_>>()}),
+                ));
             }
             if sel.len() == 2 && st::button(ui, t, "接続する", true, false).clicked() {
-                cmd = Some(("mep.connect", json!({"a": sel[0].0, "a_end": "end", "b": sel[1].0, "b_end": "start"})));
+                cmd = Some((
+                    "mep.connect",
+                    json!({"a": sel[0].0, "a_end": "end", "b": sel[1].0, "b_end": "start"}),
+                ));
             }
         });
         if let Some(j) = jump {
