@@ -255,6 +255,7 @@ impl Graph {
         let mut nodes: Vec<Node> = Vec::new();
         let mut seg_node = vec![[0usize; 2]; segs.len()];
         let mut holder_node = vec![0usize; holders.len()];
+        #[allow(clippy::needless_range_loop)]
         for i in 0..pts.len() {
             let r = find(&mut uf, i);
             let n = *node_of_root.entry(r).or_insert_with(|| {
@@ -326,6 +327,7 @@ impl Graph {
             }
         }
         let mut seg_onto = vec![Vec::new(); segs.len()];
+        #[allow(clippy::needless_range_loop)]
         for ni in 0..nodes.len() {
             if nodes[ni].ends.is_empty() {
                 continue;

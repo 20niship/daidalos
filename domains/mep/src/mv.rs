@@ -241,10 +241,10 @@ fn chain(pts: &mut Vec<V3>, to: V3, diag: bool) {
         p = add(p, s);
         pts.push(p);
     }
-    if let Some(l) = pts.last_mut() {
-        if dist(*l, to) < 1e-3 {
-            *l = to;
-        }
+    if let Some(l) = pts.last_mut()
+        && dist(*l, to) < 1e-3
+    {
+        *l = to;
     }
 }
 
@@ -373,12 +373,11 @@ impl<'a> Ctx<'a> {
         }
         if !groups.is_empty() {
             for id in self.doc.elements() {
-                if let Some(t) = element_tag(self.doc, id) {
-                    if groups.iter().any(|g| t == *g || t.starts_with(&format!("{g}-")))
-                        && !self.plan.others.contains(&id)
-                    {
-                        self.plan.others.push(id);
-                    }
+                if let Some(t) = element_tag(self.doc, id)
+                    && groups.iter().any(|g| t == *g || t.starts_with(&format!("{g}-")))
+                    && !self.plan.others.contains(&id)
+                {
+                    self.plan.others.push(id);
                 }
             }
             for (i, h) in g.holders.iter().enumerate() {
@@ -460,17 +459,17 @@ impl<'a> Ctx<'a> {
                 if all_par && uns.iter().any(|u| !parallel(*u, e0)) {
                     d = sub(base, mul(e0, dot(base, e0)));
                 }
-                if let Some(m) = pass {
-                    if !parallel(e0, m) {
-                        d = mul(m, dot(d, m));
-                    }
+                if let Some(m) = pass
+                    && !parallel(e0, m)
+                {
+                    d = mul(m, dot(d, m));
                 }
                 d
             };
-            if let Some(t) = note {
-                if !self.plan.notes.contains(&t) {
-                    self.plan.notes.push(t);
-                }
+            if let Some(t) = note
+                && !self.plan.notes.contains(&t)
+            {
+                self.plan.notes.push(t);
             }
             self.nodes[ni].d = d;
             self.nodes[ni].moving = true;
@@ -549,7 +548,8 @@ impl<'a> Ctx<'a> {
         let b_body = add(add(b, mul(e, dot(db, e))), boff);
         let (ja, jb) = (sub(a_end, a_body), sub(b_end, b_body));
         let lb = dot(sub(b_body, a_body), e);
-        if lb < self.o.min_len {
+        let bridge = lb.abs() < 1e-3 && self.nodes[na].ends.len() >= 2 && self.nodes[nb].ends.len() >= 2;
+        if lb < self.o.min_len && !bridge {
             let n = self.name(self.ws[wi].tmpl);
             self.plan.warnings.push(if lb <= 0.0 {
                 format!("{n} の長さが 0 以下({:.0} mm)になります", lb * 1e3)
@@ -945,9 +945,7 @@ impl W {
 }
 
 fn pj(doc: &Document, id: ElementId, comp: &str) -> Option<Value> {
-    if doc.component_info(comp).is_none() {
-        return None;
-    }
+    doc.component_info(comp)?;
     doc.get_value(id, comp).ok().flatten()
 }
 
@@ -1080,13 +1078,13 @@ fn xf_element(cx: &mut Exec, id: ElementId, xf: &Xform) -> Result<(), CommandErr
         };
         let before = v.clone();
         edit::apply(&mut v, &info.coords, &x);
-        if let (Xform::Rotate { rad, .. }, "Nozzle") = (xf, name.as_str()) {
-            if let Some(d) = v.get("dir").and_then(Value::as_array) {
-                let p: Vec<f64> = d.iter().filter_map(Value::as_f64).collect();
-                if p.len() == 3 {
-                    let (s, c) = rad.sin_cos();
-                    v["dir"] = json!([p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]);
-                }
+        if let (Xform::Rotate { rad, .. }, "Nozzle") = (xf, name.as_str())
+            && let Some(d) = v.get("dir").and_then(Value::as_array)
+        {
+            let p: Vec<f64> = d.iter().filter_map(Value::as_f64).collect();
+            if p.len() == 3 {
+                let (s, c) = rad.sin_cos();
+                v["dir"] = json!([p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]);
             }
         }
         if v != before {
@@ -1141,7 +1139,12 @@ pub fn run(cx: &mut Exec, sel: &[ElementId], rotate: bool) -> R {
     } else {
         format!("{} を {:.0} mm 移動", name_of_sel(cx.doc(), &ids), len(d0) * 1e3)
     };
-    let blocked = plan.blocked(&o);
+    emit(cx, plan, &o, &what, dry, &ids)
+}
+
+/// 計画を dry_run なら返すだけ、矛盾があれば(force でなければ)動かさず、それ以外は書き込んで結果を返す
+fn emit(cx: &mut Exec, plan: Plan, o: &Opts, what: &str, dry: bool, ids: &[ElementId]) -> R {
+    let blocked = plan.blocked(o);
     if dry || blocked {
         let mut v = plan.to_json(&HashMap::new(), &[]);
         v["dry_run"] = json!(dry);
@@ -1153,11 +1156,11 @@ pub fn run(cx: &mut Exec, sel: &[ElementId], rotate: bool) -> R {
         }
         v["message"] = json!(if blocked {
             format!(
-                "{what}: 矛盾があるので動かしませんでした({})",
+                "{what}: 矛盾があるので変更しませんでした({})",
                 plan.warnings.join(" / ")
             )
         } else {
-            plan.summary(&what)
+            plan.summary(what)
         });
         return Ok(v);
     }
@@ -1165,7 +1168,7 @@ pub fn run(cx: &mut Exec, sel: &[ElementId], rotate: bool) -> R {
     let mut v = plan.to_json(&map, &fits);
     v["dry_run"] = json!(false);
     v["blocked"] = json!(false);
-    v["message"] = json!(plan.summary(&what));
+    v["message"] = json!(plan.summary(what));
     let mut select: Vec<u64> = ids
         .iter()
         .filter(|i| !plan.fit_del.iter().any(|f| f.0 == **i))
@@ -1204,4 +1207,223 @@ pub fn connections(cx: &mut Exec, sel: &[ElementId]) -> R {
 
 fn connections_of(doc: &Document, g: &Graph, id: ElementId) -> Value {
     crate::conn::connections(doc, g, id)
+}
+
+fn vec3(cx: &Exec, k: &str, d: V3) -> Result<V3, CommandError> {
+    match cx.args().get(k).and_then(Value::as_str).filter(|s| !s.is_empty()) {
+        None => Ok(d),
+        Some(s) => {
+            let v: Vec<f64> = s.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+            match v[..] {
+                [x, y, z] => Ok([x, y, z]),
+                _ => fail(format!("{k} は \"x,y,z\" の形で渡してください")),
+            }
+        }
+    }
+}
+
+fn one_id(cx: &Exec, k: &str, sel: &[ElementId]) -> Result<ElementId, CommandError> {
+    match cx.args().get(k).and_then(Value::as_u64) {
+        Some(i) => Ok(ElementId(i)),
+        None => sel
+            .first()
+            .copied()
+            .map_or_else(|| fail(format!("{k}(要素 ID)が必要です")), Ok),
+    }
+}
+
+/// `mep.tap`: 主管を位置 `at`(始点から m。省略は中央)で 2 つに割り、方向 `dir`・長さ `length` の分岐の直管を作る(ティーは継手の作り直しで入る)
+pub fn tap(cx: &mut Exec, sel: &[ElementId]) -> R {
+    let id = one_id(cx, "target", sel)?;
+    let o = opts(cx);
+    let g = Graph::build(cx.doc(), o.tol_mm);
+    let Some(&m) = g.seg_ix.get(&id) else {
+        return fail("主管は配管・ダクトを指定してください");
+    };
+    let s = &g.segs[m];
+    let l = dist(s.a, s.b);
+    let at = cx.args().get("at").and_then(Value::as_f64).unwrap_or(l / 2.0);
+    if at < o.min_len || at > l - o.min_len {
+        return fail(format!(
+            "分岐の位置は端から {:.0} mm 以上離してください(0〜{l:.2} m)",
+            o.min_len * 1e3
+        ));
+    }
+    let dir = unit(vec3(cx, "dir", [0.0, 0.0, 1.0])?);
+    if dot(dir, s.axis()).abs() > 0.999 {
+        return fail("分岐の方向が主管と平行です");
+    }
+    let length = cx
+        .args()
+        .get("length")
+        .and_then(Value::as_f64)
+        .filter(|v| *v > 0.0)
+        .unwrap_or(1.0);
+    let dia = cx.args().get("diameter").and_then(Value::as_f64).filter(|v| *v > 0.0);
+    let dry = cx.args().get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+    let p = add(s.a, mul(s.axis(), at));
+    let mut c = Ctx::new(cx.doc(), &g, &o);
+    let (_, _) = c.split(m, p, None);
+    let b = c.new_w(m);
+    c.ws[b].a = p;
+    c.ws[b].b = add(p, mul(dir, length));
+    c.ws[b].orig = (p, p);
+    if let Some(d) = dia
+        && c.ws[b].round
+    {
+        c.ws[b].w = d / 1e3;
+        c.ws[b].h = d / 1e3;
+    }
+    if c.ws[b].round && c.ws[b].w > s.w + 1e-9 {
+        c.plan.warnings.push("分岐の口径が主管より大きいです".into());
+    }
+    let what = format!("{} に分岐を追加", c.name(id));
+    let plan = c.finish();
+    emit(cx, plan, &o, &what, dry, &[id])
+}
+
+/// `mep.disconnect`: 直管の端を、つながる相手から `gap_mm`(既定 100)だけ縮めて切り離す。2 つ指定すると互いの接続だけを切る
+pub fn disconnect(cx: &mut Exec, sel: &[ElementId]) -> R {
+    let ids = ids_arg(cx, sel);
+    if ids.is_empty() {
+        return fail("切る配管を選択してください");
+    }
+    let o = opts(cx);
+    let g = Graph::build(cx.doc(), o.tol_mm);
+    let gap = cx.args().get("gap_mm").and_then(Value::as_f64).unwrap_or(100.0) / 1e3;
+    let dry = cx.args().get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+    let mut c = Ctx::new(cx.doc(), &g, &o);
+    let mut n = 0;
+    for &id in &ids {
+        let Some(&i) = g.seg_ix.get(&id) else { continue };
+        for e in 0..2u8 {
+            let node = g.seg_node[i][e as usize];
+            let touching =
+                |x: usize| g.nodes[node].ends.iter().any(|(s, _)| *s == x) || g.nodes[node].onto.contains(&x);
+            let others: Vec<usize> = g.nodes[node]
+                .ends
+                .iter()
+                .map(|e| e.0)
+                .filter(|s| *s != i)
+                .chain(g.nodes[node].onto.iter().copied())
+                .collect();
+            let hit = if ids.len() > 1 {
+                ids.iter()
+                    .filter_map(|x| g.seg_ix.get(x))
+                    .any(|&x| x != i && touching(x))
+            } else {
+                !others.is_empty() || !g.nodes[node].holders.is_empty()
+            };
+            if !hit {
+                continue;
+            }
+            let w = &mut c.ws[i];
+            let ax = unit(sub(w.b, w.a));
+            if dist(w.a, w.b) < gap + o.min_len {
+                c.plan.warnings.push(format!(
+                    "{} が短く、切り離すと長さが足りません",
+                    crate::net::name_of(cx.doc(), id)
+                ));
+                continue;
+            }
+            if e == 0 {
+                w.a = add(w.a, mul(ax, gap));
+            } else {
+                w.b = sub(w.b, mul(ax, gap));
+            }
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return fail("切る接続がありません");
+    }
+    let what = format!("{} の接続を切る", name_of_sel(cx.doc(), &ids));
+    let plan = c.finish();
+    emit(cx, plan, &o, &what, dry, &ids)
+}
+
+/// `mep.connect`: 2 つのポート(`a`・`b` は要素 ID、`a_end`・`b_end` は start / end。機器のポートは省略)を、軸平行の直管と継手でつなぐ
+pub fn connect(cx: &mut Exec, _sel: &[ElementId]) -> R {
+    let (Some(a), Some(b)) = (
+        cx.args().get("a").and_then(Value::as_u64).map(ElementId),
+        cx.args().get("b").and_then(Value::as_u64).map(ElementId),
+    ) else {
+        return fail("a と b(つなぐ要素の ID)が必要です");
+    };
+    let o = opts(cx);
+    let g = Graph::build(cx.doc(), o.tol_mm);
+    let dry = cx.args().get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+    let end_of = |cx: &Exec, id: ElementId, k: &str| -> Result<(V3, V3, Option<usize>), CommandError> {
+        if let Some(&i) = g.seg_ix.get(&id) {
+            let s = &g.segs[i];
+            let e = cx.args().get(k).and_then(Value::as_str).unwrap_or("end");
+            Ok(if e == "start" {
+                (s.a, unit(sub(s.a, s.b)), Some(i))
+            } else {
+                (s.b, unit(sub(s.b, s.a)), Some(i))
+            })
+        } else if let Some(&h) = g.holder_ix.get(&id) {
+            Ok((g.holders[h].at, g.holders[h].dir, None))
+        } else {
+            fail(format!("{id:?} は配管・ダクト・機器のポートではありません"))
+        }
+    };
+    let (pa, da, ia) = end_of(cx, a, "a_end")?;
+    let (pb, db, ib) = end_of(cx, b, "b_end")?;
+    let Some(t) = ia.or(ib) else {
+        return fail("少なくとも片方は配管・ダクトにしてください");
+    };
+    if dist(pa, pb) < o.tol_mm / 1e3 {
+        return fail("すでに接続しています");
+    }
+    let mut c = Ctx::new(cx.doc(), &g, &o);
+    if let (Some(x), Some(y)) = (ia, ib) {
+        if g.segs[x].sys != g.segs[y].sys {
+            c.plan
+                .warnings
+                .push(format!("系統が違います({} と {})", g.segs[x].sys, g.segs[y].sys));
+        }
+        if g.segs[x].kind != g.segs[y].kind {
+            c.plan.warnings.push("配管とダクトはつなげません".into());
+        }
+    }
+    // 経路: a の向きの軸を先、b の向きの軸を最後に
+    let d = sub(pb, pa);
+    let axis_of = |v: V3| (0..3).max_by(|&i, &j| v[i].abs().total_cmp(&v[j].abs())).unwrap_or(0);
+    let (first, last) = (axis_of(da), axis_of(db));
+    let mut order = vec![first];
+    for k in 0..3 {
+        if k != first && k != last {
+            order.push(k);
+        }
+    }
+    if last != first {
+        order.push(last);
+    }
+    let mut pts = vec![pa];
+    let mut p = pa;
+    for k in order {
+        if d[k].abs() > 1e-4 {
+            p[k] += d[k];
+            pts.push(p);
+        }
+    }
+    if da != [0.0; 3] && dot(da, d) < -1e-6 && d[axis_of(da)].abs() > 1e-4 {
+        c.plan
+            .notes
+            .push("a の向きと逆に出るので、つないだ管が a の管に重なる場合があります".into());
+    }
+    for w in pts.windows(2) {
+        let n = c.new_w(t);
+        c.ws[n].a = w[0];
+        c.ws[n].b = w[1];
+        c.ws[n].orig = (w[0], w[0]);
+    }
+    let what = format!(
+        "{} と {} をつなぐ",
+        crate::net::name_of(cx.doc(), a),
+        crate::net::name_of(cx.doc(), b)
+    );
+    let plan = c.finish();
+    emit(cx, plan, &o, &what, dry, &[a, b])
 }

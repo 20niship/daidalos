@@ -729,3 +729,153 @@ at = "ribbon/mep/作成"
 [[contributes.menus]]
 command = "mep.connections"
 at = "ribbon/mep/作成"
+
+[[contributes.commands]]
+id = "mep.tap"
+title = "分岐を追加(タップ)"
+yomi = "ぶんきをついか"
+group = "作成"
+workspaces = ["mep"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "target"
+type = "number"
+title = "主管の要素 ID"
+
+[[contributes.commands.args]]
+name = "at"
+type = "number"
+title = "主管の始点からの位置(m)。省略で中央"
+
+[[contributes.commands.args]]
+name = "dir"
+type = "string"
+title = "分岐の方向 x,y,z"
+default = "0,0,1"
+
+[[contributes.commands.args]]
+name = "length"
+type = "number"
+title = "分岐の長さ(m)"
+default = 1.0
+
+[[contributes.commands.args]]
+name = "diameter"
+type = "number"
+title = "分岐の口径 mm(省略で主管と同じ)"
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+default = false
+
+[[contributes.commands.args]]
+name = "force"
+type = "boolean"
+title = "矛盾を許して実行"
+default = false
+
+[[contributes.commands.args]]
+name = "tol_mm"
+type = "number"
+title = "接続の許容 mm"
+default = 2.0
+
+[[contributes.menus]]
+command = "mep.tap"
+at = "ribbon/mep/作成"
+
+[[contributes.commands]]
+id = "mep.connect"
+title = "接続する(継手を追加して繋ぐ)"
+yomi = "せつぞくする"
+group = "作成"
+workspaces = ["mep"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "a"
+type = "number"
+title = "要素 A の ID"
+
+[[contributes.commands.args]]
+name = "a_end"
+type = "string"
+title = "A の端(start / end)"
+default = "end"
+
+[[contributes.commands.args]]
+name = "b"
+type = "number"
+title = "要素 B の ID"
+
+[[contributes.commands.args]]
+name = "b_end"
+type = "string"
+title = "B の端(start / end)"
+default = "start"
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+default = false
+
+[[contributes.commands.args]]
+name = "force"
+type = "boolean"
+title = "矛盾を許して実行"
+default = false
+
+[[contributes.commands.args]]
+name = "tol_mm"
+type = "number"
+title = "接続の許容 mm"
+default = 2.0
+
+[[contributes.menus]]
+command = "mep.connect"
+at = "ribbon/mep/作成"
+
+[[contributes.commands]]
+id = "mep.disconnect"
+title = "接続を切る"
+yomi = "せつぞくをきる"
+group = "作成"
+workspaces = ["mep"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "ids"
+type = "json"
+title = "要素 ID(省略で選択)"
+
+[[contributes.commands.args]]
+name = "gap_mm"
+type = "number"
+title = "切り離す隙間 mm"
+default = 100.0
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+default = false
+
+[[contributes.commands.args]]
+name = "force"
+type = "boolean"
+title = "矛盾を許して実行"
+default = false
+
+[[contributes.commands.args]]
+name = "tol_mm"
+type = "number"
+title = "接続の許容 mm"
+default = 2.0
+
+[[contributes.menus]]
+command = "mep.disconnect"
+at = "ribbon/mep/作成"

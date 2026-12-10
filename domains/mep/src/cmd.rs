@@ -14,8 +14,11 @@ use crate::phys::*;
 use crate::route::{Opts, route};
 use crate::{DuctCalc, HvacLoad, Load, MepClash, Terminal, hvac};
 
-pub const COMMANDS: [&str; 15] = [
+pub const COMMANDS: [&str; 18] = [
     "mep.move",
+    "mep.tap",
+    "mep.connect",
+    "mep.disconnect",
     "mep.rotate",
     "mep.select.connected",
     "mep.connections",
@@ -88,6 +91,9 @@ impl Handler for Mep {
             .unwrap_or_default();
         match command {
             "mep.move" => crate::mv::run(cx, &sel, false),
+            "mep.tap" => crate::mv::tap(cx, &sel),
+            "mep.connect" => crate::mv::connect(cx, &sel),
+            "mep.disconnect" => crate::mv::disconnect(cx, &sel),
             "mep.rotate" => crate::mv::run(cx, &sel, true),
             "mep.select.connected" => crate::mv::select_connected(cx, &sel),
             "mep.connections" => crate::mv::connections(cx, &sel),
