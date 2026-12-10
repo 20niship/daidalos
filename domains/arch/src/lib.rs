@@ -2,6 +2,7 @@
 //! すべての変更は `daidalos_command::execute`(= `Host::execute`)を通る。
 
 mod cmd;
+pub mod cutview;
 mod dim;
 mod model;
 pub mod note;

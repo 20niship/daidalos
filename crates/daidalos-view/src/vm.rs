@@ -265,6 +265,30 @@ pub struct ViewExt {
     /// ビューごとのレンダー設定(品質・解像度・照明・背景・露出・影・サンパス)
     #[serde(default)]
     pub render: RenderView,
+    /// 断面の切断設定(奥行き・向きの反転・水平断面か)。断面図(`ViewKind::Section`)と水平断面で使う
+    #[serde(default)]
+    pub cut: Option<SectionExt>,
+}
+
+/// 断面の切断設定。切断線は `ViewKind::Section { a, b }`、水平断面の高さは平面図のレベル
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SectionExt {
+    /// 切断面から見る方向の奥行き(m)。見える範囲
+    pub depth: f64,
+    /// 見る向きの反転(切断線の右側を見る)
+    pub flip: bool,
+    /// 水平断面(切断面より上を取り除いて見下ろす)
+    pub horizontal: bool,
+}
+
+impl Default for SectionExt {
+    fn default() -> Self {
+        SectionExt {
+            depth: 6.0,
+            flip: false,
+            horizontal: false,
+        }
+    }
 }
 
 /// ビューに持たせるレンダー設定(ビューテンプレートで共有できる)

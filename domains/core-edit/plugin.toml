@@ -440,6 +440,80 @@ workspaces = ["*"]
 undo = false
 
 [[contributes.commands]]
+id = "core.cut"
+title = "断面を動かす"
+yomi = "だんめんをうごかす"
+group = "表示"
+workspaces = ["*"]
+undo = false
+dialog = true
+
+[[contributes.commands.args]]
+name = "mode"
+type = "string"
+title = "種類"
+enum = ["vertical", "horizontal"]
+description = "鉛直断面(切断線 x0 y0 x1 y1)か水平断面(高さ z)"
+
+[[contributes.commands.args]]
+name = "x0"
+type = "number"
+title = "切断線の始点 X"
+
+[[contributes.commands.args]]
+name = "y0"
+type = "number"
+title = "切断線の始点 Y"
+
+[[contributes.commands.args]]
+name = "x1"
+type = "number"
+title = "切断線の終点 X"
+
+[[contributes.commands.args]]
+name = "y1"
+type = "number"
+title = "切断線の終点 Y"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "水平断面の高さ(m)"
+
+[[contributes.commands.args]]
+name = "along"
+type = "string"
+title = "壁・通り芯の名前"
+description = "その壁・通り芯の線で切る"
+
+[[contributes.commands.args]]
+name = "depth"
+type = "number"
+title = "奥行き(見る範囲 m)"
+minimum = 0.1
+
+[[contributes.commands.args]]
+name = "flip"
+type = "boolean"
+title = "向きを反転"
+
+[[contributes.commands.args]]
+name = "move"
+type = "number"
+title = "切断位置の移動量(m)"
+description = "鉛直断面は切断線の左法線方向、水平断面は高さ"
+
+[[contributes.commands.args]]
+name = "save"
+type = "boolean"
+title = "ビューとして保存"
+
+[[contributes.commands.args]]
+name = "off"
+type = "boolean"
+title = "断面を外す"
+
+[[contributes.commands]]
 id = "core.save"
 title = "保存"
 yomi = "ほぞん"
@@ -554,6 +628,10 @@ at = "ribbon/*/表示"
 
 [[contributes.menus]]
 command = "core.section"
+at = "ribbon/*/表示"
+
+[[contributes.menus]]
+command = "core.cut"
 at = "ribbon/*/表示"
 
 [[contributes.menus]]
