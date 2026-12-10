@@ -100,7 +100,7 @@ fn mock_plugins_all_registered() {
             w("GridLine", &["dd.arch", "dd.plant"]),
             w("IfcProps", &["dd.mep", "dd.plant"]),
             w("IfcType", &["dd.mep", "dd.plant"]),
-            w("Line", &["dd.civil", "dd.mep", "dd.plant", "dd.struct"]),
+            w("Line", &["dd.arch", "dd.civil", "dd.mep", "dd.plant", "dd.struct"]),
             w("Load", &["dd.civil", "dd.struct"]),
             w("Mass", &["dd.civil", "dd.plant"]),
             w("MepClash", &["dd.mep", "dd.plant"]),
@@ -111,7 +111,7 @@ fn mock_plugins_all_registered() {
             w("Tint", &["dd.plant", "dd.pointcloud", "dd.render"]),
             w(
                 "Transform",
-                &["dd.civil", "dd.elec", "dd.factory", "dd.mep", "dd.plant"]
+                &["dd.arch", "dd.civil", "dd.elec", "dd.factory", "dd.mep", "dd.plant"]
             ),
             w("ViewDef", &["dd.arch", "dd.render"]),
         ]
