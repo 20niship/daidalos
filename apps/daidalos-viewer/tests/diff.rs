@@ -189,6 +189,118 @@ fn 住宅の差分を分類して色を載せる() {
             .or_default() += 1;
     }
     eprintln!("SCENE {by:?}");
+    let cats: std::collections::BTreeSet<_> = app.doc.query::<(&Kind, &daidalos_core::components::Category)>().iter().filter(|(k, _)| **k == Kind::Rebar).map(|(_, c)| c.0.clone()).collect();
+    eprintln!("REBARCATS {cats:?}");
     let _ = Kind::Wall;
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn 平面図の差分図は色分けと旧位置と矢印を持つ() {
+    use daidalos_viewer::diff::{DiffMode, compose_plan, ghost_id};
+    let dir = unique_dir();
+    let (v1, v2) = make_versions(&dir);
+    let mut app = App::factory2((1200, 800));
+    app.open_project(&v2).expect("新版");
+    let old = App::diff_open_old(&v1).expect("旧版");
+    let vs = daidalos_view::ViewState::default();
+    let new_plan = daidalos_view::plan::plan(&app.doc, &app.geom, &vs, 0.0, 200.0);
+    let old_plan = daidalos_view::plan::plan(&old.0, &old.1, &vs, 0.0, 200.0);
+    app.diff_start(vec![old], "v1", Default::default());
+    let s = app.diff.as_mut().unwrap();
+    let d = compose_plan(s, &new_plan, std::slice::from_ref(&old_plan), &[], 0.2);
+    let removed = s.diff.removed[0];
+    let red = d.items.iter().filter(|i| i.id == Some(ghost_id(removed))).count();
+    assert!(red > 0, "削除された壁は旧版の図形が赤い偽 ID で残る");
+    let it = d.items.iter().find(|i| i.id == Some(ghost_id(removed))).unwrap();
+    assert!(
+        it.color[0] > it.color[2] && it.color[3] < 1.0,
+        "赤の半透明: {:?}",
+        it.color
+    );
+    let added = s
+        .diff
+        .added
+        .iter()
+        .find(|k| s.diff.elem_b(**k).is_some_and(|e| e.name == "1F内壁 新設"))
+        .unwrap();
+    let g = d.items.iter().find(|i| i.id == Some(*added)).expect("追加の壁");
+    assert!(g.color[1] > g.color[0] && g.color[1] > g.color[2], "緑: {:?}", g.color);
+    let arrows = d
+        .items
+        .iter()
+        .filter(|i| matches!(&i.shape, daidalos_view::drawing::Shape::Text { text, .. } if text.contains("mm")))
+        .count();
+    assert!(arrows >= 2, "移動距離のラベル: {arrows}");
+    // 旧のみ・新のみ・重ね合わせ・左右分割・スワイプでも図が作れる
+    for m in DiffMode::ALL {
+        s.mode = m;
+        let d = compose_plan(s, &new_plan, std::slice::from_ref(&old_plan), &[], 0.2);
+        assert!(!d.items.is_empty(), "{m:?}");
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn 差分レポートは件数と統計と図を持つ() {
+    let dir = unique_dir();
+    let (v1, v2) = make_versions(&dir);
+    let mut app = App::factory2((1200, 800));
+    app.open_project(&v2).expect("新版");
+    let old = App::diff_open_old(&v1).expect("旧版");
+    app.diff_start(vec![old], "house_v1.dai", Default::default());
+    let figs = app.diff_figures();
+    assert!(figs.iter().any(|f| f.0.contains("1FL 平面図")), "{:?}", figs.iter().map(|f| &f.0).collect::<Vec<_>>());
+    assert!(figs.iter().any(|f| f.0.contains("アクソメ")));
+    assert!(figs.iter().all(|f| f.1.starts_with("<svg")));
+    let html = daidalos_viewer::diff_report::html(app.diff.as_ref().unwrap(), &app.doc, Some(&figs));
+    for k in ["追加 1", "削除 1", "移動 3", "変更 2", "種類ごとの統計", "1F内壁 新設", "キッチン", "<svg"] {
+        assert!(html.contains(k), "{k}");
+    }
+    if let Some(out) = std::env::var_os("DAIDALOS_DIFF_OUT") {
+        std::fs::write(std::path::Path::new(&out).join("diff-report.html"), &html).unwrap();
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn 変更なしの2版は差分が空() {
+    let dir = unique_dir();
+    let (v1, _) = make_versions(&dir);
+    let mut app = App::factory2((1200, 800));
+    app.open_project(&v1).expect("開く");
+    let old = App::diff_open_old(&v1).expect("旧版");
+    app.diff_start(vec![old], "同じ版", Default::default());
+    let d = &app.diff.as_ref().unwrap().diff;
+    assert_eq!((d.added.len(), d.removed.len(), d.moved.len(), d.changed.len()), (0, 0, 0, 0), "{:?}", d.changed);
+    assert!(d.unchanged.len() > 400);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn 履歴の手前とスナップショットとの比較() {
+    let mut app = App::factory2((1200, 800));
+    app.open_sample(&repo(), "house").expect("住宅");
+    let snap = app.diff_snapshot_now();
+    run(&mut app, "select 1F内壁x5.46");
+    run(&mut app, r#"cmd core.move {"dx":0.5,"dy":0.0,"dz":0.0}"#);
+    // スナップショット(旧)と今(新): 壁が 500 mm 動いた
+    app.diff_start(vec![snap], "スナップショット", Default::default());
+    let d = &app.diff.as_ref().unwrap().diff;
+    assert_eq!(d.moved.len(), 2, "1F と 2F の x5.46 の壁(2F は同じ名前の別の壁)があれば 1〜2");
+    assert!(d.moved.iter().all(|m| (m.dist - 0.5).abs() < 1e-6));
+    app.diff_end();
+    assert!(app.diff.is_none());
+    // Undo 1 手前の版(導出は作り直す)と今: 同じ移動が見える
+    // 移動の後に「拘束を解く」の Tx が続くので 2 手戻す
+    let back = app.diff_snapshot_back(2);
+    {
+        let id = id_of(&app, "1F内壁x5.46");
+        let g = |d: &daidalos_core::Document| d.get::<daidalos_geom::Geometry>(id).map(|g| g.bounds.min);
+        eprintln!("BACK {:?} {:?} / {:?} {:?}", back.0.get_value(id, "Wall").unwrap().unwrap()["start"], g(&back.0), app.doc.get_value(id, "Wall").unwrap().unwrap()["start"], g(&app.doc));
+    }
+    app.diff_start(vec![back], "Undo 2 手前", Default::default());
+    let d = &app.diff.as_ref().unwrap().diff;
+    assert_eq!(d.moved.len(), 2);
+    assert!(d.moved.iter().all(|m| (m.dist - 0.5).abs() < 1e-6));
 }

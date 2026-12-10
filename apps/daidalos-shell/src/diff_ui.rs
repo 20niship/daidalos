@@ -317,7 +317,7 @@ impl Shell {
         let mode = s.mode;
         egui::Area::new(egui::Id::unique("diff-legend"))
             .pivot(Align2::LEFT_BOTTOM)
-            .fixed_pos(self.diff.vp.left_bottom() + vec2(14.0, -14.0))
+            .fixed_pos(self.diff.vp.left_bottom() + vec2(14.0, -44.0))
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.label(head(&format!("比較: {}", mode.label())));
@@ -747,6 +747,10 @@ impl Shell {
             recompute = true;
         }
         ui.separator();
+        let mut save_view = false;
+        ui.horizontal(|ui| {
+            save_view = ui.button("比較ビューとして保存(シートに置ける)").clicked();
+        });
         ui.horizontal(|ui| {
             if ui.button("差分を CSV に書き出す").clicked() {
                 let _ = self.diff_export_csv(None);
@@ -755,12 +759,34 @@ impl Shell {
                 let _ = self.diff_export_report(None);
             }
         });
+        if save_view {
+            let _ = self.diff_save_view();
+        }
         if recompute {
             self.app.diff_recompute();
             self.diff.stats = None;
         } else if changed {
             self.app.diff_changed();
         }
+    }
+
+    /// 今のレベルの差分図を「比較ビュー」として保存する(シートの配置に使える)
+    pub fn diff_save_view(&mut self) -> Result<String, String> {
+        let s = self.app.diff.as_ref().ok_or("比較していません")?;
+        let def = daidalos_view::ViewDef {
+            kind: daidalos_view::ViewKind::Compare {
+                elevation: self.app.plan_level,
+            },
+            scale: 100,
+            ..Default::default()
+        };
+        let name = daidalos_view::unique_name(
+            &self.app.doc,
+            &format!("比較: {}", s.label.rsplit('/').next().unwrap_or("")),
+        );
+        daidalos_view::save_view(self.app.doc_mut(), &name, def);
+        self.app.status = format!("比較ビュー {name} を保存(比較中だけ図が出ます)");
+        Ok(name)
     }
 
     pub fn diff_export_csv(&mut self, path: Option<&str>) -> Result<String, String> {
@@ -778,8 +804,12 @@ impl Shell {
     }
 
     pub fn diff_export_report(&mut self, path: Option<&str>) -> Result<String, String> {
+        if self.app.diff.is_none() {
+            return Err("比較していません".into());
+        }
+        let figs = self.app.diff_figures();
         let s = self.app.diff.as_ref().ok_or("比較していません")?;
-        let html = daidalos_viewer::diff_report::html(s, &self.app.doc, None);
+        let html = daidalos_viewer::diff_report::html(s, &self.app.doc, Some(&figs));
         let p = match path {
             Some(p) => std::path::PathBuf::from(p),
             None => rfd::FileDialog::new()
@@ -839,14 +869,14 @@ impl Shell {
                 ui,
                 t,
                 "旧位置",
-                &format!("({:.3}, {:.3}, {:.3}) m", m.from[0], m.from[1], m.from[2]),
+                &format!("{:.2}, {:.2}, {:.2} m", m.from[0], m.from[1], m.from[2]),
                 None,
             );
             prow_text(
                 ui,
                 t,
                 "新位置",
-                &format!("({:.3}, {:.3}, {:.3}) m", m.to[0], m.to[1], m.to[2]),
+                &format!("{:.2}, {:.2}, {:.2} m", m.to[0], m.to[1], m.to[2]),
                 None,
             );
         }
@@ -1017,6 +1047,9 @@ impl Shell {
                     })
                     .ok_or_else(|| format!("要素 {name} がありません"))?;
                 self.app.diff_select(id, focus);
+            }
+            "saveview" => {
+                self.diff_save_view()?;
             }
             "csv" => {
                 self.diff_export_csv(Some(arg))?;

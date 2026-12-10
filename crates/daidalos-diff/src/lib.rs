@@ -303,6 +303,8 @@ struct Info {
     e: Elem,
     comps: BTreeMap<String, Value>,
     positional: BTreeSet<String>,
+    /// 座標を持つ component の点(順序つき)。全部が同じだけずれていれば、剛体の移動
+    pts: Vec<[f64; 3]>,
     type_name: String,
 }
 
@@ -376,7 +378,7 @@ fn extract(side: &Side, opts: &DiffOpts) -> Vec<Info> {
                 if !info.coords.is_empty() {
                     positional.insert(info.name.clone());
                     for (f, c) in &info.coords {
-                        if let Some(x) = v.get(f.as_str()).or(Some(&v).filter(|_| f.is_empty())) {
+                        if let Some(x) = v.get(f.as_str()).or(f.is_empty().then_some(&v)) {
                             coord_points(x, *c, &mut pts);
                         }
                     }
@@ -418,7 +420,13 @@ fn extract(side: &Side, opts: &DiffOpts) -> Vec<Info> {
                 .get::<TypeRef>(id)
                 .and_then(|t| doc.get::<Name>(t.0))
                 .map_or(String::new(), |n| n.0.clone());
+            let mut tpts = Vec::new();
+            if let Some(t) = tr {
+                tpts.push(t.translation);
+            }
+            tpts.extend(pts.iter().copied());
             out.push(Info {
+                pts: tpts,
                 e: Elem {
                     id: key(di, id),
                     kind,
@@ -512,6 +520,18 @@ fn json_eq_shift(a: &Value, b: &Value, tol: f64, remap: Option<&HashMap<u64, u64
         }
         _ => a == b,
     }
+}
+
+/// 点の並びがすべて同じベクトルだけずれていれば、そのベクトル(点の数が違う・ずれが一様でない・点がないなら `None`)
+fn rigid_delta(a: &[[f64; 3]], b: &[[f64; 3]], tol: f64) -> Option<[f64; 3]> {
+    if a.is_empty() || a.len() != b.len() {
+        return None;
+    }
+    let d = [0, 1, 2].map(|k| b[0][k] - a[0][k]);
+    a.iter()
+        .zip(b)
+        .all(|(p, q)| (0..3).all(|k| num_eq(q[k] - p[k], d[k], tol.max(1e-9))))
+        .then_some(d)
 }
 
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -721,14 +741,17 @@ fn classify(
     };
     let mut moved = None;
     let rot = eb.rot - ea.rot;
+    // 座標の点がすべて同じだけずれていれば(ずれ 0 も含む)剛体。外接箱の変化は隣の壁との取り合いなどの導出なので、形状の変更にしない
+    let rigid = rigid_delta(&x.pts, &y.pts, o.move_tol);
     let mut shape_changed = false;
     if let (Some(sa), Some(sb)) = (ea.size, eb.size)
         && (0..3).any(|k| !num_eq(sa[k], sb[k], o.size_tol))
+        && rigid.is_none()
     {
         ch.shape = Some((sa, sb));
         shape_changed = true;
     }
-    let delta = ea.pos.zip(eb.pos).map(|(p, q)| [0, 1, 2].map(|k| q[k] - p[k]));
+    let delta = rigid.or_else(|| ea.pos.zip(eb.pos).map(|(p, q)| [0, 1, 2].map(|k| q[k] - p[k])));
     let d = delta.map_or(0.0, |v| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt());
     // 形が変わっていなければ、中心のずれは移動(形が変わったときのずれは変形の一部)
     let is_move = !shape_changed && d > o.move_tol;
@@ -737,7 +760,13 @@ fn classify(
         moved = Some(Moved {
             pair,
             from: ea.pos.unwrap_or_default(),
-            to: eb.pos.unwrap_or_default(),
+            to: if rigid.is_some() && is_move {
+                let p = ea.pos.unwrap_or_default();
+                let d = delta.unwrap_or_default();
+                [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
+            } else {
+                eb.pos.unwrap_or_default()
+            },
             delta: if is_move { delta.unwrap_or_default() } else { [0.0; 3] },
             dist: if is_move { d } else { 0.0 },
             rot,

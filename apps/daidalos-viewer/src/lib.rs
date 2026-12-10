@@ -2639,6 +2639,7 @@ impl App {
                 None,
                 0.0,
             )),
+            ViewKind::Compare { elevation } => self.diff_view_drawing(elevation, scale as f64),
             ViewKind::Section { a, b } => {
                 let c = def.ext.cut.unwrap_or_default();
                 Some(daidalos_arch::cutview::cut_drawing(

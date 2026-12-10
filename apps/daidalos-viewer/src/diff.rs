@@ -66,6 +66,8 @@ impl DiffMode {
     }
 }
 
+type Colorer<'a> = Box<dyn Fn(ElementId) -> [f32; 4] + 'a>;
+
 /// 旧版の要素を描くための偽の ID(旧版の鍵に上位ビットを立てる。新版の ID と衝突しない)
 const GHOST: u64 = 1 << 62;
 
@@ -156,8 +158,9 @@ fn recolor(d: &mut Drawing, f: impl Fn(ElementId) -> Option<[f32; 4]>) {
         let Some(id) = it.id else { return true };
         match f(id) {
             Some(c) if c[3] > 0.0 => {
-                // 塗りの濃さは元の色の不透明度を超えない
-                it.color = [c[0], c[1], c[2], c[3] * it.color[3]];
+                // 塗りは線より薄くして、下の図形(室の中の設備など)を隠さない
+                let k = if matches!(it.shape, Shape::Fill { .. }) { 0.5 } else { 1.0 };
+                it.color = [c[0], c[1], c[2], c[3] * it.color[3] * k];
                 true
             }
             Some(_) => false,
@@ -275,6 +278,18 @@ fn arrow(d: &mut Drawing, id: Option<ElementId>, c: [f32; 4], a: [f64; 2], b: [f
 
 /// 2D の差分図を組む。`new` は今の版の図、`old[i]` は旧版 i の同じ位置の図、`sel` は選択、`mm` は紙の 1 mm の図面上の長さ(m)
 pub fn compose_plan(s: &DiffSession, new: &Drawing, old: &[Drawing], sel: &[ElementId], mm: f64) -> Drawing {
+    compose_with(s, new, old, sel, mm, true)
+}
+
+/// `arrows` が偽なら、移動の矢印・距離を描かない(平面でない図: アクソメなど)
+pub fn compose_with(
+    s: &DiffSession,
+    new: &Drawing,
+    old: &[Drawing],
+    sel: &[ElementId],
+    mm: f64,
+    arrows: bool,
+) -> Drawing {
     let d = &s.diff;
     let a = s.alpha;
     let sel_a = s.selected_a(sel);
@@ -285,10 +300,10 @@ pub fn compose_plan(s: &DiffSession, new: &Drawing, old: &[Drawing], sel: &[Elem
             let mut p = p.clone();
             for it in &mut p.items {
                 it.id = it.id.map(|i| ghost_id(daidalos_diff::key(di, i)));
-                if let Some(c) = tint {
-                    if it.id.is_some() {
-                        it.color = [c[0], c[1], c[2], c[3] * it.color[3]];
-                    }
+                if let Some(c) = tint
+                    && it.id.is_some()
+                {
+                    it.color = [c[0], c[1], c[2], c[3] * it.color[3]];
                 }
             }
             o.items.extend(p.items);
@@ -415,7 +430,7 @@ pub fn compose_plan(s: &DiffSession, new: &Drawing, old: &[Drawing], sel: &[Elem
         }
     }
     // 移動の矢印と距離
-    if s.vis[2] {
+    if s.vis[2] && arrows {
         for m in &d.moved {
             let sel = is_sel(m.pair.b);
             let c = if sel { [0.05, 0.25, 0.85, 1.0] } else { alpha(BLUE, 0.9) };
@@ -438,8 +453,12 @@ pub fn compose_plan(s: &DiffSession, new: &Drawing, old: &[Drawing], sel: &[Elem
                 };
                 out.text(c, [mid[0], mid[1] + 3.0 * mm], 2.8 * mm, &label, Anchor::Center);
                 if sel {
-                    out.circle(None, c, p, 3.0 * mm, 0.7 * mm);
-                    out.circle(None, c, q, 3.0 * mm, 0.7 * mm);
+                    // 旧位置と新位置の目印(四角の枠。円は塗りが下の図を隠す)
+                    for at in [p, q] {
+                        let r = 5.0 * mm;
+                        let ring = vec![[at[0] - r, at[1] - r], [at[0] + r, at[1] - r], [at[0] + r, at[1] + r], [at[0] - r, at[1] + r]];
+                        out.outline(None, c, &[ring], 0.8 * mm);
+                    }
                 }
             } else {
                 let at = [m.to[0], m.to[1] + 3.0 * mm];
@@ -601,7 +620,7 @@ impl App {
         }
         // ゴーストにする旧版の要素
         let mut ghosts: Vec<(ElementId, [f32; 4])> = Vec::new();
-        let (old_list, color): (Vec<ElementId>, Box<dyn Fn(ElementId) -> [f32; 4]>) = match s.mode {
+        let (old_list, color): (Vec<ElementId>, Colorer) = match s.mode {
             DiffMode::OldOnly => (
                 s.diff.a.iter().map(|e| e.id).collect(),
                 Box::new(|_| [0.0, 0.0, 0.0, 0.0]),
@@ -853,6 +872,129 @@ impl App {
         self.diff_plan = Some((k64, d));
     }
 
+    /// 比較ビュー(シートに置く図): 比較中なら、その高さの平面図の差分。比較していなければ `None`
+    pub fn diff_view_drawing(&mut self, elevation: f64, scale: f64) -> Option<Drawing> {
+        let s = self.diff.as_mut()?;
+        let n = crate::plan_standard_of(
+            &self.doc,
+            &self.geom,
+            &self.view,
+            &self.workspace,
+            (false, elevation, None),
+            &mut self.plan_index,
+            None,
+            0.0,
+        );
+        let name = daidalos_view::plan::level_at(&self.doc, elevation)
+            .and_then(|l| self.doc.get::<daidalos_core::components::Name>(l))
+            .map(|n| n.0.clone());
+        let mut olds = Vec::new();
+        for (i, (od, og)) in s.old.iter().enumerate() {
+            let lv = name
+                .as_ref()
+                .and_then(|nm| {
+                    s.diff
+                        .a
+                        .iter()
+                        .find(|e| {
+                            e.kind == Some(daidalos_core::components::Kind::Level)
+                                && &e.name == nm
+                                && daidalos_diff::split(e.id).0 == i
+                        })
+                        .and_then(|e| e.level_elev)
+                })
+                .unwrap_or(elevation);
+            olds.push(crate::plan_standard_of(
+                od,
+                og,
+                &self.view,
+                &self.workspace,
+                (false, lv, None),
+                &mut s.old_index[i],
+                None,
+                0.0,
+            ));
+        }
+        let mode = std::mem::replace(&mut s.mode, DiffMode::Diff);
+        let d = compose_plan(s, &n, &olds, &[], scale / 1000.0);
+        s.mode = mode;
+        Some(d)
+    }
+
+    /// 差分レポートの図(見出し, SVG): 各フロアの平面図の差分と、アクソメの差分(2 方向)
+    pub fn diff_figures(&mut self) -> Vec<(String, String)> {
+        let Some(s0) = &self.diff else { return Vec::new() };
+        let mut floors: Vec<(String, f64)> = daidalos_view::floors(&self.doc)
+            .into_iter()
+            .filter(|f| {
+                s0.diff
+                    .b
+                    .iter()
+                    .any(|e| e.level == f.1 && e.kind != Some(daidalos_core::components::Kind::Level))
+            })
+            .map(|f| (f.1, f.2))
+            .collect();
+        floors.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let scale = crate::SCALE;
+        let mm = scale / 1000.0;
+        let mut out = Vec::new();
+        let s = self.diff.as_mut().expect("あり");
+        let mode = std::mem::replace(&mut s.mode, DiffMode::Diff);
+        for (name, elev) in floors {
+            let n = crate::plan_standard_of(
+                &self.doc,
+                &self.geom,
+                &self.view,
+                &self.workspace,
+                (false, elev, None),
+                &mut self.plan_index,
+                None,
+                0.0,
+            );
+            let mut olds = Vec::new();
+            for (i, (od, og)) in s.old.iter().enumerate() {
+                let lv = s
+                    .diff
+                    .a
+                    .iter()
+                    .find(|e| {
+                        e.kind == Some(daidalos_core::components::Kind::Level)
+                            && e.name == name
+                            && daidalos_diff::split(e.id).0 == i
+                    })
+                    .and_then(|e| e.level_elev)
+                    .unwrap_or(elev);
+                olds.push(crate::plan_standard_of(
+                    od,
+                    og,
+                    &self.view,
+                    &self.workspace,
+                    (false, lv, None),
+                    &mut s.old_index[i],
+                    None,
+                    0.0,
+                ));
+            }
+            let d = compose_plan(s, &n, &olds, &[], mm);
+            out.push((format!("{name} 平面図の差分"), d.to_svg(scale)));
+        }
+        for (label, dir) in [
+            ("アクソメの差分(北東から)", [0.5, 0.7, 0.55]),
+            ("アクソメの差分(南西から)", [-0.5, -0.7, 0.55]),
+        ] {
+            let n = daidalos_arch::box_drawing(&self.doc, dir, scale, "", None);
+            let olds: Vec<Drawing> = s
+                .old
+                .iter()
+                .map(|(d, _)| daidalos_arch::box_drawing(d, dir, scale, "", None))
+                .collect();
+            let d = compose_with(s, &n, &olds, &[], mm, false);
+            out.push((label.to_string(), d.to_svg(scale)));
+        }
+        s.mode = mode;
+        out
+    }
+
     /// 要素(新版の鍵、または旧版の偽の ID)を選んで、`focus` の位置へ 3D・2D を寄せる
     pub fn diff_select(&mut self, id: ElementId, focus: Focus) {
         let Some(s) = &self.diff else { return };
@@ -880,7 +1022,7 @@ impl App {
             b.add([0, 1, 2].map(|k| p[k] + sz[k] / 2.0));
         }
         let a = self.aspect3d();
-        self.view.camera.fit(&b.inflate(1.5), a);
+        self.view.camera.fit(&b.inflate(3.5), a);
         if let (_, Some(r)) = self.rects() {
             let (w, h) = (
                 (b.max[0] - b.min[0] + 3.0).max(3.0),

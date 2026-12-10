@@ -99,3 +99,14 @@ Tab で候補を切り替える(`snap_cycle`)。記号の描画は `snap_marker`
 - `core.cut`: `mode` = vertical / horizontal、`x0 y0 x1 y1`、`z`、`along`(壁・通り芯の名前)、`depth`、`flip`、`move`(切断線の左法線方向・水平断面は高さ)、`save`・`name`、`export`(.dxf・.svg・.pdf)、`off`。
 - 動かすたびに 3D の切り箱(`view.section`)を作り直し、2D は `cut_tick` が間引いて作り直す(ドラッグ中は 40 ms に 1 回・下書き)。確定(`cut_commit`)で精密な図にし、保存済みのビューがあれば切断位置を書き戻す(1 Undo)。
 - 複数の断面は、ビューとして保存して切り替える(プロジェクトブラウザのビュー一覧)。
+
+## モデル比較(差分)
+
+Revit の Compare 相当。2 つの版(旧・新)の差分を、3D・2D に色分けし、一覧・統計・CSV・HTML レポートにする。差分は導出データで、文書(.dai)には書かない。
+
+- 差分エンジン: `crates/daidalos-diff`。`compare(旧の側, 新の側, 設定) -> DocDiff { added, removed, moved, changed, unchanged, matched_by }`。要素の対応づけは 手動 → 同じ ID(同じ系列と自動判定) → 種類+名前+最近傍 → 種類+カテゴリ+近さ(改名)の貪欲法。分類は component の JSON を一般に比べる(座標を持つ component の差は移動に任せ、移動した要素の位置由来の値は無視)ので、ドメインを足しても追加の実装はいらない。許容値(移動・寸法・回転)は `DiffOpts`。旧の側は複数の文書(フロアごとの .dai)を取れる(鍵は `key(文書番号, ID)`)。統計は `stats(&diff, GroupBy::Kind | Category | Level)`、CSV は `csv`・`stats_csv`。
+- 表示: `apps/daidalos-viewer/src/diff.rs`。`App::diff_start(旧の文書の並び, 名前, 設定)`・`diff_end`・`diff_select(要素, Focus)`。3D は `Scene` の色(`SceneItem::tint`、不透明度 1 未満は半透明の別バケットで描く)と、旧位置・削除のゴースト(旧版の形状を `geom.library` に写す。ID は `ghost_id`)、2D は `compose_plan` が、今の図の色を差し替えて旧版の図(旧位置・削除)と矢印・距離を足す。表示モードは 色分け・旧のみ・新のみ・重ね合わせ・左右分割・スワイプ(2D)。
+- 画面: `apps/daidalos-shell/src/diff_ui.rs`(ダイアログ・差分パネル(変更点・統計・表示)・凡例・プロパティの「比較」グループ)。コマンドは `io.diff`・`io.diff.end`・`io.diff.csv`・`io.diff.report`(`domains/core-io/plugin.toml`、リボンの「交換」)。
+- 旧版の入手: 別の .dai(複数可)・今のスナップショット・Undo 履歴の N 手前(`Document::snapshot_back`)・保存済みの版(ディスク)。
+- 台本・画面確認: `examples/gui/diff_1.txt`(`diff <動詞>`)。素材は `DAIDALOS_DIFF_OUT=<dir> cargo test -p daidalos-viewer --test diff` が住宅の旧・新・フロア別の .dai を書き出す。
+- 上限: 3D のスワイプ・左右分割は未対応(2D のみ)。重量の数量は材料の密度を持たないので出さない(延長・面積・体積)。形状の数量は外接箱とメッシュ体積による近似。

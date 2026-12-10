@@ -181,9 +181,11 @@ pub struct ViewsUi {
 fn layout_of(k: &ViewKind) -> ViewLayout {
     match k {
         ViewKind::ThreeD | ViewKind::Elevation { .. } | ViewKind::Legend => ViewLayout::ThreeD,
-        ViewKind::Plan { .. } | ViewKind::Ceiling { .. } | ViewKind::Detail { .. } | ViewKind::Section { .. } => {
-            ViewLayout::Plan
-        }
+        ViewKind::Plan { .. }
+        | ViewKind::Ceiling { .. }
+        | ViewKind::Detail { .. }
+        | ViewKind::Section { .. }
+        | ViewKind::Compare { .. } => ViewLayout::Plan,
     }
 }
 
