@@ -242,6 +242,18 @@ impl Document {
         self.undo.len()
     }
 
+    /// 直近の Undo の `n` 件を 1 つにまとめる(連動で別の Tx になったものを、操作 1 回で戻せるようにする)
+    pub fn merge_last_undo(&mut self, n: usize) {
+        if n < 2 || self.undo.len() < n {
+            return;
+        }
+        let at = self.undo.len() - n;
+        let rest: Vec<Committed> = self.undo.drain(at + 1..).collect();
+        for c in rest {
+            self.undo[at].changes.extend(c.changes);
+        }
+    }
+
     pub fn redo_len(&self) -> usize {
         self.redo.len()
     }

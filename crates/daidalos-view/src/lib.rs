@@ -3,6 +3,7 @@
 pub mod camera;
 pub mod colormap;
 pub mod drawing;
+pub mod gizmo;
 pub mod pdf;
 pub mod plan;
 pub mod sheet;

@@ -10,7 +10,9 @@ use crate::build::{Built, build};
 use crate::part::{Feat, Feature, Part, template};
 use crate::sketch::{Con, Sketch};
 
-pub const COMMANDS: [&str; 22] = [
+pub const COMMANDS: [&str; 24] = [
+    "mech.move",
+    "mech.rotate",
     "mech.new",
     "mech.param",
     "mech.sketch",
@@ -120,6 +122,8 @@ impl Handler for Mech {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
         match command {
             "mech.new" => new(cx),
+            "mech.move" => place(cx, false),
+            "mech.rotate" => place(cx, true),
             "mech.param" => param(cx),
             "mech.sketch" => sketch(cx),
             "mech.constraint" => constraint(cx),
@@ -370,6 +374,34 @@ pub fn summary(part: &Part, b: &Built) -> String {
         crate::mass_g(&part.material, b.volume_mm3),
         b.holes.len()
     )
+}
+
+/// ギズモの移動・回転。部品の位置と向き(`Transform`)を書き換える。回転は中心 (cx, cy) まわりで、部品の原点も回る
+fn place(cx: &mut Exec, rotate: bool) -> R {
+    use daidalos_core::components::Transform;
+    let (id, _) = need(cx)?;
+    let num = |k: &str| cx.args().get(k).and_then(Value::as_f64);
+    let mut t = cx.doc().get::<Transform>(id).copied().unwrap_or_default();
+    let msg = if rotate {
+        let rad = num("angle").unwrap_or(0.0).to_radians();
+        let (c, s) = (rad.cos(), rad.sin());
+        let (px, py) = (
+            num("cx").unwrap_or(t.translation[0]),
+            num("cy").unwrap_or(t.translation[1]),
+        );
+        let (x, y) = (t.translation[0] - px, t.translation[1] - py);
+        t.translation[0] = px + x * c - y * s;
+        t.translation[1] = py + x * s + y * c;
+        t.rotation_z += rad;
+        format!("部品を {:.1}° 回転", rad.to_degrees())
+    } else {
+        for (k, v) in ["dx", "dy", "dz"].iter().enumerate() {
+            t.translation[k] += num(v).unwrap_or(0.0);
+        }
+        "部品を移動".to_string()
+    };
+    cx.set(id, t)?;
+    Ok(json!({"message": msg, "select": [id.0]}))
 }
 
 fn new(cx: &mut Exec) -> R {

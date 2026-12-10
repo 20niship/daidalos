@@ -1755,6 +1755,7 @@ dependencies = [
  "daidalos-struct",
  "daidalos-testkit",
  "daidalos-view",
+ "glam",
  "pollster",
  "serde",
  "serde_json",

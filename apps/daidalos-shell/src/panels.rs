@@ -1288,6 +1288,7 @@ impl Shell {
                 }
             }
         }
+        self.place_editor(ui, t);
         self.cad_props(ui, t, &m.cad);
         self.generic_editor(ui, t);
         note(

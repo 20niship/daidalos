@@ -11,6 +11,7 @@ mod clash_ui;
 mod cube_ui;
 mod cut_ui;
 mod diff_ui;
+mod gizmo_ui;
 mod history;
 mod icons;
 pub mod inspector;

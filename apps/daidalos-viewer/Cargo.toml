@@ -14,6 +14,7 @@ daidalos-core = { workspace = true }
 daidalos-py = { workspace = true }
 daidalos-dag = { workspace = true }
 daidalos-geom = { workspace = true }
+glam = { workspace = true }
 daidalos-io = { workspace = true }
 daidalos-store = { workspace = true }
 daidalos-command = { workspace = true }
