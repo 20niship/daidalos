@@ -1,0 +1,2 @@
+# 文字・ブロックの図形を選ぶ
+cad select Text

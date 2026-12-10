@@ -1078,7 +1078,6 @@ impl<'a> Cx<'a> {
             let base = xf.pt(xy2(&pl.base_point));
             let off = xf.lin(xy2(&pl.offset));
             let step_n = off[0] * n[0] + off[1] * n[1];
-            let step_d = off[0] * d[0] + off[1] * d[1];
             if step_n.abs() < 1e-12 {
                 continue;
             }
@@ -1103,7 +1102,6 @@ impl<'a> Cx<'a> {
             for k in k0..=k1 {
                 let kk = k as f64;
                 let o = [base[0] + off[0] * kk, base[1] + off[1] * kk];
-                let _ = step_d;
                 let to = o[0] * d[0] + o[1] * d[1];
                 let mut ts: Vec<f64> = Vec::new();
                 for r in &rings {

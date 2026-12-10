@@ -1,0 +1,5 @@
+# 3D の水平面(高さ 3 m)に CAD を置く。3D の線に色・線種が効く。3D の平面の設定パネルを開く
+cmd arch.wall {"x0":0,"y0":0,"x1":20,"y1":0,"snap":false}
+cmd arch.wall {"x0":20,"y0":0,"x1":20,"y1":14,"snap":false}
+cmd io.cad.plane {"op":"horizontal","z":3.0}
+cad plane

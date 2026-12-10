@@ -121,8 +121,7 @@ pub fn lines3d(doc: &Document, scale: f64) -> Vec<daidalos_view::Line3> {
                 o[2] + u[2] * x + v[2] * y,
             ]
         };
-        for (did, it) in items.iter().filter(|(i, _)| *i == p.doc) {
-            let _ = did;
+        for (_, it) in items.iter().filter(|(i, _)| *i == p.doc) {
             match &it.shape {
                 Shape::Line { a, b, .. } => out.push((map(*a), map(*b), it.color)),
                 Shape::Fill { rings, .. } => {

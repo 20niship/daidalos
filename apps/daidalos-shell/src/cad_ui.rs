@@ -164,7 +164,7 @@ impl Shell {
         egui::Window::new("CAD レイヤ")
             .collapsible(false)
             .default_width(640.0)
-            .anchor(egui::Align2::LEFT_TOP, [90.0, 120.0])
+            .anchor(egui::Align2::LEFT_TOP, [330.0, 250.0])
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -201,7 +201,7 @@ impl Shell {
                         .show(ui, |ui| {
                             for h in ["表示", "凍結", "ロック", "色", "名前", "線種", "線の太さ", "図形", ""]
                             {
-                                ui.strong(h);
+                                ui.label(h);
                             }
                             ui.end_row();
                             for (_, l) in &layers {
@@ -227,7 +227,7 @@ impl Shell {
                                     ui.painter().rect_filled(r, 2.0, c32(col));
                                     let k = format!("c:{n}");
                                     let buf = edits.entry(k.clone()).or_insert_with(|| l.color.clone());
-                                    let rsp = ui.add(egui::TextEdit::singleline(buf).desired_width(58.0));
+                                    let rsp = ui.add_sized([64.0, 20.0], egui::TextEdit::singleline(buf));
                                     if rsp.lost_focus() {
                                         if *buf != l.color && cadent::parse_color(buf).is_some() {
                                             cmds.push(json!({"name": n, "color": buf.clone()}));
@@ -237,7 +237,7 @@ impl Shell {
                                 });
                                 let k = format!("n:{n}");
                                 let buf = edits.entry(k.clone()).or_insert_with(|| l.name.clone());
-                                let rsp = ui.add(egui::TextEdit::singleline(buf).desired_width(130.0));
+                                let rsp = ui.add_sized([150.0, 20.0], egui::TextEdit::singleline(buf));
                                 if rsp.lost_focus() {
                                     if *buf != l.name && !buf.is_empty() {
                                         cmds.push(json!({"op": "rename", "name": n, "new_name": buf.clone()}));
@@ -315,12 +315,12 @@ impl Shell {
         egui::Window::new("CAD を 3D の平面に置く")
             .collapsible(false)
             .default_width(380.0)
-            .anchor(egui::Align2::RIGHT_TOP, [-300.0, 120.0])
+            .anchor(egui::Align2::RIGHT_TOP, [-300.0, 215.0])
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.label(format!("{}({})", d.file.rsplit('/').next().unwrap_or(&d.file), d.unit));
                 ui.separator();
-                ui.strong("水平面");
+                ui.label("水平面");
                 ui.horizontal(|ui| {
                     ui.label("レベル");
                     egui::ComboBox::from_id_salt("cad-plane-level")
@@ -349,7 +349,7 @@ impl Shell {
                     }
                 });
                 ui.separator();
-                ui.strong("鉛直面");
+                ui.label("鉛直面");
                 ui.horizontal(|ui| {
                     let ok = wall.is_some_and(|w| self.app.doc.get_value(w, "Wall").ok().flatten().is_some());
                     if ui
@@ -392,7 +392,7 @@ impl Shell {
             egui::Window::new("平面の値")
                 .collapsible(false)
                 .default_width(340.0)
-                .anchor(egui::Align2::RIGHT_TOP, [-300.0, 400.0])
+                .anchor(egui::Align2::RIGHT_TOP, [-300.0, 405.0])
                 .show(ctx, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     self.cad_props(ui, t, &props);

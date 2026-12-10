@@ -63,6 +63,10 @@ fn v3(x: f64, y: f64) -> Vector3 {
 
 /// 線・円・円弧・ポリライン・曲線・文字・ハッチ・ブロック・寸法・複数レイヤ・色・線種・線の太さをひと通り持つ DXF 用の文書
 fn sample() -> CadDocument {
+    sample_with(true)
+}
+
+fn sample_with(rays: bool) -> CadDocument {
     let mut cad = CadDocument::new();
     cad.header.insertion_units = 4;
     for (name, color, lt, lw) in [
@@ -216,8 +220,10 @@ fn sample() -> CadDocument {
     l.arrow_enabled = true;
     add(&mut cad, EntityType::Leader(l));
     add(&mut cad, EntityType::Point(Point::from_coords(10.0, 10.0, 0.0)));
-    add(&mut cad, EntityType::Ray(Ray::new(v3(0.0, 0.0), v3(1.0, 1.0))));
-    add(&mut cad, EntityType::XLine(XLine::new(v3(0.0, 0.0), v3(0.0, 1.0))));
+    if rays {
+        add(&mut cad, EntityType::Ray(Ray::new(v3(0.0, 0.0), v3(1.0, 1.0))));
+        add(&mut cad, EntityType::XLine(XLine::new(v3(0.0, 0.0), v3(0.0, 1.0))));
+    }
     cad
 }
 
@@ -763,6 +769,6 @@ fn 確認用の合成ファイルを書く() {
     };
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
-    cadent::write_file(&sample(), &dir.join("sample.dxf")).unwrap();
-    cadent::write_file(&sample(), &dir.join("sample.dwg")).unwrap();
+    cadent::write_file(&sample_with(false), &dir.join("sample.dxf")).unwrap();
+    cadent::write_file(&sample_with(false), &dir.join("sample.dwg")).unwrap();
 }

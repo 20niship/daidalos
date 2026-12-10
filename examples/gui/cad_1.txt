@@ -1,0 +1,4 @@
+# CAD(DXF)を開く → 平面図に色・線種・線の太さつきで出る → 図形をクリックしてプロパティを見る
+# 素材: ~/Desktop/programs/daidalos-shots/cad/sample.dxf(合成。リポジトリには置かない)
+new arch
+cmd io.cad.open {"path":"/home/owner/Desktop/programs/daidalos-shots/cad/sample.dxf","unit":"cm","place":"plan"}

@@ -1,0 +1,3 @@
+# レイヤ管理を開き、WALL を非表示にする
+cad layers
+cmd io.cad.layer {"name":"WALL","show":"off"}
