@@ -1,0 +1,7 @@
+# .dai に保存 → DXF・DWG に書き戻し → 新規に戻して .dai を開き直す(CAD が残る)
+cad close
+cmd core.saveas {"path":"/home/owner/Desktop/programs/daidalos-shots/cad/sample.dai"}
+cmd io.cad.save {"path":"/home/owner/Desktop/programs/daidalos-shots/cad/out.dxf"}
+cmd io.cad.save {"path":"/home/owner/Desktop/programs/daidalos-shots/cad/out.dwg","version":"2018"}
+new arch
+cmd core.open {"path":"/home/owner/Desktop/programs/daidalos-shots/cad/sample.dai"}

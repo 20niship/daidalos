@@ -3190,6 +3190,7 @@ fn plan_standard_of(
     d.items
         .extend(daidalos_struct::plan_items(doc, scale, view.ext.result.as_ref()).1);
     d.items.extend(daidalos_io::link::plan_items(doc, scale));
+    d.items.extend(daidalos_io::cadplot::plan_items(doc, scale));
     match workspace {
         "pc" => d.items.extend(daidalos_pointcloud::plan_items(doc, scale)),
         "mep" if mep.is_none() => d.items.extend(daidalos_mep::plan_items_for(doc, scale, view, level)),

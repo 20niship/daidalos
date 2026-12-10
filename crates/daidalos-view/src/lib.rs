@@ -83,6 +83,8 @@ pub struct ViewState {
     pub sun: Option<SunView>,
     /// 3D に重ねる色つきの線(変形図・流線など。端点 2 つと色)。保存しない
     pub lines3d: Vec<Line3>,
+    /// 3D の平面に置いた CAD 図形の線(`io.cad.plane`)。変形図の `lines3d` とは別に持つ。保存しない
+    pub cad3d: Vec<Line3>,
 }
 
 /// 3D の日照表示。向きは東・北・上の単位ベクトル

@@ -98,7 +98,9 @@ fn content(d: &Drawing, lo: [f64; 2], k: f64, m: f64) -> String {
                     cy,
                 );
             }
-            Shape::Text { at, size, text, anchor } => {
+            Shape::Text {
+                at, size, text, anchor, ..
+            } => {
                 if text.is_empty() {
                     continue;
                 }

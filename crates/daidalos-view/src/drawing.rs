@@ -38,6 +38,8 @@ pub enum Shape {
         size: f64,
         text: String,
         anchor: Anchor,
+        /// 反時計回りの回転(ラジアン。`at` を中心に回す)
+        rot: f64,
     },
 }
 
@@ -176,6 +178,7 @@ impl Drawing {
                 size,
                 text: text.into(),
                 anchor,
+                rot: 0.0,
             },
         );
     }
@@ -395,13 +398,29 @@ impl Drawing {
                     r * k,
                     width * k
                 ),
-                Shape::Text { at, size, text, anchor } => writeln!(
+                Shape::Text {
+                    at,
+                    size,
+                    text,
+                    anchor,
+                    rot,
+                } => writeln!(
                     s,
-                    "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\" fill=\"{c}\" text-anchor=\"{}\" dominant-baseline=\"central\">{}</text>",
+                    "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\" fill=\"{c}\" text-anchor=\"{}\" dominant-baseline=\"central\"{}>{}</text>",
                     x(*at),
                     y(*at),
                     size * k,
                     if *anchor == Anchor::Center { "middle" } else { "start" },
+                    if *rot == 0.0 {
+                        String::new()
+                    } else {
+                        format!(
+                            " transform=\"rotate({:.2} {:.2} {:.2})\"",
+                            -rot.to_degrees(),
+                            x(*at),
+                            y(*at)
+                        )
+                    },
                     text.replace('&', "&amp;").replace('<', "&lt;")
                 ),
             };

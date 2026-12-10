@@ -120,6 +120,8 @@ pub(crate) struct Shell {
     pub mat: crate::material_ui::MaterialUi,
     /// 取り込み・書き出し・リンク管理などの画面
     pub io: crate::io_ui::IoUi,
+    /// CAD 図形のレイヤ管理・3D の平面
+    pub cad: crate::cad_ui::CadUi,
     pub publ: crate::publish_ui::PublishUi,
     pub lx: crate::landxml_ui::LxUi,
     pub clash: crate::clash_ui::ClashUi,
@@ -163,6 +165,7 @@ pub(crate) fn implemented(id: &str) -> bool {
                 | "io.import"
                 | "io.export"
                 | "io.links"
+                | "io.cad.layers"
                 | "io.issues"
                 | "io.clash"
                 | "io.publish"
@@ -265,6 +268,7 @@ impl Shell {
             ru: Default::default(),
             mat: Default::default(),
             io: Default::default(),
+            cad: Default::default(),
             publ: Default::default(),
             lx: Default::default(),
             clash: Default::default(),
@@ -338,7 +342,13 @@ impl Shell {
             self.app.tool_action(id);
             return;
         }
-        if self.io_open(id) || self.iss_open(id) || self.clash_open(id) || self.lx_open(id) || self.pub_open(id) {
+        if self.io_open(id)
+            || self.cad_open(id)
+            || self.iss_open(id)
+            || self.clash_open(id)
+            || self.lx_open(id)
+            || self.pub_open(id)
+        {
             return;
         }
         if !self.open_dialog(id, None) {
@@ -701,6 +711,7 @@ impl eframe::App for Shell {
         self.views_dialogs(&ctx, &t);
         self.render_dialogs(&ctx);
         self.io_dialogs(&ctx);
+        self.cad_dialogs(&ctx, &t);
         self.iss_dialogs(&ctx);
         self.clash_dialog(&ctx);
         self.lx_dialog(&ctx);

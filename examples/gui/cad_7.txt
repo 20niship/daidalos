@@ -1,0 +1,5 @@
+# 鉛直面(3 点指定。y = -2 m の面)に置き換え、平面内の回転と倍率を変える
+cad close
+cmd io.cad.plane {"op":"three_points","points":"0,-2,0;1,-2,0;0,-2,1"}
+cmd io.cad.plane {"scale":0.5}
+cad plane

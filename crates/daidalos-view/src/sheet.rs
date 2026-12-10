@@ -389,11 +389,13 @@ fn place(it: &Item, c: [f64; 2], k: f64, at: [f64; 2]) -> Item {
             size,
             text,
             anchor,
+            rot,
         } => Shape::Text {
             at: p(*a),
             size: size * k,
             text: text.clone(),
             anchor: *anchor,
+            rot: *rot,
         },
     };
     Item {

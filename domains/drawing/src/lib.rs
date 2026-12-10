@@ -67,7 +67,10 @@ fn grids(doc: &Document) -> Vec<(String, GridLine)> {
 fn extent(d: &Drawing) -> (P, P) {
     let (mut lo, mut hi) = d.bounds();
     for it in &d.items {
-        if let daidalos_view::Shape::Text { at, size, text, anchor } = &it.shape {
+        if let daidalos_view::Shape::Text {
+            at, size, text, anchor, ..
+        } = &it.shape
+        {
             let w: f64 = text.chars().map(|c| if c.is_ascii() { 0.55 } else { 1.0 }).sum::<f64>() * size;
             let (a, b) = if *anchor == Anchor::Center {
                 (at[0] - w / 2.0, at[0] + w / 2.0)
@@ -1483,7 +1486,9 @@ fn mep_sheet(
         .items
         .iter()
         .filter_map(|i| match &i.shape {
-            daidalos_view::Shape::Text { at, size, text, anchor } => {
+            daidalos_view::Shape::Text {
+                at, size, text, anchor, ..
+            } => {
                 let w: f64 = text.chars().map(|c| if c.is_ascii() { 0.55 } else { 1.0 }).sum::<f64>() * size;
                 let x0 = if *anchor == Anchor::Left {
                     at[0]

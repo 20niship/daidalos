@@ -48,6 +48,8 @@ pub struct Model {
     /// 種類ごとの数(フィルタボックスの選択肢)
     pub kinds: Vec<(String, usize)>,
     pub groups: Vec<Group>,
+    /// CAD 図形・文書・平面の専用グループ(`daidalos_io::cadprops`)
+    pub cad: Vec<daidalos_io::cadprops::Prop>,
 }
 
 fn common(vals: impl Iterator<Item = String>) -> Val {
@@ -131,10 +133,19 @@ pub fn build(doc: &Document, sel: &[ElementId], filter: Option<&str>) -> Option<
         });
     }
     groups.extend(domain_groups(doc, &ids));
+    let cad = daidalos_io::cadprops::props(doc, &ids);
+    let (summary, kinds) = match cad.first().filter(|_| kinds.is_empty()) {
+        Some(p) => {
+            let k = format!("CAD {}", p.value.clone().unwrap_or_else(|| "複数".into()));
+            (format!("{k} × {}", ids.len()), BTreeMap::from([(k, ids.len())]))
+        }
+        None => (summary, kinds),
+    };
     Some(Model {
         summary,
         kinds: kinds.into_iter().collect(),
         groups,
+        cad,
     })
 }
 
@@ -505,7 +516,10 @@ pub fn generic_fields(doc: &Document, ids: &[ElementId]) -> Vec<GField> {
     let Some(first) = ids.first() else { return vec![] };
     let mut out = Vec::new();
     for comp in doc.component_names(*first) {
-        if matches!(comp.as_str(), "Kind" | "Name") || doc.component_info(&comp).is_none_or(|i| i.derived) {
+        if matches!(comp.as_str(), "Kind" | "Name")
+            || comp.starts_with("Cad")
+            || doc.component_info(&comp).is_none_or(|i| i.derived)
+        {
             continue;
         }
         let vals: Vec<Option<serde_json::Value>> =
@@ -553,5 +567,53 @@ mod generic_tests {
                 .any(|g| g.component == "Wall" && g.path == "start" && g.value == Val::One("0.0,0.0".into()))
         );
         assert!(!f.iter().any(|g| g.component == "Geometry"));
+    }
+}
+
+#[cfg(test)]
+mod cad_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn cad_figures_show_a_dedicated_group_and_edit_with_undo() {
+        let dxf = std::env::temp_dir().join(format!("dd-inspector-cad-{}.dxf", std::process::id()));
+        let text = "0\nSECTION\n2\nENTITIES\n0\nCIRCLE\n8\n0\n10\n1.0\n20\n2.0\n30\n0.0\n40\n3.0\n0\nENDSEC\n0\nEOF\n";
+        std::fs::write(&dxf, text).unwrap();
+        let mut app = daidalos_viewer::App::dummy(0, (100, 100));
+        app.run_line("new arch").unwrap();
+        app.command_args("io.cad.open", json!({"path": dxf, "unit": "m"}));
+        assert!(app.last_error.is_none(), "{:?}", app.last_error);
+        let c = app
+            .doc
+            .query::<(&ElementId, &daidalos_io::cadent::CadEntity)>()
+            .iter()
+            .next()
+            .map(|(i, _)| *i)
+            .unwrap();
+        let m = build(&app.doc, &[c], None).unwrap();
+        assert!(m.summary.starts_with("CAD Circle"), "{}", m.summary);
+        let r = m.cad.iter().find(|p| p.label == "半径").unwrap();
+        assert_eq!(r.value.as_deref(), Some("3"));
+        // 汎用の欄には出ない(専用のグループだけ)
+        assert!(
+            !generic_fields(&app.doc, &[c])
+                .iter()
+                .any(|g| g.component.starts_with("Cad"))
+        );
+        let e = r.edit.clone().unwrap();
+        app.command_args(e.command, e.call_args("5"));
+        let m = build(&app.doc, &[c], None).unwrap();
+        assert_eq!(
+            m.cad.iter().find(|p| p.label == "半径").unwrap().value.as_deref(),
+            Some("5")
+        );
+        app.command("core.undo");
+        let m = build(&app.doc, &[c], None).unwrap();
+        assert_eq!(
+            m.cad.iter().find(|p| p.label == "半径").unwrap().value.as_deref(),
+            Some("3")
+        );
+        let _ = std::fs::remove_file(&dxf);
     }
 }

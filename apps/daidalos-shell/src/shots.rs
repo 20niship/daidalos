@@ -278,6 +278,12 @@ impl Shell {
                 }
                 continue;
             }
+            if verb == "cad" {
+                if let Err(e) = self.cad_script(rest) {
+                    eprintln!("{line}: {e}");
+                }
+                continue;
+            }
             if verb == "iss" {
                 if let Err(e) = self.iss_script(rest) {
                     eprintln!("{line}: {e}");
