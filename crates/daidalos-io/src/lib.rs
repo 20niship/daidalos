@@ -2,6 +2,11 @@
 
 pub mod bcf;
 pub mod cad;
+mod cad_cmd;
+pub mod cadent;
+pub mod cadplane;
+pub mod cadplot;
+pub mod cadprops;
 pub mod commands;
 pub mod dxf;
 pub mod export;
@@ -60,6 +65,8 @@ pub fn register_components(doc: &mut Document) {
             .expect("重複は上で除いた");
         doc.register::<link::GeoRef>(c("GeoRef")).expect("重複は上で除いた");
     }
+    cadent::register(doc);
+    cadplane::register(doc);
     if doc.component_info("IssueBook").is_none() {
         doc.register::<bcf::IssueBook>(ComponentInfo::new("IssueBook", PLUGIN))
             .expect("重複は上で除いた");

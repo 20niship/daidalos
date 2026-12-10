@@ -337,6 +337,7 @@ pub fn drawing_to_dxf_with(d: &Drawing, doc: &Document, scale: f64, map: &LayerM
                 size,
                 text: s,
                 anchor,
+                ..
             } => {
                 head(&mut w, "TEXT");
                 w.t(100, "AcDbText");

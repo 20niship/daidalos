@@ -148,7 +148,7 @@ fn subhead(ui: &mut Ui, t: &Theme, s: &str) {
 }
 
 /// `.prow`: 左 44%・右 56% の 2 列。値のセル(左端 8px 余白込み)の矩形を返す
-fn prow(ui: &mut Ui, t: &Theme, key: &str, hl: bool) -> Rect {
+pub(crate) fn prow(ui: &mut Ui, t: &Theme, key: &str, hl: bool) -> Rect {
     let (r, _) = st::row(ui, st::H_ROW, Sense::hover());
     let x = r.left() + (r.width() * 0.44).round();
     let p = ui.painter();
@@ -168,7 +168,7 @@ fn prow(ui: &mut Ui, t: &Theme, key: &str, hl: bool) -> Rect {
     Rect::from_min_max(pos2(x + 1.0, r.top()), pos2(r.right(), r.bottom() - 1.0))
 }
 
-fn prow_text(ui: &mut Ui, t: &Theme, key: &str, val: &str, chip: Option<(&str, Color32)>) {
+pub(crate) fn prow_text(ui: &mut Ui, t: &Theme, key: &str, val: &str, chip: Option<(&str, Color32)>) {
     let cell = prow(ui, t, key, false);
     let p = ui.painter();
     let f = st::auto_font(val, st::F_SM);
@@ -186,7 +186,7 @@ fn prow_text(ui: &mut Ui, t: &Theme, key: &str, val: &str, chip: Option<(&str, C
 }
 
 /// `.pcat`: 24px のグループ見出し。右端に提供元
-fn pcat(ui: &mut Ui, t: &Theme, title: &str, from: &str) {
+pub(crate) fn pcat(ui: &mut Ui, t: &Theme, title: &str, from: &str) {
     let (r, _) = st::row(ui, st::H_HEAD, Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, 0.0, t.panel2.color());
@@ -1286,6 +1286,7 @@ impl Shell {
                 }
             }
         }
+        self.cad_props(ui, t, &m.cad);
         self.generic_editor(ui, t);
         note(
             ui,

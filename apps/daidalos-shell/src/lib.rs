@@ -4,6 +4,7 @@
 mod app;
 mod argdialog;
 pub mod argform;
+mod cad_ui;
 mod chrome;
 mod civil_tree;
 mod clash_ui;

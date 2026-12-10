@@ -1057,7 +1057,7 @@ impl Renderer {
         if let Some(sun) = &f.view.sun {
             Self::sun_lines(f, sun, &mut out);
         }
-        for (a, b, c) in &f.view.lines3d {
+        for (a, b, c) in f.view.lines3d.iter().chain(&f.view.cad3d) {
             for p in [a, b] {
                 out.push(LineVertex {
                     pos: p.map(|v| v as f32),

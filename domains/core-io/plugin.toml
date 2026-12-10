@@ -10,7 +10,7 @@ activation = ["onCommand:io.*", "onOpen:*.ifc", "onOpen:*.step"]
 
 [permissions]
 read = []
-write = ["Link", "LinkOf", "LinkLines", "ImportedMesh", "GeoRef", "IssueBook"]
+write = ["Link", "LinkOf", "LinkLines", "ImportedMesh", "GeoRef", "IssueBook", "CadDoc", "CadLayer", "CadLinetype", "CadEntity", "CadPlane"]
 net = false
 fs = ["$user/import", "$user/export"]
 
@@ -728,3 +728,328 @@ at = "ribbon/*/リンク"
 [[contributes.menus]]
 command = "io.link.path"
 at = "ribbon/*/リンク"
+
+[[contributes.commands]]
+id = "io.cad.open"
+title = "CAD(DXF・DWG)を図形として開く"
+yomi = "きゃど(でぃーえっくすえふ)をひらく"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-open"
+type = "string"
+title = "ファイルのパス"
+description = "開く DXF・DWG。図形・レイヤ・線種・ブロック・寸法を要素にして文書に取り込む"
+required = true
+
+[[contributes.commands.args]]
+name = "unit"
+type = "string"
+title = "図面の長さの単位"
+description = "auto は INSUNITS(なければ範囲から判断)"
+default = "auto"
+enum = ["auto", "mm", "m", "cm", "ft", "in", "km", "yd"]
+
+[[contributes.commands.args]]
+name = "place"
+type = "string"
+title = "置き方"
+description = "plan=平面図に重ねる / plane=3D の平面に置く / both=両方"
+default = "plan"
+enum = ["plan", "plane", "both"]
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "平面の高さ(m)"
+description = "置き方が plane・both のとき。level があればレベルからの差"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "基準のレベル名"
+
+[[contributes.commands]]
+id = "io.cad.save"
+title = "CAD(DXF・DWG)へ書き戻す"
+yomi = "きゃど(でぃーえっくすえふ)へかきもどす"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+format = "path-save"
+type = "string"
+title = "書き出し先"
+description = "拡張子 .dxf か .dwg"
+required = true
+
+[[contributes.commands.args]]
+name = "version"
+type = "string"
+title = "版"
+description = "keep は読み込んだ版のまま"
+default = "keep"
+enum = ["keep", "R12", "2000", "2004", "2007", "2010", "2013", "2018"]
+
+[[contributes.commands.args]]
+name = "doc"
+type = "number"
+title = "CAD 文書の要素番号"
+description = "省くと最後に開いたもの"
+
+[[contributes.commands]]
+id = "io.cad.layer"
+title = "CAD レイヤを編集"
+yomi = "きゃどれいやをへんしゅう"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "op"
+type = "string"
+title = "操作"
+description = "add=追加 / set=属性変更 / rename=名前変更 / delete=削除 / all_on・all_off=全表示・全非表示 / only=name のレイヤだけ表示"
+default = "set"
+enum = ["set", "add", "rename", "delete", "all_on", "all_off", "only"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "レイヤ名(only はカンマ区切り)"
+
+[[contributes.commands.args]]
+name = "new_name"
+type = "string"
+title = "新しい名前"
+
+[[contributes.commands.args]]
+name = "color"
+type = "string"
+title = "色"
+description = "1〜255(ACI)か #rrggbb"
+
+[[contributes.commands.args]]
+name = "linetype"
+type = "string"
+title = "線種"
+
+[[contributes.commands.args]]
+name = "lineweight"
+type = "string"
+title = "線の太さ"
+description = "0.25(mm)か 25(1/100 mm)"
+
+[[contributes.commands.args]]
+name = "description"
+type = "string"
+title = "説明"
+
+[[contributes.commands.args]]
+name = "show"
+type = "string"
+title = "表示"
+enum = ["on", "off", "toggle"]
+
+[[contributes.commands.args]]
+name = "frozen"
+type = "boolean"
+title = "フリーズ"
+
+[[contributes.commands.args]]
+name = "locked"
+type = "boolean"
+title = "ロック"
+
+[[contributes.commands.args]]
+name = "plot"
+type = "boolean"
+title = "印刷"
+
+[[contributes.commands.args]]
+name = "doc"
+type = "number"
+title = "CAD 文書の要素番号"
+
+[[contributes.commands]]
+id = "io.cad.entity"
+title = "CAD 図形のプロパティを変更"
+yomi = "きゃどずけいのぷろぱてぃをへんこう"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "ids"
+type = "string"
+title = "図形の要素番号(カンマ区切り)"
+required = true
+
+[[contributes.commands.args]]
+name = "key"
+type = "string"
+title = "欄"
+description = "layer・color・linetype・lineweight・ltscale・visible、または /Circle/radius のような図形の値の位置(末尾 @deg で度)"
+required = true
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値"
+required = true
+
+[[contributes.commands]]
+id = "io.cad.move"
+title = "CAD 図形を移動・複写"
+yomi = "きゃどずけいをいどう"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "ids"
+type = "string"
+title = "図形の要素番号(カンマ区切り)"
+required = true
+
+[[contributes.commands.args]]
+name = "dx"
+type = "number"
+title = "dx(図面の単位)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dy"
+type = "number"
+title = "dy(図面の単位)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "copy"
+type = "boolean"
+title = "複写"
+default = false
+
+[[contributes.commands]]
+id = "io.cad.plane"
+title = "CAD 図形を載せる 3D 平面を設定"
+yomi = "きゃどをのせるさんでぃーへいめんをせってい"
+group = "交換"
+workspaces = ["*"]
+undo = true
+
+[[contributes.commands.args]]
+name = "op"
+type = "string"
+title = "決め方"
+description = "horizontal=水平(レベル+高さ) / element=選んだ壁の面 / three_points=3 点 / set=値だけ変更 / remove=外す"
+default = "set"
+enum = ["set", "horizontal", "element", "three_points", "remove"]
+
+[[contributes.commands.args]]
+name = "doc"
+type = "number"
+title = "CAD 文書の要素番号"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "高さ(m)"
+
+[[contributes.commands.args]]
+name = "level"
+type = "string"
+title = "基準のレベル名"
+
+[[contributes.commands.args]]
+name = "id"
+type = "number"
+title = "壁の要素番号"
+
+[[contributes.commands.args]]
+name = "points"
+type = "string"
+title = "3 点(原点;x 方向の点;平面上の点)"
+
+[[contributes.commands.args]]
+name = "origin"
+type = "string"
+title = "平面の原点 x,y,z(m)"
+
+[[contributes.commands.args]]
+name = "rotation"
+type = "number"
+title = "平面内の回転(度)"
+
+[[contributes.commands.args]]
+name = "scale"
+type = "number"
+title = "平面内の倍率"
+
+[[contributes.commands.args]]
+name = "cad_x"
+type = "number"
+title = "平面の原点に合わせる図面の X"
+
+[[contributes.commands.args]]
+name = "cad_y"
+type = "number"
+title = "平面の原点に合わせる図面の Y"
+
+[[contributes.commands.args]]
+name = "visible"
+type = "boolean"
+title = "表示"
+
+[[contributes.commands.args]]
+name = "unit"
+type = "string"
+title = "図面の長さの単位(CAD 文書の設定)"
+enum = ["mm", "m", "cm", "ft", "in", "km", "yd"]
+
+[[contributes.commands.args]]
+name = "plan"
+type = "boolean"
+title = "平面図に重ねる(CAD 文書の設定)"
+
+[[contributes.commands]]
+id = "io.cad.layers"
+title = "CAD レイヤ管理"
+yomi = "きゃどれいやかんり"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.menus]]
+command = "io.cad.open"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.cad.save"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.cad.layers"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.cad.layer"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.cad.entity"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.cad.move"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.cad.plane"
+at = "ribbon/*/交換"

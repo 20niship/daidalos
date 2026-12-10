@@ -356,12 +356,23 @@ pub fn tessellate(
                 size,
                 text: s,
                 anchor,
+                rot,
             } => {
                 // 縮小表示でも読めるよう MIN_TEXT_PX までは大きくする(紙への出力は SVG なので縮尺どおり)
                 let px = (*size * x.scale) as f32;
                 // 元の大きさが下限の 1/3 に満たない文字は、重なって読めないので描かない
                 if px >= pal.min_text_px / 3.0 {
-                    text.layout(s, px.max(pal.min_text_px), x.px(*at), *anchor, color, out);
+                    let n0 = out.len();
+                    let o = x.px(*at);
+                    text.layout(s, px.max(pal.min_text_px), o, *anchor, color, out);
+                    if *rot != 0.0 {
+                        // 画面は y が下向きなので、反時計回りの回転は符号を逆にする
+                        let (sn, cs) = (-(*rot as f32).sin(), (*rot as f32).cos());
+                        for v in &mut out[n0..] {
+                            let (dx, dy) = (v.pos[0] - o[0], v.pos[1] - o[1]);
+                            v.pos = [o[0] + dx * cs - dy * sn, o[1] + dx * sn + dy * cs];
+                        }
+                    }
                 }
             }
         }

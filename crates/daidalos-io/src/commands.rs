@@ -12,7 +12,13 @@ use daidalos_view::ViewState;
 use serde_json::{Value, json};
 
 /// 実装しているコマンド
-pub const COMMANDS: [&str; 17] = [
+pub const COMMANDS: [&str; 23] = [
+    "io.cad.open",
+    "io.cad.save",
+    "io.cad.layer",
+    "io.cad.entity",
+    "io.cad.move",
+    "io.cad.plane",
     "io.issues.store",
     "io.link",
     "io.link.reload",
@@ -344,6 +350,9 @@ impl Handler for Io {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> Result<Value, CommandError> {
         if !COMMANDS.contains(&command) {
             return Err(CommandError::NotImplemented(command.into()));
+        }
+        if command.starts_with("io.cad") {
+            return crate::cad_cmd::call(command, cx);
         }
         if command.starts_with("io.link") || command == "io.coords" || command == "io.issues.store" {
             return crate::link_cmd::call(command, cx);

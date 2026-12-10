@@ -39,6 +39,7 @@ dependencies = [
  "once_cell",
  "rayon",
  "ryu",
+ "serde",
  "thiserror 2.0.21",
  "web-time",
  "whichever",
