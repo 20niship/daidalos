@@ -20,6 +20,7 @@ mod issues_ui;
 mod landxml_ui;
 pub mod layout;
 mod material_ui;
+mod mepconn_ui;
 pub mod palette;
 mod panels;
 mod publish_ui;

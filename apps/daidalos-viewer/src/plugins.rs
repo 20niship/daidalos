@@ -71,7 +71,7 @@ impl Loader for Builtin {
             "dd.pointcloud" => Ok(Arc::new(daidalos_pointcloud::Pointcloud)),
             "dd.elec" => Ok(Arc::new(daidalos_elec::Elec)),
             "dd.plant" => Ok(Arc::new(daidalos_plant::Plant::new(self.geom.clone()))),
-            "dd.mep" => Ok(Arc::new(daidalos_mep::Mep)),
+            "dd.mep" => Ok(Arc::new(daidalos_mep::Mep::new(self.selection.clone()))),
             "dd.mech" => Ok(Arc::new(daidalos_mech::Mech)),
             "dd.rc" => Ok(Arc::new(daidalos_rc::Rc)),
             "dd.cam" => Ok(Arc::new(daidalos_cam::Cam)),

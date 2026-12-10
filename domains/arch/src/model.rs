@@ -273,6 +273,8 @@ pub fn register(doc: &mut Document) {
             ("dir", daidalos_core::Coord::RotZ),
         ])),
         doc.register::<OpeningDef>(c("Opening")),
+        doc.register::<crate::grid::GridPins>(c("GridPins")),
+        doc.register::<crate::grid::GridDim>(c("GridDim")),
         doc.register::<crate::dim::DimDef>(c("Dim")),
         doc.register::<crate::note::NoteDef>(c("Note")),
         doc.register::<crate::schedule::ScheduleDef>(c("FieldSchedule")),
