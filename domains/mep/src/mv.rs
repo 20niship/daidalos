@@ -1111,6 +1111,12 @@ pub fn run(cx: &mut Exec, sel: &[ElementId], rotate: bool) -> R {
     } else {
         Xform::Move([num("dx"), num("dy"), num("dz")])
     };
+    if !["dx", "dy", "dz", "cx", "cy", "angle"]
+        .iter()
+        .all(|k| num(k).abs() < 1e6)
+    {
+        return fail("移動量・角度・中心が大きすぎます(±1e6 未満)");
+    }
     let dry = cx.args().get("dry_run").and_then(Value::as_bool).unwrap_or(false);
     let o = opts(cx);
     let g = Graph::build(cx.doc(), o.tol_mm);
@@ -1242,7 +1248,12 @@ pub fn tap(cx: &mut Exec, sel: &[ElementId]) -> R {
     };
     let s = &g.segs[m];
     let l = dist(s.a, s.b);
-    let at = cx.args().get("at").and_then(Value::as_f64).unwrap_or(l / 2.0);
+    let at = cx
+        .args()
+        .get("at")
+        .and_then(Value::as_f64)
+        .filter(|v| v.abs() < 1e6)
+        .unwrap_or(l / 2.0);
     if at < o.min_len || at > l - o.min_len {
         return fail(format!(
             "分岐の位置は端から {:.0} mm 以上離してください(0〜{l:.2} m)",
@@ -1259,7 +1270,11 @@ pub fn tap(cx: &mut Exec, sel: &[ElementId]) -> R {
         .and_then(Value::as_f64)
         .filter(|v| *v > 0.0)
         .unwrap_or(1.0);
-    let dia = cx.args().get("diameter").and_then(Value::as_f64).filter(|v| *v > 0.0);
+    let dia = cx
+        .args()
+        .get("diameter")
+        .and_then(Value::as_f64)
+        .filter(|v| *v > 0.0 && *v < 1e5);
     let dry = cx.args().get("dry_run").and_then(Value::as_bool).unwrap_or(false);
     let p = add(s.a, mul(s.axis(), at));
     let mut c = Ctx::new(cx.doc(), &g, &o);
@@ -1290,7 +1305,13 @@ pub fn disconnect(cx: &mut Exec, sel: &[ElementId]) -> R {
     }
     let o = opts(cx);
     let g = Graph::build(cx.doc(), o.tol_mm);
-    let gap = cx.args().get("gap_mm").and_then(Value::as_f64).unwrap_or(100.0) / 1e3;
+    let gap = cx
+        .args()
+        .get("gap_mm")
+        .and_then(Value::as_f64)
+        .filter(|v| v.abs() < 1e6)
+        .unwrap_or(100.0)
+        / 1e3;
     let dry = cx.args().get("dry_run").and_then(Value::as_bool).unwrap_or(false);
     let mut c = Ctx::new(cx.doc(), &g, &o);
     let mut n = 0;
