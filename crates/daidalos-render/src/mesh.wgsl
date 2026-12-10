@@ -107,7 +107,7 @@ fn fs_mesh(v: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32
     let spec = pow(max(dot(n, normalize(sd + vd)), 0.0), 48.0) * 0.18 * lit * select(0.0, 1.0, g.sun.w > 0.5);
     let rim = pow(1.0 - max(dot(n, vd), 0.0), 3.0) * 0.12 * sky * (n.z * 0.5 + 0.5);
     var rgb = v.color.rgb * (hemi + vec3<f32>(sun)) + vec3<f32>(spec) + rim * select(0.0, 1.0, g.sun.w > 0.5);
-    var a = 1.0;
+    var a = v.color.a;
     if g.face.x == 2.0 && !sel {
         a = g.face.y;
     }

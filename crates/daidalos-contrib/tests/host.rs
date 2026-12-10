@@ -60,7 +60,7 @@ fn mock_plugins_all_registered() {
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
     // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)+ M14 の dd.plant 6 + dd.rc 6 + qto.rules・core.project + plant.ifc_link・mep.fittings + arch の拘束・永続寸法・ドア反転 10 + io.measure・io.issues + ADS の分割線・領域・申請図書 3 + 集計表・EQ 寸法・文字・タグ・キーノート 5 + arch.sheettable
-    assert_eq!(h.registry().len(), 296);
+    assert_eq!(h.registry().len(), 300);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,

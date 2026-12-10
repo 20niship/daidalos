@@ -234,6 +234,8 @@ type Draw = (MeshKey, Lod, std::ops::Range<u32>);
 struct Prepared {
     globals: Globals,
     draws: Vec<Draw>,
+    /// `draws` の先頭の、不透明な描画の数(残りは半透明の色を持つ要素。比較の旧版の表示)
+    n_opaque: usize,
     /// GPU 側のカリングをするときのカメラ(`draws` は空。選択要素だけ CPU が作る)
     cull: Option<cull::Params>,
     /// 選択要素(輪郭を最前面に描く)
@@ -874,6 +876,7 @@ impl Renderer {
         Prepared {
             globals: Self::globals(scene, view, &vpm),
             draws: Vec::new(),
+            n_opaque: 0,
             cull: Some(params),
             selected,
             insts,
@@ -896,7 +899,7 @@ impl Renderer {
         let mut stats = Stats::default();
         // バケット = スロット × 2(詳細 / 箱)
         let nb = scene.meshes.len() * 2;
-        let mut counts = vec![0u32; nb];
+        let mut counts = vec![0u32; nb * 2];
         let mut picked: Vec<(u32, usize, bool)> = Vec::with_capacity(scene.items.len());
         for (i, it) in scene.items.iter().enumerate() {
             if attr.item_hidden(it)
@@ -916,13 +919,15 @@ impl Renderer {
                 continue;
             }
             let boxed = Lod::for_view(size, c.distance(eye)) == Lod::Box;
-            let b = it.slot * 2 + boxed as u32;
+            // 色の不透明度が 1 未満の要素は、不透明な要素を描いた後に別のバケットで描く
+            let translucent = !sel && it.tint.is_some_and(|t| t[3] < 0.99);
+            let b = it.slot * 2 + boxed as u32 + if translucent { nb as u32 } else { 0 };
             stats.boxed += boxed as usize;
             counts[b as usize] += 1;
             picked.push((b, i, sel));
         }
-        let mut start = vec![0u32; nb + 1];
-        for b in 0..nb {
+        let mut start = vec![0u32; nb * 2 + 1];
+        for b in 0..nb * 2 {
             start[b + 1] = start[b] + counts[b];
         }
         let n = picked.len();
@@ -950,16 +955,17 @@ impl Renderer {
             }
         }
         let lod_of = |b: usize| if b % 2 == 1 { Lod::Box } else { Lod::Detail };
-        let draws: Vec<Draw> = (0..nb)
+        let draws: Vec<Draw> = (0..nb * 2)
             .filter(|&b| counts[b] > 0)
-            .map(|b| (scene.meshes[b / 2], lod_of(b), start[b]..start[b + 1]))
+            .map(|b| (scene.meshes[(b % nb) / 2], lod_of(b % nb), start[b]..start[b + 1]))
             .collect();
+        let n_opaque = (0..nb).filter(|&b| counts[b] > 0).count();
         sel_insts.sort_by_key(|s| s.0);
         let mut selected = Vec::new();
         for (b, inst) in sel_insts {
             let k = insts.len() as u32;
             insts.push(inst);
-            selected.push((scene.meshes[b as usize / 2], lod_of(b as usize), k..k + 1));
+            selected.push((scene.meshes[(b as usize % nb) / 2], lod_of(b as usize % nb), k..k + 1));
         }
         stats.drawn = n;
         self.stats = stats;
@@ -968,6 +974,7 @@ impl Renderer {
         Prepared {
             globals,
             draws,
+            n_opaque,
             cull: None,
             selected,
             insts,
@@ -1363,7 +1370,10 @@ impl Renderer {
                     if gpu_cull.is_some() {
                         calls += self.draw_cull(&mut pass, false);
                     }
-                    for (k, lod, r) in &p.draws {
+                    for (n, (k, lod, r)) in p.draws.iter().enumerate() {
+                        if n == p.n_opaque && style != Style::XRay {
+                            pass.set_pipeline(&self.p.xray);
+                        }
                         let Some(m) = self.meshes.get(&(*k, *lod)) else {
                             continue;
                         };

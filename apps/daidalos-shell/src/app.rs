@@ -125,6 +125,8 @@ pub(crate) struct Shell {
     pub publ: crate::publish_ui::PublishUi,
     pub lx: crate::landxml_ui::LxUi,
     pub clash: crate::clash_ui::ClashUi,
+    /// モデル比較(ダイアログ・差分パネル)
+    pub diff: crate::diff_ui::DiffUi,
     pub cube: crate::cube_ui::CubeUi,
     pub cut: crate::cut_ui::CutUi,
     /// 計測・課題(BCF)
@@ -168,6 +170,10 @@ pub(crate) fn implemented(id: &str) -> bool {
                 | "io.cad.layers"
                 | "io.issues"
                 | "io.clash"
+                | "io.diff"
+                | "io.diff.end"
+                | "io.diff.csv"
+                | "io.diff.report"
                 | "io.publish"
                 | "io.measure"
         )
@@ -272,6 +278,7 @@ impl Shell {
             publ: Default::default(),
             lx: Default::default(),
             clash: Default::default(),
+            diff: Default::default(),
             cube: Default::default(),
             cut: Default::default(),
             iss: Default::default(),
@@ -346,6 +353,7 @@ impl Shell {
             || self.cad_open(id)
             || self.iss_open(id)
             || self.clash_open(id)
+            || self.diff_open(id)
             || self.lx_open(id)
             || self.pub_open(id)
         {
@@ -697,8 +705,14 @@ impl eframe::App for Shell {
             .default_size(self.settings.layout.bottom + 2.0 * gap)
             .size_range(layout::BOTTOM_RANGE.0 + 2.0 * gap..=layout::BOTTOM_RANGE.1 + 2.0 * gap)
             .resizable(true)
-            .frame(bgf(0, 0))
-            .show(ui, |ui| prof("bottom", || self.bottom_pane(ui, &t)));
+            .frame(bgf(0, 0));
+        // 画面確認用: 下ペインを最小にして、図面・3D を広く撮る
+        let bottom = if self.diff.clean {
+            bottom.exact_size(28.0)
+        } else {
+            bottom
+        };
+        let bottom = bottom.show(ui, |ui| prof("bottom", || self.bottom_pane(ui, &t)));
         egui::CentralPanel::default()
             .frame(Frame::new().fill(t.bg.color()).inner_margin(Margin {
                 left: 0,
@@ -714,6 +728,9 @@ impl eframe::App for Shell {
         self.cad_dialogs(&ctx, &t);
         self.iss_dialogs(&ctx);
         self.clash_dialog(&ctx);
+        self.diff_dialog(&ctx);
+        self.diff_panel(&ctx);
+        self.diff_legend(&ctx);
         self.lx_dialog(&ctx);
         self.pub_dialog(&ctx);
         self.sheet_dialogs(&ctx);

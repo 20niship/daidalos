@@ -1,6 +1,8 @@
 //! ビューアの状態機械。窓(winit)からもスクリプトからも同じ [`Input`] を [`App::event`] に入れて動かす。
 
 pub mod decl;
+pub mod diff;
+pub mod diff_report;
 pub mod domains;
 pub mod large;
 pub mod livecut;
@@ -184,6 +186,11 @@ pub struct App {
     /// 直前のフレームの描画時間(ms、GPU の完了まで)
     pub frame_ms: f64,
     pub overlay: bool,
+    /// モデル比較(旧版との差分)。`None` なら比較していない
+    pub diff: Option<diff::DiffSession>,
+    /// 差分の 2D 図(鍵, 図)
+    diff_plan: Option<(u64, Drawing)>,
+    diff_sel: u64,
     view_index: usize,
     /// 開いた時点の Undo の数。モデルを作った Tx までは戻さない
     base_undo: usize,
@@ -356,6 +363,9 @@ impl App {
             plan_level: 0.0,
             frame_ms: 0.0,
             overlay: true,
+            diff: None,
+            diff_plan: None,
+            diff_sel: 0,
             view_index: 0,
             base_undo: doc_undo,
             project: None,
@@ -2678,7 +2688,11 @@ impl App {
 
     /// 画面に出す平面図
     fn plan_shown(&self) -> Option<&Drawing> {
-        self.plan.as_ref().or(self.plan_old.as_ref())
+        self.diff_plan
+            .as_ref()
+            .map(|d| &d.1)
+            .or(self.plan.as_ref())
+            .or(self.plan_old.as_ref())
     }
 
     pub(crate) fn ensure_plan(&mut self) {
@@ -2841,6 +2855,7 @@ impl App {
             let was_empty = self.scene.is_empty();
             self.scene = Scene::build(&self.doc);
             self.patch_play_tint();
+            self.diff_patch_scene();
             r.retain(&self.scene);
             self.scene_dirty = false;
             if was_empty && !self.scene.is_empty() {
@@ -2850,6 +2865,20 @@ impl App {
         self.apply_view_ext();
         self.cut_tick();
         self.ensure_plan();
+        if self.diff.is_some() {
+            self.diff_map_selection();
+            // 選択が変わったら、旧位置の強調を作り直す
+            let sk = self
+                .view
+                .selection
+                .iter()
+                .fold(0u64, |h, i| h.wrapping_mul(31).wrapping_add(i.0));
+            if sk != self.diff_sel {
+                self.diff_sel = sk;
+                self.scene_dirty = true;
+            }
+            self.diff_update_plan();
+        }
         // 作図ツールのプレビューは平面図の複製に足して描く(保存する図面は汚さない)
         let preview = self
             .tool_preview()

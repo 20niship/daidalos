@@ -327,6 +327,8 @@ fn coord_points(v: &Value, c: Coord, out: &mut Vec<[f64; 3]>) {
 
 fn extract(side: &Side, opts: &DiffOpts) -> Vec<Info> {
     let mut out = Vec::new();
+    // フロアごとのファイルが共有する要素(レベル・通り芯・工事情報)は、最初のファイルの分だけ数える
+    let mut seen: std::collections::HashSet<(u64, Option<Kind>, String)> = Default::default();
     for (di, (doc, lib)) in side.docs.iter().enumerate() {
         let infos: Vec<_> = doc.components().filter(|i| !i.derived).cloned().collect();
         let mut ids: Vec<ElementId> = doc.query::<&ElementId>().iter().copied().collect();
@@ -355,6 +357,9 @@ fn extract(side: &Side, opts: &DiffOpts) -> Vec<Info> {
             if name.is_empty() && kind.is_none() && category.is_empty() {
                 name = id.to_string();
             }
+            if side.docs.len() > 1 && doc.get::<Level>(id).is_none() && !seen.insert((id.0, kind, name.clone())) {
+                continue;
+            }
             let mut comps = BTreeMap::new();
             let mut positional = BTreeSet::new();
             let mut pts = Vec::new();
@@ -377,6 +382,14 @@ fn extract(side: &Side, opts: &DiffOpts) -> Vec<Info> {
                     }
                 }
                 comps.insert(info.name.clone(), v);
+            }
+            // 座標の宣言がなくても、輪郭(boundary)を持つ component(室)は位置に使う
+            if pts.is_empty() {
+                for v in comps.values() {
+                    if let Some(b) = v.get("boundary") {
+                        coord_points(b, Coord::XyList, &mut pts);
+                    }
+                }
             }
             let tr = doc.get::<Transform>(id).copied();
             let g = doc.get::<Geometry>(id);
@@ -465,6 +478,21 @@ fn num_eq(a: f64, b: f64, tol: f64) -> bool {
 
 /// JSON の値を許容つきで比べる。`remap` があれば、整数は「A の ID → B の ID」の対応でも等しいとみなす(別系列の版の参照)
 fn json_eq(a: &Value, b: &Value, tol: f64, remap: Option<&HashMap<u64, u64>>) -> bool {
+    json_eq_shift(a, b, tol, remap, None)
+}
+
+/// `json_eq` に加えて、2・3 個の数の組(座標)は `shift` だけずれていてもよい(移動した要素の、位置から導出した値)
+fn json_eq_shift(a: &Value, b: &Value, tol: f64, remap: Option<&HashMap<u64, u64>>, shift: Option<[f64; 3]>) -> bool {
+    if let (Some(sh), Value::Array(x), Value::Array(y)) = (shift, a, b)
+        && (2..=3).contains(&x.len())
+        && x.len() == y.len()
+        && x.iter().chain(y).all(Value::is_number)
+    {
+        let f = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+        if (0..x.len()).all(|k| num_eq(f(&y[k]), f(&x[k]) + sh[k], tol)) {
+            return true;
+        }
+    }
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => {
             if let (Some(p), Some(q)) = (x.as_u64(), y.as_u64())
@@ -475,12 +503,12 @@ fn json_eq(a: &Value, b: &Value, tol: f64, remap: Option<&HashMap<u64, u64>>) ->
             num_eq(x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN), tol)
         }
         (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q, tol, remap))
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq_shift(p, q, tol, remap, shift))
         }
         (Value::Object(x), Value::Object(y)) => {
             x.len() == y.len()
                 && x.iter()
-                    .all(|(k, v)| y.get(k).is_some_and(|w| json_eq(v, w, tol, remap)))
+                    .all(|(k, v)| y.get(k).is_some_and(|w| json_eq_shift(v, w, tol, remap, shift)))
         }
         _ => a == b,
     }
@@ -541,14 +569,17 @@ fn greedy(a: &[usize], b: &[usize], pa: &[Info], pb: &[Info], radius: f64) -> Ve
 pub fn compare(a: &Side, b: &Side, opts: &DiffOpts) -> DocDiff {
     let ia = extract(a, opts);
     let ib = extract(b, opts);
-    let by_key_b: HashMap<ElementId, usize> = ib.iter().enumerate().map(|(j, x)| (x.e.id, j)).collect();
+    // 複数文書の側どうしでは、文書番号を除いた ID で比べる(フロアごとのファイルは同じ ID の系列から作られたことが多い)
+    let multi = a.docs.len() > 1 || b.docs.len() > 1;
+    let loc = |k: ElementId| if multi { split(k).1 } else { k };
+    let by_key_b: HashMap<ElementId, usize> = ib.iter().enumerate().map(|(j, x)| (loc(x.e.id), j)).collect();
 
     // 同じ系列か(同じ ID の要素の種類と名前がほぼ一致するか)
     let same = ia
         .iter()
         .filter(|x| {
             by_key_b
-                .get(&x.e.id)
+                .get(&loc(x.e.id))
                 .is_some_and(|&j| ib[j].e.kind == x.e.kind && ib[j].e.name == x.e.name)
         })
         .count();
@@ -566,7 +597,7 @@ pub fn compare(a: &Side, b: &Side, opts: &DiffOpts) -> DocDiff {
         mb[j] = Some(i);
     };
     for &(x, y) in &opts.manual {
-        if let (Some(&i), Some(&j)) = (idx_a.get(&x), by_key_b.get(&y))
+        if let (Some(&i), Some(&j)) = (idx_a.get(&x), by_key_b.get(&loc(y)))
             && ma[i].is_none()
             && mb[j].is_none()
         {
@@ -576,9 +607,10 @@ pub fn compare(a: &Side, b: &Side, opts: &DiffOpts) -> DocDiff {
     if series {
         for (i, x) in ia.iter().enumerate() {
             if ma[i].is_none()
-                && let Some(&j) = by_key_b.get(&x.e.id)
+                && let Some(&j) = by_key_b.get(&loc(x.e.id))
                 && mb[j].is_none()
                 && ib[j].e.kind == x.e.kind
+                && (!multi || ib[j].e.name == x.e.name)
             {
                 set(i, j, MatchBy::Id, &mut ma, &mut mb);
             }
@@ -737,7 +769,9 @@ fn classify(
         }
         let tol = if pos_c { o.move_tol } else { o.num_tol };
         let eq = match (va, vb) {
-            (Some(p), Some(q)) => json_eq(p, q, tol, remap),
+            (Some(p), Some(q)) => {
+                json_eq(p, q, tol, remap) || (is_move && json_eq_shift(p, q, tol.max(o.move_tol), remap, delta))
+            }
             (None, None) => true,
             _ => false,
         };
