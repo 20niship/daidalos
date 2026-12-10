@@ -1,0 +1,4 @@
+# 通り芯の連動(2/3): X1-X2 の寸法を 3640 → 4240 mm に直す(X1 が基準で固定、X2 が動き、乗っている壁・柱・梁が追従)
+select 通り芯寸法 X1-X2
+cmd arch.grid.dimedit {"value": "4.24"}
+select X2

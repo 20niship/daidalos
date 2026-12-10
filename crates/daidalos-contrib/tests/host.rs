@@ -59,8 +59,8 @@ fn mock_plugins_all_registered() {
         "{:?}",
         h.plugins().iter().map(|p| &p.disabled).collect::<Vec<_>>()
     );
-    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)+ M14 の dd.plant 6 + dd.rc 6 + qto.rules・core.project + plant.ifc_link・mep.fittings + arch の拘束・永続寸法・ドア反転 10 + io.measure・io.issues + ADS の分割線・領域・申請図書 3 + 集計表・EQ 寸法・文字・タグ・キーノート 5 + arch.sheettable
-    assert_eq!(h.registry().len(), 309);
+    // モックの 128 + core.redo + core.io の追加 6 + arch.edit + core.save 系 3 + civil.landxml + struct.view + M10 の実コマンド化(elec/mep) + M14 の土木 13 + 住宅(arch 4・struct 3)+ 機械(mech 11)+ M14 の dd.plant 6 + dd.rc 6 + qto.rules・core.project + plant.ifc_link・mep.fittings + arch の拘束・永続寸法・ドア反転 10 + io.measure・io.issues + ADS の分割線・領域・申請図書 3 + 集計表・EQ 寸法・文字・タグ・キーノート 5 + arch.sheettable + 通り芯・室の連動 8
+    assert_eq!(h.registry().len(), 317);
     let ws: Vec<&str> = h.workspaces().iter().map(|w| w.id.as_str()).collect();
     assert_eq!(
         ws,
@@ -100,7 +100,7 @@ fn mock_plugins_all_registered() {
             w("GridLine", &["dd.arch", "dd.plant"]),
             w("IfcProps", &["dd.mep", "dd.plant"]),
             w("IfcType", &["dd.mep", "dd.plant"]),
-            w("Line", &["dd.civil", "dd.mep", "dd.plant", "dd.struct"]),
+            w("Line", &["dd.arch", "dd.civil", "dd.mep", "dd.plant", "dd.struct"]),
             w("Load", &["dd.civil", "dd.struct"]),
             w("Mass", &["dd.civil", "dd.plant"]),
             w("MepClash", &["dd.mep", "dd.plant"]),
@@ -113,7 +113,7 @@ fn mock_plugins_all_registered() {
             w("Tint", &["dd.plant", "dd.pointcloud", "dd.render"]),
             w(
                 "Transform",
-                &["dd.civil", "dd.elec", "dd.factory", "dd.mep", "dd.plant"]
+                &["dd.arch", "dd.civil", "dd.elec", "dd.factory", "dd.mep", "dd.plant"]
             ),
             w("ViewDef", &["dd.arch", "dd.render"]),
         ]
@@ -522,7 +522,7 @@ fn two_hundred_dummy_plugins_load_fast() {
     let h = Host::load(&roots);
     let dt = t.elapsed();
     assert_eq!(h.plugins().len(), 222);
-    assert_eq!(h.registry().len(), 309 + 1000);
+    assert_eq!(h.registry().len(), 317 + 1000);
     assert!(h.broken().is_empty());
     // 起動全体の予算 1.5 秒のうち、ここに使ってよいのは一部。デバッグビルドでも余裕を持って収まること
     assert!(dt < Duration::from_millis(500), "{dt:?}");

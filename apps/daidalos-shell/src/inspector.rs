@@ -284,6 +284,54 @@ fn domain_groups(doc: &Document, ids: &[ElementId]) -> Vec<Group> {
                 ],
             }]
         }
+        Kind::Grid if ids.len() == 1 => {
+            let g = ids[0];
+            let Some(l) = doc.get::<daidalos_core::components::GridLine>(g) else {
+                return vec![];
+            };
+            let name = |i: ElementId| doc.get::<Name>(i).map_or(String::new(), |n| n.0.clone());
+            let pos = if (l.end[0] - l.start[0]).abs() < (l.end[1] - l.start[1]).abs() {
+                format!("X = {:.3}", l.start[0])
+            } else {
+                format!("Y = {:.3}", l.start[1])
+            };
+            let (gap, prev) = daidalos_arch::grid::toward_base(doc, g)
+                .map_or((String::new(), None), |(p, d)| (format!("{d:.2}"), Some(p)));
+            let table: Vec<String> = daidalos_arch::grid::series(doc, g)
+                .windows(2)
+                .map(|w| format!("{:.2}", w[1].1 - w[0].1))
+                .collect();
+            let table = table.join(", ");
+            let base = daidalos_arch::grid::base_of(doc, g).map_or(String::new(), name);
+            let mut gaps: Vec<String> = [1.82, 2.73, 3.64, 4.55, 5.46, 6.0, 7.2, 8.0, 9.1]
+                .iter()
+                .map(|v| format!("{v:.2}"))
+                .collect();
+            if prev.is_some() && !gaps.contains(&gap) {
+                gaps.insert(0, gap.clone());
+            }
+            vec![Group {
+                title: "通り芯",
+                plugin: "dd.arch",
+                fields: vec![
+                    ro("位置 m", pos),
+                    ro("基準通り芯", base),
+                    Field {
+                        label: "間隔 m(基準側の隣から)",
+                        value: Val::One(gap),
+                        choices: if prev.is_some() { gaps } else { vec![] },
+                        apply: Some(("arch.grid.dimedit", "value")),
+                    },
+                    Field {
+                        label: "間隔表 m(基準から順に)",
+                        value: Val::One(table.clone()),
+                        choices: vec![table],
+                        apply: Some(("arch.grid.spacing", "spacings")),
+                    },
+                    ro("乗っている要素", format!("{}", daidalos_arch::grid::riders(doc, g))),
+                ],
+            }]
+        }
         Kind::Room => {
             let rs: Vec<RoomDef> = ids.iter().filter_map(|i| doc.get::<RoomDef>(*i).cloned()).collect();
             if rs.len() != ids.len() {
