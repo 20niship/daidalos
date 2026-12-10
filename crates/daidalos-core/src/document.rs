@@ -272,6 +272,17 @@ impl Document {
         Snapshot(doc)
     }
 
+    /// `steps` 手前の状態の複製(今の Undo 履歴を逆にたどる)。導出(形状など)は作り直しが必要で、`take_changes` に変わった項目が残る
+    pub fn snapshot_back(&self, steps: usize) -> Snapshot {
+        let mut s = self.snapshot();
+        for c in self.undo.iter().rev().take(steps) {
+            for ch in c.changes.iter().rev() {
+                s.0.apply_raw(&ch.inverse()).expect("Undo の差分は必ず適用できる");
+            }
+        }
+        s
+    }
+
     // ---- 変更 ----
 
     pub fn begin(&mut self, label: &str) -> Tx<'_> {
@@ -623,6 +634,13 @@ impl ChangeSet {
 
 /// ある時点の読み取り専用のモデル
 pub struct Snapshot(Document);
+
+impl Snapshot {
+    /// 読み取り専用をやめて、文書として取り出す
+    pub fn into_document(self) -> Document {
+        self.0
+    }
+}
 
 impl Deref for Snapshot {
     type Target = Document;

@@ -1213,3 +1213,51 @@ at = "ribbon/*/交換"
 [[contributes.menus]]
 command = "io.cad.style"
 at = "ribbon/*/交換"
+
+[[contributes.commands]]
+id = "io.diff"
+title = "モデルを比較(旧版との差分)"
+yomi = "もでるをひかく"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
+id = "io.diff.end"
+title = "モデルの比較を終了"
+yomi = "ひかくをしゅうりょう"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
+id = "io.diff.csv"
+title = "差分を CSV に書き出し"
+yomi = "さぶんをしーえすぶいにかきだし"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.commands]]
+id = "io.diff.report"
+title = "差分レポート(HTML)を書き出し"
+yomi = "さぶんれぽーと"
+group = "交換"
+workspaces = ["*"]
+undo = false
+
+[[contributes.menus]]
+command = "io.diff"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.diff.end"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.diff.csv"
+at = "ribbon/*/交換"
+
+[[contributes.menus]]
+command = "io.diff.report"
+at = "ribbon/*/交換"

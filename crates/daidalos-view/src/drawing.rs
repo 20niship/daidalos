@@ -394,7 +394,13 @@ impl Drawing {
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.1}mm\" height=\"{h:.1}mm\" viewBox=\"0 0 {w:.2} {h:.2}\">\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n"
         );
         for it in &self.items {
+            // 半透明の色(比較の旧版のゴーストなど)は不透明度を付ける
             let c = col(it.color);
+            let c = if it.color[3] < 0.999 {
+                format!("{c}\" opacity=\"{:.2}", it.color[3])
+            } else {
+                c
+            };
             let _ = match &it.shape {
                 Shape::Line { a, b, width, dashed } => writeln!(
                     s,

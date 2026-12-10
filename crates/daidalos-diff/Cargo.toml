@@ -1,0 +1,19 @@
+[package]
+name = "daidalos-diff"
+description = "モデル比較: 2 つの版(Document)の差分(追加・削除・移動・変更)の検出・統計・CSV"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+daidalos-core = { workspace = true }
+daidalos-geom = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+daidalos-testkit = { workspace = true }

@@ -122,6 +122,7 @@ impl Shell {
             let full = ui.available_rect_before_wrap();
             let bar = Rect::from_min_max(pos2(full.left(), full.bottom() - st::H_HEAD), full.max);
             let vp = Rect::from_min_max(full.min, pos2(full.right(), bar.top()));
+            self.diff.vp = vp;
             let mut vui = ui.new_child(egui::UiBuilder::new().max_rect(vp));
             vui.set_clip_rect(vp);
             if self.ws_id == "qto" {

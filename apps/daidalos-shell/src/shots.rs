@@ -272,6 +272,12 @@ impl Shell {
                 }
                 continue;
             }
+            if verb == "diff" {
+                if let Err(e) = self.diff_script(rest) {
+                    eprintln!("{line}: {e}");
+                }
+                continue;
+            }
             if verb == "clash" {
                 if let Err(e) = self.clash_script(rest) {
                     eprintln!("{line}: {e}");

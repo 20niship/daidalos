@@ -1,0 +1,16 @@
+# モデル比較(Revit の Compare 相当): 旧版の .dai と今のモデルの差分を、3D・2D の色分けと一覧・統計で見る。
+# 前提: `DAIDALOS_DIFF_OUT=$DATA cargo test -p daidalos-viewer --test diff` で house_v1.dai(旧)・house_v2.dai(新)を作っておく。
+# `diff <動詞>` は比較の台本用の動詞(file・run・mode・tab・select・floors・csv・report・end)。
+cmd core.open {"path":"$DATA/house_v2.dai"}
+diff file $DATA/house_v1.dai
+diff run
+diff tab list
+diff select both キッチン
+diff tab stats
+diff mode 重ね合わせ
+diff mode 左右分割
+diff mode スワイプ
+diff mode 色分け(差分)
+diff csv $DATA/diff.csv
+diff report $DATA/diff-report.html
+diff end

@@ -1309,6 +1309,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "daidalos-diff"
+version = "0.1.0"
+dependencies = [
+ "daidalos-core",
+ "daidalos-geom",
+ "daidalos-testkit",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "daidalos-drawing"
 version = "0.1.0"
 dependencies = [
@@ -1613,6 +1624,7 @@ dependencies = [
  "daidalos-contrib",
  "daidalos-core",
  "daidalos-declui",
+ "daidalos-diff",
  "daidalos-elec",
  "daidalos-env",
  "daidalos-factory",
@@ -1721,6 +1733,7 @@ dependencies = [
  "daidalos-core-edit",
  "daidalos-dag",
  "daidalos-declui",
+ "daidalos-diff",
  "daidalos-drawing",
  "daidalos-elec",
  "daidalos-env",

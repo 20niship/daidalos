@@ -37,6 +37,7 @@ daidalos-py = { workspace = true }
 daidalos-render = { workspace = true }
 daidalos-testkit = { workspace = true }
 daidalos-view = { workspace = true }
+daidalos-diff = { workspace = true }
 daidalos-viewer = { path = "../../apps/daidalos-viewer" }
 eframe = { workspace = true }
 egui = { workspace = true }

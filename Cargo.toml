@@ -20,6 +20,7 @@ daidalos-command = { path = "crates/daidalos-command" }
 daidalos-job = { path = "crates/daidalos-job" }
 daidalos-contrib = { path = "crates/daidalos-contrib" }
 daidalos-view = { path = "crates/daidalos-view" }
+daidalos-diff = { path = "crates/daidalos-diff" }
 daidalos-render = { path = "crates/daidalos-render" }
 daidalos-shell = { path = "apps/daidalos-shell" }
 daidalos-declui = { path = "crates/daidalos-declui" }

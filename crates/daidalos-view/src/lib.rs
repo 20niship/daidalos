@@ -328,6 +328,10 @@ pub enum ViewKind {
     },
     /// 凡例(モデルを持たない注記用のビュー)
     Legend,
+    /// 比較ビュー: 比較(`daidalos-diff`)中の差分図(平面。レベルの高さ m)。比較していないときは空
+    Compare {
+        elevation: f64,
+    },
 }
 
 impl ViewKind {
@@ -340,6 +344,7 @@ impl ViewKind {
             ViewKind::Elevation { .. } => "立面図",
             ViewKind::Detail { .. } => "詳細ビュー",
             ViewKind::Legend => "凡例",
+            ViewKind::Compare { .. } => "比較ビュー",
         }
     }
 
@@ -354,7 +359,9 @@ impl ViewKind {
     /// 平面系のビューの高さ(m)
     pub fn elevation(&self) -> Option<f64> {
         match self {
-            ViewKind::Plan { elevation } | ViewKind::Ceiling { elevation } => Some(*elevation),
+            ViewKind::Plan { elevation } | ViewKind::Ceiling { elevation } | ViewKind::Compare { elevation } => {
+                Some(*elevation)
+            }
             _ => None,
         }
     }
