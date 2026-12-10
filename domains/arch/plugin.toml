@@ -2066,3 +2066,35 @@ title = "試算のみ"
 description = "true なら何も変更せず、動く要素を返す"
 default = false
 option = true
+
+[[contributes.menus]]
+command = "arch.grid.move"
+at = "ribbon/arch/修正"
+
+[[contributes.menus]]
+command = "arch.grid.rotate"
+at = "ribbon/arch/修正"
+
+[[contributes.menus]]
+command = "arch.grid.bind"
+at = "ribbon/arch/修正"
+
+[[contributes.menus]]
+command = "arch.grid.spacing"
+at = "ribbon/arch/修正"
+
+[[contributes.menus]]
+command = "arch.grid.dim"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.grid.dimedit"
+at = "ribbon/arch/注釈"
+
+[[contributes.menus]]
+command = "arch.room.move"
+at = "ribbon/arch/空間"
+
+[[contributes.menus]]
+command = "arch.room.edge"
+at = "ribbon/arch/空間"
