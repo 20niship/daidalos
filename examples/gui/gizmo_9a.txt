@@ -1,4 +1,5 @@
 # 室 LDK を選んで平面図のギズモで動かす
 cmd core.sample {"id": "house"}
 select LDK
+wzoom 4 3 5
 whover 3 3

@@ -7,10 +7,6 @@ fn run(a: &mut App, l: &str) {
     a.run_line(l).unwrap_or_else(|e| panic!("{l}: {e}"));
 }
 
-fn count(a: &App, k: &str) -> usize {
-    a.candidates(k).len()
-}
-
 fn house() -> App {
     let mut a = App::factory2((1200, 800));
     a.open_sample(&daidalos_viewer::repo(), "house").expect("住宅");
