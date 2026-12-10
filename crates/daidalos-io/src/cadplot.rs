@@ -10,7 +10,9 @@ use acadrust::entities::{
 };
 use acadrust::types::{Color, Vector2, Vector3};
 use daidalos_core::{Document, ElementId};
-use daidalos_view::drawing::{Anchor, Drawing, Item, Shape};
+use daidalos_view::drawing::{Anchor, Drawing, Item, Shape, TextTf};
+
+use crate::cadtext::{self, Layout, Out, Params};
 
 use crate::cadent::{self, CadDoc, CadEntity, CadLayer};
 
@@ -333,88 +335,46 @@ impl Xf {
 
 // ---- 文字 ----
 
-fn width_em(s: &str) -> f64 {
-    s.chars().map(|c| if c.is_ascii() { 0.55 } else { 1.0 }).sum()
-}
-
-fn percent_codes(s: &str) -> String {
-    let mut o = String::new();
-    let cs: Vec<char> = s.chars().collect();
-    let mut i = 0;
-    while i < cs.len() {
-        if cs[i] == '%' && i + 2 < cs.len() && cs[i + 1] == '%' {
-            match cs[i + 2].to_ascii_lowercase() {
-                'd' => o.push('°'),
-                'p' => o.push('±'),
-                'c' => o.push('φ'),
-                'u' | 'o' | 'k' => {}
-                _ => {
-                    o.push(cs[i + 2]);
-                }
-            }
-            i += 3;
-        } else {
-            o.push(cs[i]);
-            i += 1;
-        }
-    }
-    o
-}
-
-/// MTEXT の書式コードを除いて、行ごとの読める文字にする
-pub fn mtext_lines(s: &str) -> Vec<String> {
-    let cs: Vec<char> = s.chars().collect();
-    let mut lines = vec![String::new()];
-    let mut i = 0;
-    let skip_to_semi = |i: &mut usize| {
-        while *i < cs.len() && cs[*i] != ';' {
-            *i += 1;
-        }
-        *i += 1;
+/// TEXT の揃え → (水平 0 左・1 中・2 右・3 アライン・4 中央・5 フィット, 垂直 0 基線・1 下・2 中・3 上)
+fn text_align(h: TextHorizontalAlignment, v: TextVerticalAlignment) -> (u8, u8) {
+    let ha = match h {
+        TextHorizontalAlignment::Left => 0,
+        TextHorizontalAlignment::Center => 1,
+        TextHorizontalAlignment::Right => 2,
+        TextHorizontalAlignment::Aligned => 3,
+        TextHorizontalAlignment::Middle => 4,
+        TextHorizontalAlignment::Fit => 5,
     };
-    while i < cs.len() {
-        match cs[i] {
-            '{' | '}' => i += 1,
-            '\\' if i + 1 < cs.len() => {
-                let c = cs[i + 1];
-                i += 2;
-                match c {
-                    'P' => lines.push(String::new()),
-                    'N' => lines.push(String::new()),
-                    '\\' | '{' | '}' => lines.last_mut().expect("1 行はある").push(c),
-                    '~' => lines.last_mut().expect("1 行はある").push(' '),
-                    'L' | 'l' | 'O' | 'o' | 'K' | 'k' => {}
-                    'f' | 'F' | 'H' | 'C' | 'c' | 'T' | 'Q' | 'W' | 'A' | 'p' => skip_to_semi(&mut i),
-                    'S' => {
-                        let st = i;
-                        skip_to_semi(&mut i);
-                        let t: String = cs[st..i.saturating_sub(1).max(st)].iter().collect();
-                        lines
-                            .last_mut()
-                            .expect("1 行はある")
-                            .push_str(&t.replace(['^', '#'], "/"));
-                    }
-                    'U' if i < cs.len() && cs[i] == '+' => {
-                        let h: String = cs[i + 1..(i + 5).min(cs.len())].iter().collect();
-                        if let Some(ch) = u32::from_str_radix(&h, 16).ok().and_then(char::from_u32) {
-                            lines.last_mut().expect("1 行はある").push(ch);
-                        }
-                        i = (i + 5).min(cs.len());
-                    }
-                    o => lines.last_mut().expect("1 行はある").push(o),
-                }
-            }
-            '\n' => {
-                lines.push(String::new());
-                i += 1;
-            }
-            c => {
-                lines.last_mut().expect("1 行はある").push(c);
-                i += 1;
-            }
-        }
-    }
-    lines.into_iter().map(|l| percent_codes(&l)).collect()
+    let va = match v {
+        TextVerticalAlignment::Baseline => 0,
+        TextVerticalAlignment::Bottom => 1,
+        TextVerticalAlignment::Middle => 2,
+        TextVerticalAlignment::Top => 3,
+    };
+    (ha, va)
+}
+
+fn attr_align(h: HorizontalAlignment, v: VerticalAlignment) -> (u8, u8) {
+    let ha = match h {
+        HorizontalAlignment::Left => 0,
+        HorizontalAlignment::Center => 1,
+        HorizontalAlignment::Right => 2,
+        HorizontalAlignment::Aligned => 3,
+        HorizontalAlignment::Middle => 4,
+        HorizontalAlignment::Fit => 5,
+    };
+    let va = match v {
+        VerticalAlignment::Baseline => 0,
+        VerticalAlignment::Bottom => 1,
+        VerticalAlignment::Middle => 2,
+        VerticalAlignment::Top => 3,
+    };
+    (ha, va)
+}
+
+/// MTEXT の書式コードを除いた行ごとの読める文字
+pub fn mtext_lines(s: &str) -> Vec<String> {
+    cadtext::plain_lines(&cadtext::parse_mtext(s))
 }
 
 // ---- 描画 ----
@@ -609,65 +569,228 @@ impl<'a> Cx<'a> {
         self.out.extend(d.items);
     }
 
-    /// 文字。`at` は図面の座標で、揃えは DXF の水平 0〜2(左・中・右)と垂直 0〜3(基準線・下・中・上)
+    /// 配置した文字の塊を項目にする。`o` は塊の原点(図面の座標・変換済み)、`rot` は全体の回転。
+    /// `(dx, dy)` は塊の中での平行移動、`flip` は鏡像、`ob` は本文の傾き
+    #[allow(clippy::too_many_arguments)]
+    fn place(&mut self, lay: &Layout, o: P, rot: f64, sc: f64, flip: (bool, bool), ob: f64, d: P, s: &Sty) {
+        let u = self.env.unit;
+        let (sn, cs) = rot.sin_cos();
+        let to = |x: f64, y: f64| -> P {
+            let (mut lx, mut ly) = (x + d[0], y + d[1]);
+            if flip.0 {
+                lx = -lx;
+            }
+            if flip.1 {
+                ly = -ly;
+            }
+            let (lx, ly) = (lx * sc, ly * sc);
+            [o[0] + cs * lx - sn * ly, o[1] + sn * lx + cs * ly]
+        };
+        for it in &lay.items {
+            match it {
+                Out::Text {
+                    x,
+                    y,
+                    h,
+                    text,
+                    wf,
+                    oblique,
+                    color,
+                } => {
+                    // 画面側は文字の縦の中央に置くので、基線から 0.35 h 上へ
+                    let yc = if flip.1 { y - 0.35 * h } else { y + 0.35 * h };
+                    let p = to(*x, yc);
+                    let col = color.and_then(cadent::rgba).unwrap_or(s.color);
+                    self.out.push(Item {
+                        id: s.id,
+                        color: col,
+                        shape: Shape::Text {
+                            at: [p[0] * u, p[1] * u],
+                            size: h * sc * u,
+                            text: text.clone(),
+                            anchor: Anchor::Left,
+                            rot,
+                            tf: TextTf {
+                                width: *wf,
+                                oblique: ob + oblique,
+                                flip_x: flip.0,
+                                flip_y: flip.1,
+                            },
+                        },
+                    });
+                }
+                Out::Rule { x0, x1, y, color } => {
+                    let thin = Sty {
+                        lw: 9.0,
+                        pat: vec![],
+                        color: color.and_then(cadent::rgba).unwrap_or(s.color),
+                        ..s.clone()
+                    };
+                    self.seg(to(*x0, *y), to(*x1, *y), &thin);
+                }
+            }
+        }
+    }
+
+    /// 1 行の文字(寸法の文字など)。`ha` は 0 左・1 中・2 右、`va` は 0 基線・1 下・2 中・3 上
     #[allow(clippy::too_many_arguments)]
     fn text(&mut self, at: P, h: f64, rot: f64, text: &str, ha: u8, va: u8, s: &Sty) {
         if text.trim().is_empty() || h <= 0.0 {
             return;
         }
-        let (sn, cs) = rot.sin_cos();
-        let up = [-sn, cs];
-        let along = [cs, sn];
-        let dy = match va {
-            0 => 0.35,
-            1 => 0.5,
-            2 => 0.0,
-            _ => -0.5,
-        } * h;
-        let mut p = [at[0] + up[0] * dy, at[1] + up[1] * dy];
-        let anchor = if ha == 1 { Anchor::Center } else { Anchor::Left };
-        if ha == 2 {
-            let w = width_em(text) * h;
-            p = [p[0] - along[0] * w, p[1] - along[1] * w];
-        }
-        let u = self.env.unit;
-        self.out.push(Item {
-            id: s.id,
-            color: s.color,
-            shape: Shape::Text {
-                at: [p[0] * u, p[1] * u],
-                size: h * u,
-                text: text.to_string(),
-                anchor,
-                rot,
+        let lay = cadtext::layout(
+            &cadtext::parse_text(text),
+            &Params {
+                h,
+                wf: 1.0,
+                width: 0.0,
+                spacing: 1.0,
+                col: 0,
             },
-        });
+        );
+        self.place_line(&lay, at, h, rot, 1.0, (false, false), 0.0, ha, va, s);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn place_line(
+        &mut self,
+        lay: &Layout,
+        at: P,
+        h: f64,
+        rot: f64,
+        sc: f64,
+        flip: (bool, bool),
+        ob: f64,
+        ha: u8,
+        va: u8,
+        s: &Sty,
+    ) {
+        let dx = [0.0, -lay.box_w / 2.0, -lay.box_w][ha.min(2) as usize];
+        let base = [0.0, 0.2 * h, -0.35 * h, -0.7 * h][va.min(3) as usize];
+        self.place(lay, at, rot, sc, flip, ob, [dx, base + 0.7 * h], s);
+    }
+
+    /// TEXT・ATTRIB の共通部分。`ha` は DXF の水平揃え(0 左・1 中・2 右・3 アライン・4 中央(上下とも)・5 フィット)、`va` は垂直揃え
+    #[allow(clippy::too_many_arguments)]
+    fn text_entity(
+        &mut self,
+        value: &str,
+        ins: P,
+        align: Option<P>,
+        h: f64,
+        rot: f64,
+        wf: f64,
+        oblique: f64,
+        gen_flags: i16,
+        ha: u8,
+        va: u8,
+        xf: &Xf,
+        s: &Sty,
+    ) {
+        if value.trim().is_empty() || h <= 0.0 {
+            return;
+        }
+        let lines = cadtext::parse_text(value);
+        let wf = if wf > 0.0 { wf } else { 1.0 };
+        let lay = |h: f64, wf: f64| {
+            cadtext::layout(
+                &lines,
+                &Params {
+                    h,
+                    wf,
+                    width: 0.0,
+                    spacing: 1.0,
+                    col: 0,
+                },
+            )
+        };
+        let flip = (gen_flags & 2 != 0, gen_flags & 4 != 0);
+        let (mut h, mut wf, mut rot) = (h, wf, rot);
+        let (at, ha_, va_) = if ha == 3 || ha == 5 {
+            let Some(a) = align else { return };
+            let l = (a[0] - ins[0]).hypot(a[1] - ins[1]);
+            let w0 = lay(h, 1.0).box_w / h;
+            if w0 > 1e-12 && l > 1e-12 {
+                if ha == 5 {
+                    wf = l / (w0 * h);
+                } else {
+                    h = l / (w0 * wf);
+                }
+            }
+            rot = (a[1] - ins[1]).atan2(a[0] - ins[0]);
+            (ins, 0, va)
+        } else if ha == 4 {
+            (align.unwrap_or(ins), 1, 2)
+        } else if ha != 0 || va != 0 {
+            (align.unwrap_or(ins), ha, va)
+        } else {
+            (ins, 0, 0)
+        };
+        let l = lay(h, wf);
+        let o = xf.pt(at);
+        self.place_line(&l, o, h, rot + xf.rot(), xf.scale(), flip, oblique, ha_, va_, s);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mtext_block(
+        &mut self,
+        value: &str,
+        at: P,
+        h: f64,
+        rot: f64,
+        width: f64,
+        spacing: f64,
+        attach: i32,
+        xf: &Xf,
+        s: &Sty,
+    ) {
+        if h <= 0.0 {
+            return;
+        }
+        let (col, row) = (((attach - 1).rem_euclid(3)) as u8, ((attach - 1) / 3).clamp(0, 2));
+        let lay = cadtext::layout(
+            &cadtext::parse_mtext(value),
+            &Params {
+                h,
+                wf: 1.0,
+                width,
+                spacing: if spacing > 0.0 { spacing } else { 1.0 },
+                col,
+            },
+        );
+        let dy = match row {
+            0 => 0.0,
+            1 => lay.height / 2.0,
+            _ => lay.height,
+        };
+        self.place(
+            &lay,
+            xf.pt(at),
+            rot + xf.rot(),
+            xf.scale(),
+            (false, false),
+            0.0,
+            [0.0, dy],
+            s,
+        );
     }
 
     fn mtext(&mut self, m: &acadrust::entities::MText, xf: &Xf, s: &Sty) {
-        let lines = mtext_lines(&m.value);
-        let h = m.height;
-        let pitch = h * 5.0 / 3.0 * m.line_spacing_factor.max(0.25);
-        let n = lines.len() as f64;
-        let total = (n - 1.0) * pitch + h;
-        let ap = m.attachment_point as i32;
-        let (col, row) = ((ap - 1) % 3, (ap - 1) / 3);
         let rot = match m.dwg_x_direction {
             Some(d) if d.x != 0.0 || d.y != 0.0 => d.y.atan2(d.x),
             _ => m.rotation,
-        } + xf.rot();
-        let (sn, cs) = rot.sin_cos();
-        let p0 = xf.pt(xy(&m.insertion_point));
-        let top = match row {
-            0 => 0.0,
-            1 => total / 2.0,
-            _ => total,
         };
-        for (i, l) in lines.iter().enumerate() {
-            let down = top - (i as f64 * pitch + h / 2.0);
-            let p = [p0[0] - sn * down, p0[1] + cs * down];
-            self.text(p, h * xf.scale(), rot, l, col as u8, 2, s);
-        }
+        self.mtext_block(
+            &m.value,
+            xy(&m.insertion_point),
+            m.height,
+            rot,
+            m.rectangle_width,
+            m.line_spacing_factor,
+            m.attachment_point as i32,
+            xf,
+            s,
+        );
     }
 
     fn draw(&mut self, e: &EntityType, xf: &Xf, s: &Sty, depth: usize) {
@@ -700,45 +823,19 @@ impl<'a> Cx<'a> {
                 }
             }
             EntityType::Text(t) => {
-                let (ha, va) = (
-                    match t.horizontal_alignment {
-                        TextHorizontalAlignment::Left => 0,
-                        TextHorizontalAlignment::Center | TextHorizontalAlignment::Middle => 1,
-                        TextHorizontalAlignment::Right => 2,
-                        _ => 1,
-                    },
-                    match (t.horizontal_alignment, t.vertical_alignment) {
-                        (TextHorizontalAlignment::Middle, _) => 2,
-                        (_, TextVerticalAlignment::Baseline) => 0,
-                        (_, TextVerticalAlignment::Bottom) => 1,
-                        (_, TextVerticalAlignment::Middle) => 2,
-                        (_, TextVerticalAlignment::Top) => 3,
-                    },
-                );
-                let aligned = matches!(
-                    t.horizontal_alignment,
-                    TextHorizontalAlignment::Aligned | TextHorizontalAlignment::Fit
-                );
-                let ins = xy(&t.insertion_point);
-                let (at, rot) = match (aligned, t.alignment_point) {
-                    (true, Some(a)) => {
-                        let a = xy(&a);
-                        (
-                            [(ins[0] + a[0]) / 2.0, (ins[1] + a[1]) / 2.0],
-                            (a[1] - ins[1]).atan2(a[0] - ins[0]),
-                        )
-                    }
-                    (_, Some(a)) if ha != 0 || va != 0 => (xy(&a), t.rotation),
-                    _ => (ins, t.rotation),
-                };
-                let at = xf.pt(at);
-                self.text(
-                    at,
-                    t.height * xf.scale(),
-                    rot + xf.rot(),
-                    &percent_codes(&t.value),
+                let (ha, va) = text_align(t.horizontal_alignment, t.vertical_alignment);
+                self.text_entity(
+                    &t.value,
+                    xy(&t.insertion_point),
+                    t.alignment_point.as_ref().map(xy),
+                    t.height,
+                    t.rotation,
+                    t.width_factor,
+                    t.oblique_angle,
+                    t.generation_flags,
                     ha,
                     va,
+                    xf,
                     s,
                 );
             }
@@ -766,18 +863,17 @@ impl<'a> Cx<'a> {
                     } else {
                         m.text_height
                     };
-                    let at = xf.pt(xy(&c.text_location));
-                    for (i, l) in mtext_lines(&c.text_string).iter().enumerate() {
-                        self.text(
-                            [at[0], at[1] - i as f64 * h * 1.67],
-                            h * xf.scale(),
-                            c.text_rotation + xf.rot(),
-                            l,
-                            0,
-                            2,
-                            s,
-                        );
-                    }
+                    self.mtext_block(
+                        &c.text_string,
+                        xy(&c.text_location),
+                        h,
+                        c.text_rotation,
+                        c.text_width,
+                        c.line_spacing_factor,
+                        1,
+                        xf,
+                        s,
+                    );
                 }
             }
             _ => {
@@ -856,29 +952,23 @@ impl<'a> Cx<'a> {
             let Some(es) = self.resolve_common(&a.common, s) else {
                 continue;
             };
-            let ha = match a.horizontal_alignment {
-                HorizontalAlignment::Center | HorizontalAlignment::Middle => 1,
-                HorizontalAlignment::Right => 2,
-                _ => 0,
-            };
-            let va = match a.vertical_alignment {
-                VerticalAlignment::Baseline => 0,
-                VerticalAlignment::Bottom => 1,
-                VerticalAlignment::Middle => 2,
-                VerticalAlignment::Top => 3,
-            };
-            let at = if ha != 0 || va != 0 {
-                xy(&a.alignment_point)
-            } else {
-                xy(&a.insertion_point)
-            };
-            self.text(
-                xf.pt(at),
-                a.height * xf.scale(),
-                a.rotation + xf.rot(),
-                &percent_codes(&a.value),
+            if let Some(m) = &a.embedded_mtext {
+                self.mtext(m, xf, &es);
+                continue;
+            }
+            let (ha, va) = attr_align(a.horizontal_alignment, a.vertical_alignment);
+            self.text_entity(
+                &a.value,
+                xy(&a.insertion_point),
+                Some(xy(&a.alignment_point)),
+                a.height,
+                a.rotation,
+                a.width_factor,
+                a.oblique_angle,
+                a.text_generation_flags,
                 ha,
                 va,
+                xf,
                 &es,
             );
         }

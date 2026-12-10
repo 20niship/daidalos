@@ -269,6 +269,7 @@ fn set_data(e: &mut CadEntity, key: &str, raw: &str) -> Result<(), String> {
             json!(if deg { v.to_radians() } else { v })
         }
         Value::Bool(_) => json!(matches!(raw.trim(), "true" | "1" | "on" | "はい")),
+        Value::String(_) if ptr.ends_with("/MText/value") => json!(raw.replace("\r\n", "\n").replace('\n', "\\P")),
         Value::String(_) => json!(raw),
         _ => return Err(format!("{ptr} は編集できません")),
     };
@@ -329,6 +330,16 @@ fn entity(cx: &mut Exec) -> R {
                     .ok_or_else(|| CommandError::Failed("ltscale は正の数です".into()))?;
             }
             "visible" => e.visible = matches!(raw.trim(), "true" | "1" | "on" | "表示"),
+            "text:mirror" | "text:upside" => {
+                let bit = if key == "text:mirror" { 2 } else { 4 };
+                let on = matches!(raw.trim(), "true" | "1" | "on" | "はい");
+                let slot = e
+                    .data
+                    .pointer_mut("/Text/generation_flags")
+                    .ok_or_else(|| CommandError::Failed("TEXT ではありません".into()))?;
+                let cur = slot.as_i64().unwrap_or(0);
+                *slot = json!(if on { cur | bit } else { cur & !bit });
+            }
             k if k.starts_with('/') => {
                 set_data(&mut e, k, &raw).map_err(CommandError::Failed)?;
                 cadent::build(&e, ms).map_err(CommandError::Failed)?;
@@ -375,8 +386,145 @@ fn translate(cx: &mut Exec) -> R {
     Ok(json!({"message": format!("{k} 図形を{}", if copy { "複写" } else { "移動" }), "select": made}))
 }
 
+/// 文字の図形を新しく作る(`io.cad.text`)。`x`・`y` は平面図の座標(m)、`height` は図面の単位
+fn text(cx: &mut Exec) -> R {
+    use acadrust::entities::{
+        AttachmentPoint as Ap, EntityType, MText, Text, TextHorizontalAlignment as Ha, TextVerticalAlignment as Va,
+    };
+    let (did, d) = cad_doc(cx)?;
+    let Some(value) = s(cx, "text") else {
+        return fail("text に文字を指定してください");
+    };
+    let (x, y) = (
+        n(cx, "x").unwrap_or(0.0) / d.unit_m,
+        n(cx, "y").unwrap_or(0.0) / d.unit_m,
+    );
+    let h = n(cx, "height").filter(|h| *h > 0.0).unwrap_or(0.25 / d.unit_m);
+    let rot = n(cx, "rotation").unwrap_or(0.0).to_radians();
+    let layer = s(cx, "layer").unwrap_or_else(|| "0".into());
+    let Some((_, l)) = cadent::layers(cx.doc(), did.0)
+        .into_iter()
+        .find(|(_, l)| l.name.eq_ignore_ascii_case(&layer))
+    else {
+        return fail(format!("レイヤ {layer} はありません"));
+    };
+    let color = cadent::parse_color(&s(cx, "color").unwrap_or_default())
+        .ok_or_else(|| CommandError::Failed("color は ByLayer・1〜255・#rrggbb です".into()))?;
+    let style = s(cx, "style").unwrap_or_else(|| "Standard".into());
+    let (ha, va) = (
+        s(cx, "halign").unwrap_or_else(|| "Left".into()),
+        s(cx, "valign").unwrap_or_else(|| "Baseline".into()),
+    );
+    let width = n(cx, "width").unwrap_or(0.0).max(0.0);
+    let multi = value.contains('\n') || value.contains("\\P") || width > 0.0;
+    let pos = Vector3::new(x, y, 0.0);
+    let handle = cx
+        .doc()
+        .query::<&CadEntity>()
+        .iter()
+        .map(|e| e.handle)
+        .max()
+        .unwrap_or(0)
+        + 1;
+    let mut e = if multi {
+        let mut m = MText::with_value(value.replace("\r\n", "\n").replace('\n', "\\P"), pos).with_height(h);
+        m.rotation = rot;
+        m.rectangle_width = width;
+        m.style = style;
+        if let Some(sp) = n(cx, "line_spacing") {
+            m.line_spacing_factor = sp;
+        }
+        let col = ["Left", "Center", "Right"].iter().position(|c| *c == ha).unwrap_or(0);
+        let row = match va.as_str() {
+            "Middle" => 1,
+            "Bottom" => 2,
+            _ => 0,
+        };
+        let all = [
+            Ap::TopLeft,
+            Ap::TopCenter,
+            Ap::TopRight,
+            Ap::MiddleLeft,
+            Ap::MiddleCenter,
+            Ap::MiddleRight,
+            Ap::BottomLeft,
+            Ap::BottomCenter,
+            Ap::BottomRight,
+        ];
+        m.attachment_point = all[row * 3 + col];
+        EntityType::MText(Box::new(m))
+    } else {
+        let mut t = Text::with_value(value, pos).with_height(h).with_rotation(rot);
+        t.style = style;
+        t.width_factor = n(cx, "width_factor").filter(|v| *v > 0.0).unwrap_or(1.0);
+        t.oblique_angle = n(cx, "oblique").unwrap_or(0.0).to_radians();
+        t.horizontal_alignment = match ha.as_str() {
+            "Center" => Ha::Center,
+            "Right" => Ha::Right,
+            _ => Ha::Left,
+        };
+        t.vertical_alignment = match va.as_str() {
+            "Bottom" => Va::Bottom,
+            "Middle" => Va::Middle,
+            "Top" => Va::Top,
+            _ => Va::Baseline,
+        };
+        if t.horizontal_alignment != Ha::Left || t.vertical_alignment != Va::Baseline {
+            t.alignment_point = Some(pos);
+        }
+        EntityType::Text(t)
+    };
+    let c = e.common_mut();
+    c.layer = l.name.clone();
+    c.color = color;
+    c.handle = acadrust::Handle::new(handle);
+    let Some(ce) = cadent::split(did.0, &e) else {
+        return fail("文字を作れませんでした");
+    };
+    let id = cx.create(None, &format!("{} {:X}", ce.kind, ce.handle), "CAD 図形", None)?;
+    cx.set(id, ce)?;
+    Ok(
+        json!({"message": format!("{}を置きました", if multi { "複数行の文字" } else { "文字" }), "id": id.0, "select": [id.0]}),
+    )
+}
+
+/// 文字スタイルの値を書き換える(`io.cad.style`)
+fn style(cx: &mut Exec) -> R {
+    let (did, mut d) = cad_doc(cx)?;
+    let Some(name) = s(cx, "name") else {
+        return fail("name に文字スタイルの名前を指定してください");
+    };
+    let mut v: Value = serde_json::from_str(&d.base).map_err(|e| CommandError::Failed(e.to_string()))?;
+    let Some(Value::Object(m)) = v.pointer_mut("/text_styles/entries") else {
+        return fail("文字スタイルがありません");
+    };
+    let Some(e) = m
+        .values_mut()
+        .find(|e| e["name"].as_str().is_some_and(|x| x.eq_ignore_ascii_case(&name)))
+    else {
+        return fail(format!("文字スタイル {name} はありません"));
+    };
+    if let Some(f) = s(cx, "font") {
+        e["true_type_font"] = json!(f);
+    }
+    if let Some(h) = n(cx, "height") {
+        e["height"] = json!(h.max(0.0));
+    }
+    if let Some(w) = n(cx, "width_factor").filter(|w| *w > 0.0) {
+        e["width_factor"] = json!(w);
+    }
+    if let Some(o) = n(cx, "oblique") {
+        e["oblique_angle"] = json!(o.to_radians());
+    }
+    d.base = serde_json::to_string(&v).map_err(|e| CommandError::Failed(e.to_string()))?;
+    cx.set(did, d)?;
+    Ok(json!({"message": format!("文字スタイル {name} を更新")}))
+}
+
 pub fn call(command: &str, cx: &mut Exec<'_>) -> R {
     match command {
+        "io.cad.text" => text(cx),
+        "io.cad.style" => style(cx),
         "io.cad.open" => open(cx),
         "io.cad.save" => save(cx),
         "io.cad.layer" => layer(cx),

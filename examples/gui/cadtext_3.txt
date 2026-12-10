@@ -1,0 +1,4 @@
+# 3D の水平面(高さ 3 m)に置く。文字も平面の向きで 3D に出る
+cmd arch.wall {"x0":0,"y0":0,"x1":40,"y1":0,"snap":false}
+cmd arch.wall {"x0":40,"y0":0,"x1":40,"y1":30,"snap":false}
+cmd io.cad.plane {"op":"horizontal","z":3.0}

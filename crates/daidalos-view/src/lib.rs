@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 pub use camera::{Camera, Frustum, Preset};
 pub use colormap::{ColorScale, Palette};
-pub use drawing::{Anchor, Drawing, Item, Shape};
+pub use drawing::{Anchor, Drawing, Item, Shape, TextTf};
 
 /// 表示スタイル(キー 1〜5)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +85,22 @@ pub struct ViewState {
     pub lines3d: Vec<Line3>,
     /// 3D の平面に置いた CAD 図形の線(`io.cad.plane`)。変形図の `lines3d` とは別に持つ。保存しない
     pub cad3d: Vec<Line3>,
+    /// 3D の平面に置いた CAD の文字。平面の向きに沿って描く。保存しない
+    pub text3d: Vec<Text3>,
+}
+
+/// 3D に描く文字 1 つ。`u` は文字の進む向き、`v` は文字の上向き(どちらも単位ベクトル)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Text3 {
+    pub at: [f64; 3],
+    pub u: [f64; 3],
+    pub v: [f64; 3],
+    /// 文字の高さ(m)
+    pub size: f64,
+    pub text: String,
+    pub anchor: Anchor,
+    pub color: [f32; 4],
+    pub tf: TextTf,
 }
 
 /// 3D の日照表示。向きは東・北・上の単位ベクトル
