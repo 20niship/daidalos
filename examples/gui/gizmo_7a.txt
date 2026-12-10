@@ -1,0 +1,9 @@
+# 配管 B を 3D で選び、ギズモで垂直に動かす(ドラッグ中は追加される管とエルボのゴースト)
+new empty
+cmd mep.pipe {"start":"0,0,3","end":"3,0,3","system":"給水","diameter":50,"name":"A"}
+cmd mep.pipe {"start":"3,0,3","end":"6,0,3","system":"給水","diameter":50,"name":"B"}
+cmd mep.pipe {"start":"6,0,3","end":"6,4,3","system":"給水","diameter":50,"name":"C"}
+cmd mep.pipe {"start":"3,0,3","end":"3,3,3","system":"給水","diameter":32,"name":"T"}
+cmd mep.fittings
+cam 3 2 3 -60 28 13
+select B
