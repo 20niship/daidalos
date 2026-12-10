@@ -1,0 +1,6 @@
+# 通り芯の連動(1/3): サンプル住宅を開き、既存の壁・柱・梁を通り芯に結びつけ、X1-X2 の寸法を置いて X2 を選ぶ
+cmd core.sample {"id": "house"}
+cmd arch.grid.bind {"tol": 10}
+cmd arch.grid.dim {"a": "X1", "b": "X2", "at": 0.8}
+cmd arch.grid.dim {"a": "X2", "b": "X3", "at": 0.8}
+select X2

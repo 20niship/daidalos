@@ -14,7 +14,15 @@ use crate::room;
 use crate::snap::snap;
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 35] = [
+pub const COMMANDS: [&str; 43] = [
+    "arch.grid.move",
+    "arch.grid.rotate",
+    "arch.grid.bind",
+    "arch.grid.dim",
+    "arch.grid.dimedit",
+    "arch.grid.spacing",
+    "arch.room.move",
+    "arch.room.edge",
     "arch.fschedule",
     "arch.text",
     "arch.tag",
@@ -61,7 +69,7 @@ fn fail<T>(msg: impl Into<String>) -> Result<T, CommandError> {
 
 pub struct Arch {
     /// 画面で選択している要素(コマンドの引数に選択はないので共有する)
-    selection: Arc<Mutex<Vec<ElementId>>>,
+    pub(crate) selection: Arc<Mutex<Vec<ElementId>>>,
 }
 
 impl Arch {
@@ -69,7 +77,7 @@ impl Arch {
         Self { selection }
     }
 
-    fn selected(&self, doc: &Document, kind: Kind) -> Vec<ElementId> {
+    pub(crate) fn selected(&self, doc: &Document, kind: Kind) -> Vec<ElementId> {
         let s = self.selection.lock().expect("lock");
         s.iter()
             .copied()
@@ -78,11 +86,11 @@ impl Arch {
     }
 }
 
-fn num(cx: &Exec, k: &str) -> Option<f64> {
+pub(crate) fn num(cx: &Exec, k: &str) -> Option<f64> {
     cx.args().get(k).and_then(Value::as_f64)
 }
 
-fn text(cx: &Exec, k: &str) -> Option<String> {
+pub(crate) fn text(cx: &Exec, k: &str) -> Option<String> {
     cx.args()
         .get(k)
         .and_then(Value::as_str)
@@ -90,7 +98,7 @@ fn text(cx: &Exec, k: &str) -> Option<String> {
         .map(String::from)
 }
 
-fn flag(cx: &Exec, k: &str, default: bool) -> bool {
+pub(crate) fn flag(cx: &Exec, k: &str, default: bool) -> bool {
     cx.args().get(k).and_then(Value::as_bool).unwrap_or(default)
 }
 
@@ -149,7 +157,7 @@ pub fn walls_on(doc: &Document, level: Option<ElementId>) -> Vec<(ElementId, Wal
 }
 
 /// 点が多角形の内側か
-fn inside(poly: &[P], p: P) -> bool {
+pub(crate) fn inside(poly: &[P], p: P) -> bool {
     let mut c = false;
     for i in 0..poly.len() {
         let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
@@ -216,6 +224,14 @@ impl Handler for Arch {
             "arch.rebar" => crate::rebar::command(cx),
             "arch.level" => self.level(cx),
             "arch.grid" => self.grid(cx),
+            "arch.grid.move" => self.grid_move(cx),
+            "arch.grid.rotate" => self.grid_rotate(cx),
+            "arch.grid.bind" => self.grid_bind(cx),
+            "arch.grid.dim" => self.grid_dim(cx),
+            "arch.grid.dimedit" => self.grid_dimedit(cx),
+            "arch.grid.spacing" => self.grid_spacing(cx),
+            "arch.room.move" => self.room_move(cx),
+            "arch.room.edge" => self.room_edge(cx),
             "arch.stair" => self.stair(cx),
             "arch.wall" => self.wall(cx),
             "arch.slab" => self.slab(cx),
@@ -309,6 +325,19 @@ impl Arch {
         let id = cx.create(Some(Kind::Wall), &name, &cat, Some(lv))?;
         cx.set(id, w)?;
         cx.set(id, TypeRef(tid))?;
+        if snap_on {
+            let gs = crate::grid::grids(cx.doc());
+            let pins = crate::grid::GridPins {
+                start: crate::grid::pins_at(&gs, start, 1e-6),
+                end: crate::grid::pins_at(&gs, end, 1e-6),
+            };
+            if !(pins.start.is_empty() && pins.end.is_empty()) {
+                let mut refs = pins.start.clone();
+                refs.extend(pins.end.iter().filter(|g| !pins.start.contains(g)));
+                cx.set(id, daidalos_core::components::GridRef(refs))?;
+                cx.set(id, pins)?;
+            }
+        }
         msg(
             format!(
                 "{name} を作成({:.2} m、厚 {:.0} mm、{tname})",

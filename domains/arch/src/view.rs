@@ -243,6 +243,23 @@ pub fn plan_items(doc: &Document, scale: f64, elevation: f64) -> (Vec<Item>, Vec
     for (id, d) in doc.query::<(&ElementId, &crate::dim::DimDef)>().iter() {
         dim_items(&mut over, doc, *id, d, mm);
     }
+    for (id, g) in doc.query::<(&ElementId, &crate::grid::GridDim)>().iter() {
+        if let Some((a, b, _)) = g.points(doc) {
+            let d = crate::dim::DimDef {
+                kind: "aligned".into(),
+                pts: vec![a, b],
+                hosts: vec![-1; 2],
+                ends: vec![0; 2],
+                offset: 0.0,
+                lock: false,
+                eq: false,
+                value: 0.0,
+                style: "mm".into(),
+                prefix: String::new(),
+            };
+            dim_items(&mut over, doc, *id, &d, mm);
+        }
+    }
     for (id, n) in doc.query::<(&ElementId, &crate::note::NoteDef)>().iter() {
         let t = crate::note::label(doc, n);
         if n.leader != n.at {
