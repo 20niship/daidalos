@@ -68,7 +68,7 @@ fn 全コマンドが未実装でもパニックでもない() {
             || id.starts_with("core.open")
             || matches!(id.as_str(), "core.new" | "core.delete")
             // シェルのダイアログを開くだけのコマンド(処理は io.link など)
-            || matches!(id.as_str(), "io.import" | "io.export" | "io.links" | "io.issues" | "io.clash" | "io.diff" | "io.diff.end" | "io.diff.csv" | "io.diff.report" | "io.publish" | "io.measure")
+            || matches!(id.as_str(), "io.import" | "io.export" | "io.links" | "io.issues" | "io.clash" | "io.diff" | "io.diff.end" | "io.diff.csv" | "io.diff.report" | "io.publish" | "io.measure" | "io.cad.layers")
         {
             continue;
         }
