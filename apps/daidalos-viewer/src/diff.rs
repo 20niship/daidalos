@@ -97,6 +97,8 @@ pub struct DiffSession {
     /// 全フロアの平面図を並べて比較する
     pub floors: bool,
     fit_rev: u64,
+    /// 矢印・距離を描くレベル名(平面図の生成中だけ)
+    level_filter: Option<String>,
     /// 旧版のゴーストの濃さ
     pub alpha: f32,
     /// スワイプの境界(0〜1)
@@ -420,6 +422,11 @@ pub fn compose_with(
     // 移動の矢印と距離
     if s.vis[2] && arrows {
         for m in &d.moved {
+            if let Some(l) = &s.level_filter
+                && d.elem_b(m.pair.b).is_some_and(|e| &e.level != l)
+            {
+                continue;
+            }
             let sel = is_sel(m.pair.b);
             let c = if sel { [0.05, 0.25, 0.85, 1.0] } else { alpha(BLUE, 0.9) };
             if m.dist > 0.0 {
@@ -509,6 +516,7 @@ impl App {
             show_unchanged: true,
             floors: false,
             fit_rev: 0,
+            level_filter: None,
             alpha: 0.35,
             swipe: 0.5,
             rev: 1,
@@ -847,7 +855,9 @@ impl App {
                     0.0,
                 );
                 let olds = old_plans(s, &self.doc, &self.workspace, &self.view, elev);
+                s.level_filter = Some(name.clone());
                 let mut c = compose_plan(s, &n, &olds, &sel, mm);
+                s.level_filter = None;
                 let (lo, hi) = c.bounds();
                 let w = (hi[0] - lo[0]).max(1.0);
                 translate(&mut c, x - lo[0]);
@@ -865,7 +875,10 @@ impl App {
         } else {
             let olds = old_plans(s, &self.doc, &self.workspace, &self.view, self.plan_level);
             // 断面図では、平面の座標の矢印は意味がないので描かない
-            compose_with(s, &new, &olds, &sel, mm, cut.is_none())
+            s.level_filter = level_name(&self.doc, self.plan_level);
+            let r = compose_with(s, &new, &olds, &sel, mm, cut.is_none());
+            s.level_filter = None;
+            r
         };
         if s.floors && cut.is_none() && s.fit_rev != s.rev {
             s.fit_rev = s.rev;
@@ -921,7 +934,9 @@ impl App {
             ));
         }
         let mode = std::mem::replace(&mut s.mode, DiffMode::Diff);
+        s.level_filter = name.clone();
         let d = compose_plan(s, &n, &olds, &[], scale / 1000.0);
+        s.level_filter = None;
         s.mode = mode;
         Some(d)
     }
@@ -980,7 +995,9 @@ impl App {
                     0.0,
                 ));
             }
+            s.level_filter = Some(name.clone());
             let d = compose_plan(s, &n, &olds, &[], mm);
+            s.level_filter = None;
             out.push((format!("{name} 平面図の差分"), d.to_svg(scale)));
         }
         for (label, dir) in [

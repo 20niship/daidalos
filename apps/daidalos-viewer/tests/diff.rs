@@ -255,6 +255,7 @@ fn 差分レポートは件数と統計と図を持つ() {
     app.open_project(&v2).expect("新版");
     let old = App::diff_open_old(&v1).expect("旧版");
     app.diff_start(vec![old], "house_v1.dai", Default::default());
+    app.workspace = "arch".into();
     let figs = app.diff_figures();
     assert!(
         figs.iter().any(|f| f.0.contains("1FL 平面図")),

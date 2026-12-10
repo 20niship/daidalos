@@ -287,5 +287,6 @@ fn 大規模でも数秒以内() {
     let t = std::time::Instant::now();
     let d = run(&a, &b, &DiffOpts::default());
     assert_eq!(d.moved.len(), 30_000);
-    assert!(t.elapsed().as_secs_f64() < 15.0, "{:?}", t.elapsed());
+    eprintln!("30000 要素の比較: {:?}", t.elapsed());
+    assert!(t.elapsed().as_secs_f64() < 5.0, "{:?}", t.elapsed());
 }
