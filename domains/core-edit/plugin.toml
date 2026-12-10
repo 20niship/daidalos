@@ -513,6 +513,18 @@ name = "off"
 type = "boolean"
 title = "断面を外す"
 
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "保存するビューの名前"
+
+[[contributes.commands.args]]
+name = "export"
+type = "string"
+format = "path-save"
+title = "2D の断面図を書き出す"
+description = "書き出し先。拡張子 .dxf・.svg・.pdf で形式を選ぶ"
+
 [[contributes.commands]]
 id = "core.save"
 title = "保存"

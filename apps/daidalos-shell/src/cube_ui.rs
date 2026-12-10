@@ -52,6 +52,9 @@ impl Shell {
         let (Some(b), Some(r)) = (self.app.view.section, self.app.rects().0) else {
             return vec![];
         };
+        if self.app.cut_mode().is_some() {
+            return vec![];
+        }
         face_centers(&b)
             .iter()
             .enumerate()
@@ -128,6 +131,9 @@ impl Shell {
         let (Some(b), Some(r)) = (self.app.view.section, self.app.rects().0) else {
             return;
         };
+        if self.app.cut_mode().is_some() {
+            return;
+        }
         let ppp = ui.ctx().pixels_per_point();
         let cam = &self.app.view.camera;
         let q = |p: [f64; 3]| {

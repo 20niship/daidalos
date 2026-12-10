@@ -89,3 +89,13 @@ Tab で候補を切り替える(`snap_cycle`)。記号の描画は `snap_marker`
 
 - 宣言ツールは点の列だけ(要素を拾う・数値入力の型は Rust 側)。一時寸法の宣言は「2 点間の距離」だけ
 - 拘束(寸法ロック・EQ)、ワークプレーン、レベルの立面作成
+
+## 動的な断面(ライブカット)
+
+`apps/daidalos-viewer/src/livecut.rs`(状態と `core.cut`)・`domains/arch/src/cutview.rs`(2D の断面図と 3D の切り箱)・`apps/daidalos-shell/src/cut_ui.rs`(グリップ・矢印キー・プロパティ欄)。
+
+- 断面線は `arch.sectionview`(2 点のツール。3D でも平面図でもクリックできる。オプション `depth`・`flip`・`onface` = 壁・通り芯の面で切る)。引くと、3D(左)と 2D の断面図(右)が横に並ぶ。
+- 状態は `App.section_cut`(切断線)と `view.ext.cut`(奥行き・反転・水平か)。保存したビュー(`ViewKind::Section` + `ViewDef.ext.cut`)を開くと同じ状態に戻り、`live_view` が対応するビュー。
+- `core.cut`: `mode` = vertical / horizontal、`x0 y0 x1 y1`、`z`、`along`(壁・通り芯の名前)、`depth`、`flip`、`move`(切断線の左法線方向・水平断面は高さ)、`save`・`name`、`export`(.dxf・.svg・.pdf)、`off`。
+- 動かすたびに 3D の切り箱(`view.section`)を作り直し、2D は `cut_tick` が間引いて作り直す(ドラッグ中は 40 ms に 1 回・下書き)。確定(`cut_commit`)で精密な図にし、保存済みのビューがあれば切断位置を書き戻す(1 Undo)。
+- 複数の断面は、ビューとして保存して切り替える(プロジェクトブラウザのビュー一覧)。

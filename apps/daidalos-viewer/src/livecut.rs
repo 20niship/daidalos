@@ -87,7 +87,13 @@ impl App {
         self.cut_drag = false;
         if let Some((a, b)) = self.section_cut {
             let ext = self.view.ext.cut.unwrap_or_default();
-            self.cut_start(CutMode::Vertical(a, b), SectionExt { horizontal: false, ..ext });
+            self.cut_start(
+                CutMode::Vertical(a, b),
+                SectionExt {
+                    horizontal: false,
+                    ..ext
+                },
+            );
         }
     }
 
@@ -145,6 +151,16 @@ impl App {
             return;
         };
         let c = self.cut_ext();
+        let saved = daidalos_view::views(&self.doc)
+            .into_iter()
+            .find(|v| v.0 == id)
+            .map(|v| v.2);
+        let same = saved.is_some_and(|d| {
+            d.kind == ViewKind::Section { a, b } && d.ext.cut.map(|x| (x.depth, x.flip)) == Some((c.depth, c.flip))
+        });
+        if same {
+            return;
+        }
         self.command_args(
             "arch.sectionview",
             json!({"x0": a[0], "y0": a[1], "x1": b[0], "y1": b[1], "depth": c.depth, "flip": c.flip, "name": name}),
@@ -155,7 +171,11 @@ impl App {
     pub(crate) fn cut_from_command(&mut self, args: &Value) {
         let n = |k: &str| args.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         let ext = SectionExt {
-            depth: args.get("depth").and_then(Value::as_f64).unwrap_or(self.cut_ext().depth).max(0.01),
+            depth: args
+                .get("depth")
+                .and_then(Value::as_f64)
+                .unwrap_or(self.cut_ext().depth)
+                .max(0.01),
             flip: args.get("flip").and_then(Value::as_bool).unwrap_or(false),
             horizontal: false,
         };
@@ -172,6 +192,8 @@ impl App {
             })
             .map(|v| v.0);
         self.cut_start(CutMode::Vertical(a, b), ext);
+        // 断面線は 1 本ずつ引く(続けて引くときはもう一度ツールを呼ぶ)
+        self.tool = None;
     }
 
     /// 近くの壁・通り芯の線(始点・終点・クリック側へ寄せた面の線)。壁なら厚みの半分だけクリック側に寄せる
@@ -181,12 +203,17 @@ impl App {
             let l2 = (dx * dx + dy * dy).max(1e-12);
             let t = (((w[0] - a[0]) * dx + (w[1] - a[1]) * dy) / l2).clamp(0.0, 1.0);
             let q = [a[0] + dx * t, a[1] + dy * t];
-            ((w[0] - q[0]).hypot(w[1] - q[1]), (dx * (w[1] - a[1]) - dy * (w[0] - a[0])).signum())
+            (
+                (w[0] - q[0]).hypot(w[1] - q[1]),
+                (dx * (w[1] - a[1]) - dy * (w[0] - a[0])).signum(),
+            )
         };
         let walls = daidalos_arch::walls(&self.doc)
             .into_iter()
             .map(|x| (x.1.start, x.1.end, x.1.thickness / 2.0));
-        let grids = daidalos_arch::grid_lines(&self.doc).into_iter().map(|g| (g.0, g.1, 0.0));
+        let grids = daidalos_arch::grid_lines(&self.doc)
+            .into_iter()
+            .map(|g| (g.0, g.1, 0.0));
         walls
             .chain(grids)
             .map(|(a, b, h)| (near(a, b), a, b, h))
@@ -217,7 +244,10 @@ impl App {
         let along = args.get("along").and_then(Value::as_str).and_then(|nm| {
             let id = self.element(nm)?;
             let w = self.doc.get::<daidalos_arch::WallDef>(id).map(|w| (w.start, w.end));
-            let g = self.doc.get::<daidalos_core::components::GridLine>(id).map(|g| (g.start, g.end));
+            let g = self
+                .doc
+                .get::<daidalos_core::components::GridLine>(id)
+                .map(|g| (g.start, g.end));
             w.or(g)
         });
         let two = |a: &str, b: &str| Some([num(a)?, num(b)?]);
@@ -238,7 +268,17 @@ impl App {
             return;
         }
         if args.get("save").and_then(Value::as_bool) == Some(true) {
-            self.cut_save();
+            self.cut_save_as(args.get("name").and_then(Value::as_str));
+        }
+        if let Some(path) = args.get("export").and_then(Value::as_str).filter(|p| !p.is_empty()) {
+            match self.cut_export(std::path::Path::new(path)) {
+                Ok(m) => self.status = m,
+                Err(e) => {
+                    self.status = e.clone();
+                    self.last_error = Some(e);
+                }
+            }
+            return;
         }
         self.status = match self.cut_mode() {
             Some(CutMode::Vertical(a, b)) => format!(
@@ -257,17 +297,24 @@ impl App {
 
     /// ライブカットをビューとして保存(なければ新規、あれば切断位置を更新)
     pub fn cut_save(&mut self) {
+        self.cut_save_as(None);
+    }
+
+    /// 名前を付けて保存(`None` は自動の名前)
+    pub fn cut_save_as(&mut self, name: Option<&str>) {
         match self.cut_mode() {
             Some(CutMode::Vertical(..)) if self.live_view.is_some() => self.cut_commit(),
             Some(CutMode::Vertical(a, b)) => {
                 let c = self.cut_ext();
-                self.command_args(
-                    "arch.sectionview",
-                    json!({"x0": a[0], "y0": a[1], "x1": b[0], "y1": b[1], "depth": c.depth, "flip": c.flip}),
-                );
+                let mut args =
+                    json!({"x0": a[0], "y0": a[1], "x1": b[0], "y1": b[1], "depth": c.depth, "flip": c.flip});
+                if let Some(n) = name {
+                    args["name"] = json!(n);
+                }
+                self.command_args("arch.sectionview", args);
             }
             Some(CutMode::Horizontal(z)) => {
-                let name = format!("水平断面 z={z:.2}");
+                let name = name.map_or_else(|| format!("水平断面 z={z:.2}"), String::from);
                 let mut def = self.view.to_def(ViewKind::Plan { elevation: z }, crate::SCALE as u32);
                 def.ext.cut = self.view.ext.cut;
                 daidalos_view::save_view(crate::dm(&mut self.doc, &mut self.plan_job), &name, def);
@@ -279,8 +326,56 @@ impl App {
 
     /// 2D の断面図(今の切断設定)。水平断面や切断なしなら `None`
     pub(crate) fn cut_sheet(&self) -> Option<daidalos_view::Drawing> {
-        let CutMode::Vertical(a, b) = self.cut_mode()? else { return None };
-        Some(cutview::cut_drawing(&self.doc, &self.geom, a, b, crate::SCALE, self.cut_opts()))
+        let CutMode::Vertical(a, b) = self.cut_mode()? else {
+            return None;
+        };
+        Some(cutview::cut_drawing(
+            &self.doc,
+            &self.geom,
+            a,
+            b,
+            crate::SCALE,
+            self.cut_opts(),
+        ))
+    }
+
+    /// 2D の断面図を書き出す。形式は拡張子(dxf・svg・pdf)で決める
+    pub fn cut_export(&mut self, path: &std::path::Path) -> Result<String, String> {
+        let drag = std::mem::replace(&mut self.cut_drag, false);
+        let d = match self.cut_mode() {
+            Some(CutMode::Vertical(..)) => self.cut_sheet(),
+            _ => self.drawing_now(),
+        }
+        .ok_or("書き出す断面がありません")?;
+        self.cut_drag = drag;
+        let bytes = match path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_lowercase)
+            .as_deref()
+        {
+            Some("dxf") => daidalos_io::dxf::drawing_to_dxf(&d, &self.doc, crate::SCALE).into_bytes(),
+            Some("svg") => d.to_svg(crate::SCALE).into_bytes(),
+            Some("pdf") => daidalos_view::pdf::drawings_to_pdf(&[("断面図".to_string(), d.clone())]),
+            _ => return Err("拡張子は .dxf・.svg・.pdf のどれかにしてください".into()),
+        };
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(format!(
+            "断面図を書き出しました: 図形 {} → {}",
+            d.items.len(),
+            path.display()
+        ))
+    }
+
+    /// テスト用: シーンを作ってカメラを合わせる(画面なしで 3D のクリックを試すため)
+    pub fn ensure_scene_for_test(&mut self) {
+        self.scene = daidalos_render::Scene::build(&self.doc);
+        self.scene_dirty = false;
+        let asp = self.rects().0.map_or(1.6, |r| r.w as f64 / r.h as f64);
+        self.view.camera.fit(&self.scene.bounds, asp);
     }
 
     /// 今の 2D の図面を(必要なら作り直して)取り出す。テスト・書き出し用
@@ -292,7 +387,9 @@ impl App {
 
     /// 3D に重ねる切断線の描画用: (始点, 終点, 見る向きの法線)
     pub fn cut_overlay_geom(&self) -> Option<([f64; 2], [f64; 2], [f64; 2])> {
-        let CutMode::Vertical(a, b) = self.cut_mode()? else { return None };
+        let CutMode::Vertical(a, b) = self.cut_mode()? else {
+            return None;
+        };
         let (o, e, n, len) = cutview::frame(a, b, self.cut_ext().flip);
         Some((o, [o[0] + e[0] * len, o[1] + e[1] * len], n))
     }

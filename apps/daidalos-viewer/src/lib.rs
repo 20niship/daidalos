@@ -623,6 +623,19 @@ impl App {
         match self.layout {
             Layout::ThreeD => (Some(r(0.0, h)), None),
             Layout::Plan => (None, Some(r(0.0, h))),
+            // 断面を切っている間は、3D(左)と断面図(右)を横に並べる
+            Layout::Split if self.cut_mode().is_some() => {
+                let x = (w * 0.45).round();
+                (
+                    Some(Rect {
+                        x: 0.0,
+                        y: 0.0,
+                        w: x,
+                        h,
+                    }),
+                    Some(Rect { x, y: 0.0, w: w - x, h }),
+                )
+            }
             Layout::Split => (Some(r(0.0, (h * 0.6).round())), Some(r((h * 0.6).round(), h))),
             Layout::Frame => (None, Some(r((h * 0.6).round(), h))),
         }
@@ -640,6 +653,11 @@ impl App {
 
     fn aspect3d(&self) -> f64 {
         self.rects().0.map_or(1.6, |r| r.w as f64 / r.h as f64)
+    }
+
+    /// 3D の外接箱(断面の切り箱や UI の位置決めに使う)
+    pub fn scene_bounds(&self) -> daidalos_geom::Aabb {
+        self.scene.bounds
     }
 
     pub fn host(&self) -> &Host {
@@ -1377,12 +1395,13 @@ impl App {
         let name = s("name");
         let views = daidalos_view::views(&self.doc);
         let found = views.iter().find(|v| v.1 == name).cloned();
-        let kind = if self.layout == Layout::Plan {
-            ViewKind::Plan {
+        let kind = match (self.section_cut, self.cut_mode()) {
+            (Some((a, b)), _) => ViewKind::Section { a, b },
+            (None, Some(livecut::CutMode::Horizontal(z))) => ViewKind::Plan { elevation: z },
+            _ if self.layout == Layout::Plan => ViewKind::Plan {
                 elevation: self.plan_level,
-            }
-        } else {
-            ViewKind::ThreeD
+            },
+            _ => ViewKind::ThreeD,
         };
         // 空のモデルでは視点が NaN になり、保存(JSON)できない
         let finite = serde_json::to_value(self.view.to_def(kind, SCALE as u32))

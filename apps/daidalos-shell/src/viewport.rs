@@ -41,7 +41,10 @@ impl Shell {
         let layout = self.app.layout;
         let plan_level = self.app.plan_level;
         if let Some(t) = self.tabs.get_mut(self.tab) {
-            let kind = crate::views_ui::kind_for(&t.def.kind, layout, plan_level);
+            let kind = match self.app.section_cut {
+                Some((a, b)) if matches!(t.def.kind, ViewKind::Section { .. }) => ViewKind::Section { a, b },
+                _ => crate::views_ui::kind_for(&t.def.kind, layout, plan_level),
+            };
             let def = self.app.view.to_def(kind, SCALE as u32);
             t.def = def;
             t.layout = layout;
@@ -64,6 +67,9 @@ impl Shell {
             ViewKind::Section { a, b } => Some((a, b)),
             _ => None,
         };
+        if self.app.section_cut.is_some() {
+            self.app.cut_resume(self.tabs[i].vid);
+        }
         self.app.plan = None;
         if self.app.custom_sheet.take().is_some() || self.tabs[i].sheet.is_some() {
             self.app.sheet = None;
@@ -313,6 +319,12 @@ impl Shell {
         {
             cmd = Some("core.section");
         }
+        if flat(&mut cui, t, "断面線", self.app.cut_mode().is_some())
+            .on_hover_text("断面線を引く(3D・平面図で 2 点をクリック。3D と 2D の断面図を並べて表示)")
+            .clicked()
+        {
+            cmd = Some("arch.sectionview");
+        }
         if flat(&mut cui, t, "一時非表示", false)
             .on_hover_text("選択を隠す")
             .clicked()
@@ -356,6 +368,7 @@ impl Shell {
         let rel_y = |p: Pos2| ((p.y - rect.min.y) * ppp) as f64;
 
         let keys_ok = !ui.ctx().egui_wants_keyboard_input() && self.palette.is_none();
+        self.cut_keys(ui, keys_ok);
         let events = ui.ctx().input(|i| i.events.clone());
         let hover = resp.hover_pos();
         for e in events {
@@ -409,7 +422,7 @@ impl Shell {
                     self.repeat_last();
                     continue;
                 }
-                if self.section_event(&i) {
+                if self.cut_event(&i) || self.section_event(&i) {
                     continue;
                 }
                 if let Input::Down(Button::Left, x, y) = i
@@ -492,9 +505,15 @@ impl Shell {
         }
         self.cube_enforce();
         self.section_overlay(ui, rect);
+        self.cut_overlay(ui, rect);
         self.measure_overlay(ui, rect);
         self.vertical_tools(ui, t, rect);
-        self.nav_cube(ui, t, rect);
+        // 断面を並べているときは、ビューキューブを 3D 側の右上に置く
+        let nav = match (self.app.cut_mode(), self.app.rects().0) {
+            (Some(_), Some(r3)) => Rect::from_min_size(rect.min, vec2(r3.w / ppp, rect.height())),
+            _ => rect,
+        };
+        self.nav_cube(ui, t, nav);
     }
 
     /// カーソル(物理ピクセル)の指す位置(m)。3D は地面(z = 0)、平面図は縮尺から戻す

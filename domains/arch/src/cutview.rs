@@ -185,7 +185,13 @@ pub fn cut_drawing(doc: &Document, geom: &Geom, a: P, b: P, scale: f64, opts: Cu
             format!("{:+.0}", z * 1000.0)
         };
         if !opts.draft {
-            d.text(INK, [len + 0.5 + 1.0 * mm, *z], 2.6 * mm, &format!("{name}  {t}"), Anchor::Left);
+            d.text(
+                INK,
+                [len + 0.5 + 1.0 * mm, *z],
+                2.6 * mm,
+                &format!("{name}  {t}"),
+                Anchor::Left,
+            );
         }
     }
     if !opts.draft {
@@ -224,6 +230,12 @@ pub fn cut_drawing(doc: &Document, geom: &Geom, a: P, b: P, scale: f64, opts: Cu
         d.text(INK, [s, zhi + 28.0 * mm], 3.2 * mm, t, Anchor::Center);
     }
     d.text(INK, [0.0, zlo - 22.0 * mm], 5.0 * mm, "断面図 A-A'", Anchor::Left);
-    d.text(INK, [0.0, zlo - 27.0 * mm], 3.0 * mm, &format!("S = 1 : {scale}"), Anchor::Left);
+    d.text(
+        INK,
+        [0.0, zlo - 27.0 * mm],
+        3.0 * mm,
+        &format!("S = 1 : {scale}"),
+        Anchor::Left,
+    );
     d
 }
