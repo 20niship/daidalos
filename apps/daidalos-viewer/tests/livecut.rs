@@ -247,3 +247,17 @@ fn 断面線は_3d_のビューをクリックして引ける() {
     let (r3, r2) = a.rects();
     assert!(r3.unwrap().x < r2.unwrap().x);
 }
+
+#[test]
+fn 壁の面をクリックしてその面で切る() {
+    let mut a = building();
+    a.command_args("arch.sectionview", json!({}));
+    a.tool_opts.insert("onface".into(), json!(true));
+    // 壁(y = 3、厚さ 0.2)の北側(y = 3.3)をクリックすると、北面(y = 3.1)が切断線になる
+    a.run_line("wclick 4 3.3").unwrap();
+    let Some(CutMode::Vertical(p, q)) = a.cut_mode() else {
+        panic!("{}", a.status)
+    };
+    assert!((p[1] - 3.1).abs() < 1e-6 && (q[1] - 3.1).abs() < 1e-6, "{p:?} {q:?}");
+    assert!(a.cut_ext().flip, "クリックした側から壁を見る向き");
+}
