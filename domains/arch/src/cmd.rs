@@ -928,7 +928,14 @@ impl Arch {
             scale: num(cx, "scale").unwrap_or(100.0) as u32,
             hidden_levels: vec![],
             hidden_systems: vec![],
-            ext: Default::default(),
+            ext: daidalos_view::ViewExt {
+                cut: section.then(|| daidalos_view::SectionExt {
+                    depth: num(cx, "depth").unwrap_or(6.0).max(0.01),
+                    flip: flag(cx, "flip", false),
+                    horizontal: false,
+                }),
+                ..Default::default()
+            },
         };
         let msg_ = format!("{name} を作成(1 : {})", def.scale);
         let id = match daidalos_view::views(cx.doc()).into_iter().find(|v| v.1 == name) {

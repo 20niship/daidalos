@@ -784,6 +784,7 @@ impl Shell {
                 .auto_shrink([false, false])
                 .show(&mut body_ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                    self.cut_properties(ui, t);
                     match &model {
                         None => {
                             self.view_properties(ui, t);
