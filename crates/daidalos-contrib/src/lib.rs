@@ -5,11 +5,13 @@
 //! 実際の WASM / Python / Rhai のローダは M6・M7。ここには [`Loader`] の口と、ローダがないときの
 //! 「未実装」を返す実装だけがある。
 
+mod handlers;
 mod manifest;
 
+pub use handlers::{Op, expander_for, resolve as resolve_handler};
 pub use manifest::{
-    CommandDef, Contributes, InspectorDef, KeyDef, Manifest, ManifestError, MenuDef, PanelDef, WorkflowDef,
-    WorkflowStep, WorkspaceDef,
+    CommandDef, Contributes, InspectorDef, KeyDef, Manifest, ManifestError, MenuDef, MoveHandlerDef, PanelDef,
+    SelectExpanderDef, WorkflowDef, WorkflowStep, WorkspaceDef,
 };
 
 use std::collections::{BTreeMap, HashMap};
@@ -444,6 +446,18 @@ impl Host {
 
     pub fn dim_decls(&self) -> Vec<&toml::Table> {
         self.enabled().flat_map(|p| &p.manifest.contributes.temp_dims).collect()
+    }
+
+    pub fn move_handlers(&self) -> Vec<&MoveHandlerDef> {
+        self.enabled()
+            .flat_map(|p| &p.manifest.contributes.move_handlers)
+            .collect()
+    }
+
+    pub fn select_expanders(&self) -> Vec<&SelectExpanderDef> {
+        self.enabled()
+            .flat_map(|p| &p.manifest.contributes.select_expanders)
+            .collect()
     }
 
     pub fn panels(&self) -> Vec<(&str, &PanelDef)> {

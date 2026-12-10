@@ -375,6 +375,24 @@ impl Drawing {
         })
     }
 
+    /// `p` に重なる要素すべて(手前から。重複なし)。Tab で候補を切り替えるのに使う
+    pub fn pick_all(&self, p: P2, tol: f64) -> Vec<ElementId> {
+        let mut out: Vec<ElementId> = Vec::new();
+        for it in self.items.iter().rev() {
+            let Some(id) = it.id else { continue };
+            let hit = match &it.shape {
+                Shape::Line { a, b, width, .. } => dist_seg(p, *a, *b) <= tol + width / 2.0,
+                Shape::Fill { rings, .. } => inside(rings, p),
+                Shape::Circle { c, r, .. } => (p[0] - c[0]).hypot(p[1] - c[1]) <= r + tol,
+                Shape::Text { .. } => false,
+            };
+            if hit && !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        out
+    }
+
     /// SVG(1 単位 = 1 mm の紙。`scale` は縮尺の分母)
     pub fn to_svg(&self, scale: f64) -> String {
         let k = 1000.0 / scale;

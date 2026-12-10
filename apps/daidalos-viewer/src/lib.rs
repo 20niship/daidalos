@@ -4,6 +4,7 @@ pub mod decl;
 pub mod diff;
 pub mod diff_report;
 pub mod domains;
+mod gizmo;
 pub mod large;
 pub mod livecut;
 mod modify;
@@ -242,6 +243,8 @@ pub struct App {
     pub extra_decls: Vec<(&'static str, toml::Table)>,
     /// Tab で切り替えているスナップ候補の番号(カーソルが動くと 0 に戻る)
     snap_cycle: usize,
+    /// 移動・回転ギズモと選択の強調の状態
+    pub gz: gizmo::Gizmo,
 }
 
 /// コンテキストタブのボタン(グループ・ID・名前)
@@ -388,6 +391,7 @@ impl App {
             dim_providers: vec![Box::new(tempdim::ArchDims)],
             extra_decls: Vec::new(),
             snap_cycle: 0,
+            gz: gizmo::Gizmo::default(),
             marquee: None,
             tool_opts: Default::default(),
             snap_on: true,
@@ -754,6 +758,12 @@ impl App {
                 self.mouse.alt = alt;
             }
             Input::Down(b, x, y) => {
+                if b == Button::Left && self.gizmo_down([x, y]) {
+                    self.mouse.down = Some((b, [x, y]));
+                    self.mouse.last = [x, y];
+                    self.mouse.dragged = true;
+                    return;
+                }
                 if b == Button::Left && self.tool.is_none() {
                     self.grip = self.grip_hit([x, y]);
                 }
@@ -768,6 +778,12 @@ impl App {
                 let (dx, dy) = (x - self.mouse.last[0], y - self.mouse.last[1]);
                 self.mouse.last = [x, y];
                 self.tool_hover([x, y]);
+                if self.mouse.down.is_none() || self.gz.dragging() {
+                    self.gizmo_move([x, y]);
+                    if self.gz.dragging() {
+                        return;
+                    }
+                }
                 let Some((b, p0)) = self.mouse.down else { return };
                 if !self.mouse.dragged && (x - p0[0]).hypot(y - p0[1]) < 3.0 {
                     return;
@@ -806,6 +822,11 @@ impl App {
                 }
             }
             Input::Up(b, x, y) => {
+                if b == Button::Left && self.gz.dragging() {
+                    self.mouse.down = None;
+                    self.gizmo_up();
+                    return;
+                }
                 let click = self.mouse.down.is_some_and(|(d, _)| d == b) && !self.mouse.dragged;
                 self.mouse.down = None;
                 if let Some(i) = self.grip.take() {
@@ -893,7 +914,7 @@ impl App {
         } else {
             return;
         };
-        if self.mouse.shift {
+        if self.mouse.shift || self.mouse.ctrl {
             for i in ids {
                 if !self.view.selection.contains(&i) {
                     self.view.selection.push(i);
@@ -959,17 +980,20 @@ impl App {
         if self.click_dim(p) {
             return;
         }
+        if self.gizmo_double_click(p) && self.select_connected() {
+            return;
+        }
         let (_, r2) = self.rects();
         if let (Some(r), Some(d), Some(x)) = (r2, self.plan_shown(), self.sheet)
             && r.contains(p)
         {
             // 2D: 3 ピクセルの許容で図面から拾う。選択は 3D と同じ ViewState
             let id = d.pick(x.inverse(p), 3.0 / x.scale);
-            self.view.click(id, self.mouse.shift);
+            self.view.click(id, self.mouse.shift || self.mouse.ctrl);
             self.note_selection();
             return;
         }
-        self.pending_pick = Some((p, self.mouse.shift));
+        self.pending_pick = Some((p, self.mouse.shift || self.mouse.ctrl));
     }
 
     /// 1 行の操作(スクリプト・画面確認用)。`cmd <id> [JSON]`・`select <名前,...>`・`wclick <x> <y>`(平面の座標でクリック)・
@@ -1022,6 +1046,8 @@ impl App {
             }
             "new" => self.new_project(rest),
             "key" => self.key(rest),
+            // `gz mode move|rotate`・`gz space world|local`・`gz ctrl on|off`・`gz <3|2> <x|y|z|xy|yz|zx|free|rz> <dx> <dy> <dz|度> [hold]`・`gz up`
+            "gz" => self.gizmo_script(rest)?,
             // `category <名前>`: そのカテゴリの表示・非表示を切り替える
             "category" => {
                 self.view.toggle_category(rest);
@@ -1867,7 +1893,7 @@ impl App {
 
     fn key(&mut self, k: &str) {
         let shifted = |n: usize| format!("Shift {n}");
-        if self.dim_key(k) {
+        if self.dim_key(k) || self.gizmo_key(k) {
             return;
         }
         if k == "Esc"
@@ -2343,7 +2369,7 @@ impl App {
                     "core.section" => self.view.toggle_section(&self.scene.bounds),
                     _ => self.model_changed(),
                 }
-                if let Some(sel) = v.get("select").and_then(|s| s.as_array()) {
+                if let Some(sel) = v.get("select").or_else(|| v.get("ids")).and_then(|s| s.as_array()) {
                     self.view.selection = sel
                         .iter()
                         .filter_map(|i| i.as_u64().map(ElementId))
@@ -2886,6 +2912,7 @@ impl App {
             .into_iter()
             .chain(Some(self.temp_dim_items()))
             .chain(Some(self.grip_items()))
+            .chain(Some(self.gizmo_items_2d()))
             .reduce(|mut a, b| {
                 a.extend(b);
                 a
@@ -2914,7 +2941,10 @@ impl App {
                 self.status = format!("選択: {}", self.describe(id));
             }
         }
-        let overlay = self.overlay.then(|| self.overlay_drawing(r));
+        let mut overlay = self.overlay.then(|| self.overlay_drawing(r));
+        if let Some(g) = self.gizmo_overlay() {
+            overlay.get_or_insert_with(Drawing::default).items.extend(g.items);
+        }
         let f =
             Frame {
                 scene: &self.scene,

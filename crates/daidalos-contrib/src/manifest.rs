@@ -49,6 +49,10 @@ pub struct Contributes {
     pub snaps: Vec<toml::Table>,
     /// 一時寸法(`component`・`from`・`to`・`command`・`arg`)
     pub temp_dims: Vec<toml::Table>,
+    /// ギズモのドラッグ確定で呼ぶコマンドを種類ごとに差し替える(docs/tools.md)
+    pub move_handlers: Vec<MoveHandlerDef>,
+    /// 選択の連鎖(つながっているものを選ぶ)を種類ごとに宣言する(docs/tools.md)
+    pub select_expanders: Vec<SelectExpanderDef>,
     pub components: Vec<toml::Table>,
     pub rules: Vec<toml::Table>,
     pub validators: Vec<toml::Table>,
@@ -94,6 +98,40 @@ fn all_workspaces() -> Vec<String> {
 
 fn yes() -> bool {
     true
+}
+
+fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum V {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match V::deserialize(d)? {
+        V::One(s) => vec![s],
+        V::Many(v) => v,
+    })
+}
+
+/// `[[contributes.move_handlers]]`: 種類(Kind の名前か component 名)ごとの移動・回転コマンド
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MoveHandlerDef {
+    #[serde(deserialize_with = "one_or_many")]
+    pub kind: Vec<String>,
+    pub r#move: String,
+    pub rotate: Option<String>,
+}
+
+/// `[[contributes.select_expanders]]`: 種類ごとの連鎖選択コマンド(結果の `ids`)
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectExpanderDef {
+    #[serde(deserialize_with = "one_or_many")]
+    pub kind: Vec<String>,
+    pub command: String,
+    #[serde(default)]
+    pub title: String,
 }
 
 /// リボン・右クリックメニューへの配置。`at` は `ribbon/<ワークスペース>/<グループ>`

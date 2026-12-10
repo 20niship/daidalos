@@ -80,6 +80,36 @@ title = "Z 方向(m)"
 default = 0.0
 
 [[contributes.commands]]
+id = "core.place"
+title = "位置・向きを数値で設定"
+yomi = "いちむきをすうちでせってい"
+group = "修正"
+workspaces = ["*"]
+when = "selection.any()"
+dialog = false
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X(m)"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y(m)"
+
+[[contributes.commands.args]]
+name = "z"
+type = "number"
+title = "Z(m)"
+
+[[contributes.commands.args]]
+name = "rz"
+type = "number"
+title = "Z まわりの向き(度)"
+description = "反時計回りが正"
+
+[[contributes.commands]]
 id = "core.copy"
 title = "複写"
 yomi = "ふくしゃ"
@@ -911,3 +941,7 @@ dialog = false
 [[contributes.menus]]
 command = "view.closeinactive"
 at = "ribbon/*/ビュー"
+
+[[contributes.menus]]
+command = "core.place"
+at = "ribbon/*/修正"

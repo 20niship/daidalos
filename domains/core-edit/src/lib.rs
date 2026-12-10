@@ -7,7 +7,8 @@ use daidalos_core::edit::{self, Xf};
 use daidalos_core::{Document, ElementId};
 use serde_json::{Value, json};
 
-pub const COMMANDS: [&str; 8] = [
+pub const COMMANDS: [&str; 9] = [
+    "core.place",
     "core.set",
     "core.move",
     "core.copy",
@@ -78,6 +79,9 @@ fn run(command: &str, cx: &mut Exec<'_>, selection: &[ElementId]) -> Result<Valu
     if command == "core.array" {
         return array(cx, selection);
     }
+    if command == "core.place" {
+        return place(cx, selection);
+    }
     let d = [num(cx, "dx", 0.0), num(cx, "dy", 0.0), num(cx, "dz", 0.0)];
     let mut made = Vec::new();
     let msg = match command {
@@ -145,6 +149,27 @@ fn run(command: &str, cx: &mut Exec<'_>, selection: &[ElementId]) -> Result<Valu
     };
     let select = if made.is_empty() { selection.to_vec() } else { made };
     Ok(json!({"message": msg, "select": ids(&select)}))
+}
+
+/// 位置(`x`・`y`・`z` m)と向き(`rz` 度)を絶対値で置く。指定した欄だけ書き換え、`Transform` がなければ作る
+fn place(cx: &mut Exec<'_>, selection: &[ElementId]) -> Result<Value, CommandError> {
+    use daidalos_core::components::Transform;
+    let get = |k: &str| cx.args().get(k).and_then(Value::as_f64);
+    let (x, y, z, rz) = (get("x"), get("y"), get("z"), get("rz"));
+    let tx = cx.edit()?;
+    for &i in selection {
+        let mut t = tx.doc().get::<Transform>(i).copied().unwrap_or_default();
+        for (k, v) in [x, y, z].into_iter().enumerate() {
+            if let Some(v) = v {
+                t.translation[k] = v;
+            }
+        }
+        if let Some(v) = rz {
+            t.rotation_z = v.to_radians();
+        }
+        tx.set(i, t).map_err(CommandError::from)?;
+    }
+    Ok(json!({"message": format!("{} 要素の位置・向きを設定", selection.len()), "select": ids(selection)}))
 }
 
 /// 矩形・直方体の配列。個数は元を含む。`nx`・`ny`・`nz`(既定 1)と間隔 `dx`・`dy`・`dz`

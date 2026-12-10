@@ -110,3 +110,64 @@ Revit の Compare 相当。2 つの版(旧・新)の差分を、3D・2D に色�
 - 旧版の入手: 別の .dai(複数可)・今のスナップショット・Undo 履歴の N 手前(`Document::snapshot_back`)・保存済みの版(ディスク)。
 - 台本・画面確認: `examples/gui/diff_1.txt`(`diff <動詞>`)。素材は `DAIDALOS_DIFF_OUT=<dir> cargo test -p daidalos-viewer --test diff` が住宅の旧・新・フロア別の .dai を書き出す。
 - 上限: 3D のスワイプ・左右分割は未対応(2D のみ)。重量の数量は材料の密度を持たないので出さない(延長・面積・体積)。形状の数量は外接箱とメッシュ体積による近似。
+
+## ギズモ(移動・回転)と選択の強調
+
+選択した要素の基準点(外接箱の中心)に、3D・平面図・断面図でギズモが出る。実装は `crates/daidalos-view/src/gizmo.rs`(数学の純関数)と
+`apps/daidalos-viewer/src/gizmo.rs`(入力・コマンド呼び出し・描画)。台本は `examples/gui/gizmo_*.txt`(`gz` 行、下記)。
+
+- 操作: W 移動 / E 回転(mech・struct のワークスペースの E は各自のコマンド。ビュー左上のボタンで切替) / L ワールド・ローカル。
+  ドラッグ中: Ctrl 増分スナップ(0.1 m・15°)、Tab で距離・角度の数値入力(数字・`.`・`-`、Enter で確定)、Esc 取消。
+  端点・交点などの既存スナップ(F3)は XY の移動に効く。離すと 1 コマンド(連動の Tx も 1 つにまとめ、Undo 1 回)。
+- 回転は Z まわりだけ(`Transform` が `rotation_z` しか持たないため。X・Y のリングは薄く出すだけで掴めない)。
+- 強調: 選択 = 橙(太い輪郭 + 半透明の塗り)、ホバー = 水色、連鎖選択で足された要素 = 紫。Tab(ドラッグしていないとき)でカーソルに重なる候補を順に選ぶ。
+  Shift / Ctrl+クリックで追加・解除、窓・交差の矩形選択、右クリックの「同じ種類をすべて選択」。
+
+### `[[contributes.move_handlers]]`
+
+種類ごとに、ドラッグ確定で呼ぶコマンドを差し替える。無い種類は `core.move` / `core.rotate`。
+
+```toml
+[[contributes.move_handlers]]
+kind = "Pipe"            # Kind の名前か component 名。文字列でも配列でもよい
+move = "mep.move"        # 引数は core.move と同じ(dx dy dz、m)。現在の選択に対して実行する
+rotate = "mep.rotate"    # 省略可。引数は core.rotate と同じ(angle 度・cx cy は回転の中心、反時計回りが正)
+```
+
+選択が複数の種類にまたがるときは分けず 1 回だけ呼ぶ。宣言のある種類を含めば、その最初のハンドラ(選択の並び順)を使い、
+どれも無ければ `core.move`。`rotate` が無いハンドラの回転は `core.rotate`。解決は `daidalos_contrib::resolve_handler`。
+
+### ドライラン(ドラッグ中のプレビュー)
+
+コマンドを毎フレーム実行しない。ハンドラの引数に `dry_run`(boolean)が宣言されているときだけ、約 60 ms 間隔で
+同じ引数に `dry_run = true` を足して呼ぶ(宣言が無いコマンドは呼ばず、選択要素だけのゴーストに戻る。実行して壊すのを防ぐため)。
+`dry_run = true` のときコマンドは文書を変えず、次の JSON を返す:
+
+```json
+{"moved": [{"id": 12, "delta": [dx, dy, dz]}], "added": [...], "removed": [id, ...]}
+```
+
+`moved` の要素ごとの移動量でゴースト(3D は外接箱、2D は図形)を描く。`added`・`removed` は件数だけ読む(描画は未対応)。
+形が違えば無視して選択要素のゴーストにする。
+
+### `[[contributes.select_expanders]]`(連鎖選択)
+
+```toml
+[[contributes.select_expanders]]
+kind = "Pipe"
+command = "mep.select.connected"   # 現在の選択に対して実行し、結果 {"ids": [id, ...]} を新しい選択にする
+title = "つながっている配管を選択"     # 省略可
+```
+
+ダブルクリックと、右クリックの「つながっているものを選択」(宣言があり、コマンドが登録されているときだけ出る)で呼ぶ。
+コマンドが無い・失敗したときは何もしない。最初の要素は選択色、足された要素は紫で強調する。
+
+### 数値の位置・向き
+
+`core.place`(`x`・`y`・`z` m、`rz` 度。指定した欄だけ絶対値で置く)。インスペクタの「位置・向き」欄が呼ぶ。
+機械の部品(`Part`)は `mech.move` / `mech.rotate`(`Transform` を足して書く。`move_handlers` で宣言済み)。
+
+### 台本の `gz` 行(`App::run_line`)
+
+`gz mode move|rotate` / `gz space world|local` / `gz ctrl on|off` / `gz <3|2> <x|y|z|xy|yz|zx|free|rz> <dx> <dy> <dz|度> [hold]` / `gz up`。
+3 は 3D、2 は平面図・断面図。`hold` を付けるとドラッグしたまま止める(ゴーストの確認用)。

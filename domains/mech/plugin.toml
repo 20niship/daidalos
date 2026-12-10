@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:mech", "onCommand:mech.*", "onOpen:*.dpt"]
 
 [permissions]
-read = ["Kind", "Name", "Part"]
-write = ["Part"]
+read = ["Kind", "Name", "Part", "Transform"]
+write = ["Part", "Transform"]
 net = false
 fs = []
 
@@ -40,6 +40,62 @@ name = "name"
 type = "string"
 title = "部品名"
 description = ""
+
+[[contributes.commands]]
+id = "mech.move"
+title = "部品を移動"
+yomi = "ぶひんをいどう"
+group = "修正"
+workspaces = ["mech"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "dx"
+type = "number"
+title = "X 方向(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dy"
+type = "number"
+title = "Y 方向(m)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "dz"
+type = "number"
+title = "Z 方向(m)"
+default = 0.0
+
+[[contributes.commands]]
+id = "mech.rotate"
+title = "部品を回転"
+yomi = "ぶひんをかいてん"
+group = "修正"
+workspaces = ["mech"]
+dialog = false
+
+[[contributes.commands.args]]
+name = "angle"
+type = "number"
+title = "角度(度)"
+description = "反時計回りが正"
+default = 90.0
+
+[[contributes.commands.args]]
+name = "cx"
+type = "number"
+title = "中心 X"
+
+[[contributes.commands.args]]
+name = "cy"
+type = "number"
+title = "中心 Y"
+
+[[contributes.move_handlers]]
+kind = "Part"
+move = "mech.move"
+rotate = "mech.rotate"
 
 [[contributes.commands]]
 id = "mech.param"
@@ -732,3 +788,11 @@ title = "フィレット"
 [[contributes.workflows.steps]]
 command = "mech.info"
 title = "諸元"
+
+[[contributes.menus]]
+command = "mech.move"
+at = "ribbon/mech/修正"
+
+[[contributes.menus]]
+command = "mech.rotate"
+at = "ribbon/mech/修正"

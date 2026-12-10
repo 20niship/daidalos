@@ -74,6 +74,8 @@ fn selection_syncs_between_plan_and_3d() {
     assert_eq!(name(&app, 0), "NC旋盤 #1");
     let id = app.view.selection[0];
     let p = app.screen_pos(id, true).unwrap();
+    // ギズモの中央の四角が選択の色を隠すので、色の確認では出さない
+    app.gz.on = false;
     let img = image(&mut app, &mut r);
     let px = &img[((p[1] as u32 * SIZE.0 + p[0] as u32) * 4) as usize..][..4];
     // 選択色 #f0a040

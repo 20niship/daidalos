@@ -1,0 +1,5 @@
+# 機械の部品を 3D ギズモで動かす
+new empty
+cmd mech.new {"template":"bracket"}
+select BRK-1024 ブラケット
+gz mode move

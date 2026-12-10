@@ -10,8 +10,9 @@ mod view;
 
 use std::sync::Arc;
 
+use daidalos_core::components::Transform;
 use daidalos_core::{Document, ElementId};
-use daidalos_geom::Spec;
+use daidalos_geom::{Affine, MeshBuilder, Spec};
 
 pub use build::{Built, HoleInfo, SolvedSketch, Step, build};
 pub use cmd::{COMMANDS, Mech, part_of, summary};
@@ -39,8 +40,20 @@ pub fn spec(doc: &Document, id: ElementId) -> Option<Spec> {
     let part = doc.get::<Part>(id)?;
     let b = build(part);
     b.body.as_ref()?;
-    Some(Spec::Mesh {
-        key: b.key,
-        mesh: Arc::clone(&b.mesh),
-    })
+    // 位置・向き(Transform)があれば、同じメッシュを置き直す(ギズモで動かした部品)
+    match doc.get::<Transform>(id).filter(|t| **t != Transform::default()) {
+        Some(t) => {
+            let mesh = Arc::clone(&b.mesh);
+            let (s, c) = t.rotation_z.sin_cos();
+            Some(Spec::Instance {
+                key: b.key,
+                build: MeshBuilder(Arc::new(move || (*mesh).clone())),
+                transform: Affine::from_axes([c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0], t.translation),
+            })
+        }
+        None => Some(Spec::Mesh {
+            key: b.key,
+            mesh: Arc::clone(&b.mesh),
+        }),
+    }
 }

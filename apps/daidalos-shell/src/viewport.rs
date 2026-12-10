@@ -468,6 +468,8 @@ impl Shell {
         // 右クリックメニュー: 作図中は確定・取消、それ以外は選択に応じた「修正」のコマンド
         let mut picked: Option<String> = None;
         let mut key: Option<&str> = None;
+        let mut connected = false;
+        let can_conn = self.app.can_select_connected();
         let tool = self.app.tool.is_some();
         resp.context_menu(|ui| {
             if tool {
@@ -484,6 +486,13 @@ impl Shell {
                     }
                 }
                 ui.separator();
+                if can_conn && ui.button("つながっているものを選択").clicked() {
+                    connected = true;
+                    ui.close();
+                }
+                if ui.button("同じ種類をすべて選択").clicked() {
+                    picked = Some("core.select.same".into());
+                }
                 for (k, label) in [
                     ("H", "選択を隠す(H)"),
                     ("I", "選択だけを表示(I)"),
@@ -498,6 +507,9 @@ impl Shell {
                 ui.close();
             }
         });
+        if connected {
+            self.app.select_connected();
+        }
         if let Some(k) = key {
             self.app.event(Input::Key(k.into()));
         }
@@ -509,6 +521,7 @@ impl Shell {
         self.cut_overlay(ui, rect);
         self.measure_overlay(ui, rect);
         self.vertical_tools(ui, t, rect);
+        self.gizmo_bar(ui, t, rect);
         // 断面を並べているときは、ビューキューブを 3D 側の右上に置く
         let nav = match (self.app.cut_mode(), self.app.rects().0) {
             (Some(_), Some(r3)) => Rect::from_min_size(rect.min, vec2(r3.w / ppp, rect.height())),

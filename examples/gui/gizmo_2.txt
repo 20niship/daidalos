@@ -1,0 +1,4 @@
+# 回転ギズモ(E)
+select 壁 1,壁 2
+cam 5 3 1 -70 55 22
+gz mode rotate

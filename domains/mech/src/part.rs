@@ -142,7 +142,7 @@ pub fn register(doc: &mut Document) {
 }
 
 /// 形状の導出が読む component
-pub const GEOM_INPUTS: [&str; 1] = ["Part"];
+pub const GEOM_INPUTS: [&str; 2] = ["Part", "Transform"];
 
 impl Part {
     pub fn params_map(&self) -> Params {

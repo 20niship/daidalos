@@ -1,0 +1,6 @@
+# ギズモの確認用の壁 4 枚(10 m × 6 m)
+new arch
+cmd arch.wall {"x0":0,"y0":0,"x1":10,"y1":0,"snap":false}
+cmd arch.wall {"x0":10,"y0":0,"x1":10,"y1":6,"snap":false}
+cmd arch.wall {"x0":10,"y0":6,"x1":0,"y1":6,"snap":false}
+cmd arch.wall {"x0":0,"y0":6,"x1":0,"y1":0,"snap":false}
