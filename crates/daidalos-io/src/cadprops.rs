@@ -22,10 +22,12 @@ impl Edit {
         let mut a = self.args.clone();
         let v = match self.arg {
             "visible" | "plan" => json!(text == "はい"),
-            "rotation" | "scale" | "cad_x" | "cad_y" | "z" => match text.trim().parse::<f64>() {
-                Ok(n) => json!(n),
-                Err(_) => json!(text),
-            },
+            "rotation" | "scale" | "cad_x" | "cad_y" | "z" | "height" | "width_factor" | "oblique" => {
+                match text.trim().parse::<f64>() {
+                    Ok(n) => json!(n),
+                    Err(_) => json!(text),
+                }
+            }
             _ => json!(text),
         };
         a[self.arg] = v;
@@ -41,6 +43,8 @@ pub struct Prop {
     pub value: Option<String>,
     pub choices: Vec<String>,
     pub edit: Option<Edit>,
+    /// 複数行の入力欄で編集する(文字の内容)
+    pub multiline: bool,
 }
 
 fn num(v: f64) -> String {
@@ -61,6 +65,7 @@ fn ro(group: &'static str, label: &str, v: String) -> Prop {
         value: Some(v),
         choices: vec![],
         edit: None,
+        multiline: false,
     }
 }
 
@@ -71,15 +76,39 @@ fn read(e: &CadEntity, ptr: &str) -> String {
             let v = n.as_f64().unwrap_or(0.0);
             num(if deg { v.to_degrees() } else { v })
         }
+        Some(Value::String(s)) if p.ends_with("/MText/value") => s.replace("\\P", "\n"),
         Some(Value::String(s)) => s.clone(),
         Some(Value::Bool(b)) => (if *b { "はい" } else { "いいえ" }).into(),
         _ => String::new(),
     }
 }
 
+const H_ALIGN: [&str; 6] = ["Left", "Center", "Right", "Aligned", "Middle", "Fit"];
+const V_ALIGN: [&str; 4] = ["Baseline", "Bottom", "Middle", "Top"];
+const ATTACH: [&str; 9] = [
+    "TopLeft",
+    "TopCenter",
+    "TopRight",
+    "MiddleLeft",
+    "MiddleCenter",
+    "MiddleRight",
+    "BottomLeft",
+    "BottomCenter",
+    "BottomRight",
+];
+
+/// 編集できる欄 1 つ: ラベル・データの位置・選択肢・複数行
+type Field = (&'static str, String, Vec<String>, bool);
+
+fn yesno() -> Vec<String> {
+    vec!["はい".into(), "いいえ".into()]
+}
+
 /// 図形の種類ごとに出す値。`(ラベル, データの位置)` は編集できる
-fn editable(kind: &str) -> Vec<(&'static str, String)> {
-    let f = |l: &'static str, p: &str| (l, format!("/{kind}{p}"));
+fn editable(kind: &str, styles: &[String]) -> Vec<Field> {
+    let f = |l: &'static str, p: &str| -> Field { (l, format!("/{kind}{p}"), vec![], false) };
+    let c = |l: &'static str, p: &str, ch: Vec<String>| -> Field { (l, format!("/{kind}{p}"), ch, false) };
+    let names = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     match kind {
         "Line" => vec![
             f("始点 X", "/start/x"),
@@ -100,22 +129,29 @@ fn editable(kind: &str) -> Vec<(&'static str, String)> {
             f("中心 Y", "/center/y"),
             f("短軸比", "/minor_axis_ratio"),
         ],
-        "LwPolyline" => vec![f("閉じている", "/is_closed")],
+        "LwPolyline" => vec![c("閉じている", "/is_closed", yesno())],
         "Text" => vec![
             f("内容", "/value"),
             f("高さ", "/height"),
             f("回転(度)", "/rotation@deg"),
             f("幅係数", "/width_factor"),
-            f("文字スタイル", "/style"),
+            f("傾き(度)", "/oblique_angle@deg"),
+            c("水平揃え", "/horizontal_alignment", names(&H_ALIGN)),
+            c("垂直揃え", "/vertical_alignment", names(&V_ALIGN)),
+            c("文字スタイル", "/style", styles.to_vec()),
+            ("鏡像(左右反転)", "text:mirror".into(), yesno(), false),
+            ("上下逆さ", "text:upside".into(), yesno(), false),
             f("挿入点 X", "/insertion_point/x"),
             f("挿入点 Y", "/insertion_point/y"),
         ],
         "MText" => vec![
-            f("内容", "/value"),
+            ("内容", "/MText/value".into(), vec![], true),
             f("高さ", "/height"),
             f("回転(度)", "/rotation@deg"),
-            f("文字幅", "/rectangle_width"),
-            f("文字スタイル", "/style"),
+            f("折り返し幅", "/rectangle_width"),
+            f("行間の係数", "/line_spacing_factor"),
+            c("アタッチ点", "/attachment_point", names(&ATTACH)),
+            c("文字スタイル", "/style", styles.to_vec()),
             f("挿入点 X", "/insertion_point/x"),
             f("挿入点 Y", "/insertion_point/y"),
         ],
@@ -135,6 +171,43 @@ fn editable(kind: &str) -> Vec<(&'static str, String)> {
         "Point" => vec![f("位置 X", "/location/x"), f("位置 Y", "/location/y")],
         _ => vec![],
     }
+}
+
+/// 文字スタイルの名前
+pub fn style_names(doc: &Document, cad: u64) -> Vec<String> {
+    styles(doc, cad).into_iter().map(|s| s.0).collect()
+}
+
+/// 文字スタイル `(名前, フォント, 高さ, 幅係数, 傾き(度))`
+pub fn styles(doc: &Document, cad: u64) -> Vec<(String, String, f64, f64, f64)> {
+    let Some(d) = doc.get::<CadDoc>(ElementId(cad)) else {
+        return vec![];
+    };
+    let Ok(v) = serde_json::from_str::<Value>(&d.base) else {
+        return vec![];
+    };
+    let Some(Value::Object(m)) = v.pointer("/text_styles/entries") else {
+        return vec![];
+    };
+    let mut out: Vec<_> = m
+        .values()
+        .filter_map(|e| {
+            let font = e["true_type_font"]
+                .as_str()
+                .filter(|f| !f.is_empty())
+                .or(e["font_file"].as_str())
+                .unwrap_or("");
+            Some((
+                e["name"].as_str()?.to_string(),
+                font.to_string(),
+                e["height"].as_f64().unwrap_or(0.0),
+                e["width_factor"].as_f64().unwrap_or(1.0),
+                e["oblique_angle"].as_f64().unwrap_or(0.0).to_degrees(),
+            ))
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
 }
 
 /// 要素の種類(`CadEntity`・`CadDoc`・`CadPlane`)に応じた値の一覧。選択がそろっていなければ空
@@ -176,6 +249,7 @@ fn entity_props(doc: &Document, es: &[(ElementId, &CadEntity)]) -> Vec<Prop> {
         value,
         choices,
         edit: Some(edit(key)),
+        multiline: false,
     };
     let layers: Vec<String> = cadent::layers(doc, did).into_iter().map(|(_, l)| l.name).collect();
     let mut lts = vec!["ByLayer".to_string(), "ByBlock".to_string()];
@@ -222,22 +296,38 @@ fn entity_props(doc: &Document, es: &[(ElementId, &CadEntity)]) -> Vec<Prop> {
     // 種類がそろっているときだけ、図形ごとの値
     let Some(kind) = c(&|e| e.kind.clone()) else { return out };
     let g = "図形の値";
-    for (label, ptr) in editable(&kind) {
+    let styles = style_names(doc, did);
+    for (label, ptr, mut choices, multiline) in editable(&kind, &styles) {
         let bool_field = es[0]
             .1
             .data
             .pointer(ptr.trim_end_matches("@deg"))
             .is_some_and(Value::is_boolean);
+        if bool_field && choices.is_empty() {
+            choices = yesno();
+        }
+        let flag = |e: &CadEntity, bit: i64| {
+            let on = e
+                .data
+                .pointer("/Text/generation_flags")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                & bit
+                != 0;
+            (if on { "はい" } else { "いいえ" }).to_string()
+        };
+        let value = match ptr.as_str() {
+            "text:mirror" => c(&|e| flag(e, 2)),
+            "text:upside" => c(&|e| flag(e, 4)),
+            _ => c(&|e| read(e, &ptr)),
+        };
         out.push(Prop {
             group: g,
             label: label.into(),
-            value: c(&|e| read(e, &ptr)),
-            choices: if bool_field {
-                vec!["はい".into(), "いいえ".into()]
-            } else {
-                vec![]
-            },
+            value,
+            choices,
             edit: Some(edit(&ptr)),
+            multiline,
         });
     }
     if es.len() == 1 {
@@ -339,10 +429,11 @@ fn doc_props(doc: &Document, id: ElementId, d: &CadDoc) -> Vec<Prop> {
         args: json!({"doc": id.0}),
         arg,
     };
-    vec![
+    let mut v = vec![
         ro(G, "ファイル", d.file.clone()),
         ro(G, "版", d.version.clone()),
         Prop {
+            multiline: false,
             group: G,
             label: "図面の単位".into(),
             value: Some(d.unit.clone()),
@@ -353,13 +444,33 @@ fn doc_props(doc: &Document, id: ElementId, d: &CadDoc) -> Vec<Prop> {
         ro(G, "図形数", cadent::entities(doc, id.0).len().to_string()),
         ro(G, "レイヤ数", cadent::layers(doc, id.0).len().to_string()),
         Prop {
+            multiline: false,
             group: G,
             label: "平面図に重ねる".into(),
             value: Some((if d.plan { "はい" } else { "いいえ" }).into()),
             choices: vec![],
             edit: None,
         },
-    ]
+    ];
+    for (name, font, h, wf, ob) in styles(doc, id.0) {
+        let st = |label: &str, value: String, arg: &'static str| Prop {
+            group: "文字スタイル",
+            label: format!("{name} {label}"),
+            value: Some(value),
+            choices: vec![],
+            edit: Some(Edit {
+                command: "io.cad.style",
+                args: json!({"doc": id.0, "name": name}),
+                arg,
+            }),
+            multiline: false,
+        };
+        v.push(st("フォント", font.clone(), "font"));
+        v.push(st("高さ(0 は図形ごと)", num(h), "height"));
+        v.push(st("幅係数", num(wf), "width_factor"));
+        v.push(st("傾き(度)", num(ob), "oblique"));
+    }
+    v
 }
 
 fn plane_props(doc: &Document, id: ElementId, p: &CadPlane) -> Vec<Prop> {
@@ -377,6 +488,7 @@ fn plane_props(doc: &Document, id: ElementId, p: &CadPlane) -> Vec<Prop> {
         value: Some(v),
         choices: vec![],
         edit: ed(arg),
+        multiline: false,
     };
     let (o, u, v) = cadplane::basis(doc, p);
     let lv = cadplane::levels(doc);
@@ -395,6 +507,7 @@ fn plane_props(doc: &Document, id: ElementId, p: &CadPlane) -> Vec<Prop> {
         ro(G, "y 方向", vec3(v)),
         ro(G, "法線", vec3(p.normal)),
         Prop {
+            multiline: false,
             group: G,
             label: "基準レベル".into(),
             value: Some(cur),
@@ -410,6 +523,7 @@ fn plane_props(doc: &Document, id: ElementId, p: &CadPlane) -> Vec<Prop> {
         t("図面の基準点 X", num(p.cad_origin[0]), "cad_x"),
         t("図面の基準点 Y", num(p.cad_origin[1]), "cad_y"),
         Prop {
+            multiline: false,
             group: G,
             label: "3D に表示".into(),
             value: Some((if p.visible { "はい" } else { "いいえ" }).into()),

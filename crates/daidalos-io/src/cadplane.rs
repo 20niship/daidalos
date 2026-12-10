@@ -97,15 +97,20 @@ pub fn basis(doc: &Document, p: &CadPlane) -> ([f64; 3], [f64; 3], [f64; 3]) {
     (o, u, cross(n, u))
 }
 
-/// 平面に置いた CAD 図形の 3D の線(色つき)。塗りは輪郭だけ、文字は 3D では描かない。レイヤの表示・線種・色は平面図と同じ
+/// 平面に置いた CAD 図形の 3D の線(色つき)。塗りは輪郭だけ。レイヤの表示・線種・色は平面図と同じ
 pub fn lines3d(doc: &Document, scale: f64) -> Vec<daidalos_view::Line3> {
+    geometry3d(doc, scale).0
+}
+
+/// 線と文字。文字は平面の x 方向・法線に沿って、上から読める向きに置く
+pub fn geometry3d(doc: &Document, scale: f64) -> (Vec<daidalos_view::Line3>, Vec<daidalos_view::Text3>) {
     let ps: Vec<(ElementId, CadPlane)> = planes(doc).into_iter().filter(|(_, p)| p.visible).collect();
     if ps.is_empty() {
-        return Vec::new();
+        return Default::default();
     }
     let docs: Vec<u64> = ps.iter().map(|(_, p)| p.doc).collect();
     let items = crate::cadplot::plane_items(doc, scale, &docs);
-    let mut out = Vec::with_capacity(items.len());
+    let (mut out, mut texts) = (Vec::with_capacity(items.len()), Vec::new());
     for (_, p) in &ps {
         let Some(d) = doc.get::<CadDoc>(ElementId(p.doc)) else {
             continue;
@@ -113,13 +118,10 @@ pub fn lines3d(doc: &Document, scale: f64) -> Vec<daidalos_view::Line3> {
         let (o, u, v) = basis(doc, p);
         let k = p.scale;
         let co = [p.cad_origin[0] * d.unit_m, p.cad_origin[1] * d.unit_m];
+        let dir = |x: f64, y: f64| [u[0] * x + v[0] * y, u[1] * x + v[1] * y, u[2] * x + v[2] * y];
         let map = |q: [f64; 2]| {
-            let (x, y) = ((q[0] - co[0]) * k, (q[1] - co[1]) * k);
-            [
-                o[0] + u[0] * x + v[0] * y,
-                o[1] + u[1] * x + v[1] * y,
-                o[2] + u[2] * x + v[2] * y,
-            ]
+            let w = dir((q[0] - co[0]) * k, (q[1] - co[1]) * k);
+            [o[0] + w[0], o[1] + w[1], o[2] + w[2]]
         };
         for (_, it) in items.iter().filter(|(i, _)| *i == p.doc) {
             match &it.shape {
@@ -131,11 +133,31 @@ pub fn lines3d(doc: &Document, scale: f64) -> Vec<daidalos_view::Line3> {
                         }
                     }
                 }
-                _ => {}
+                Shape::Text {
+                    at,
+                    size,
+                    text,
+                    anchor,
+                    rot,
+                    tf,
+                } => {
+                    let (sn, cs) = rot.sin_cos();
+                    texts.push(daidalos_view::Text3 {
+                        at: map(*at),
+                        u: dir(cs, sn),
+                        v: dir(-sn, cs),
+                        size: size * k,
+                        text: text.clone(),
+                        anchor: *anchor,
+                        color: it.color,
+                        tf: *tf,
+                    });
+                }
+                Shape::Circle { .. } => {}
             }
         }
     }
-    out
+    (out, texts)
 }
 
 fn fail<T>(m: impl Into<String>) -> Result<T, CommandError> {

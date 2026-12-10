@@ -54,6 +54,37 @@ impl Shell {
                 crate::panels::prow_text(ui, t, &p.label, &cur, None);
                 continue;
             };
+            if p.multiline {
+                // 複数行の内容: ラベルの下に全幅の入力欄を出す。フォーカスを外すと 1 つの操作で確定する
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(&p.label);
+                });
+                let key = format!("cad.{}.{}", p.group, p.label);
+                let mut buf = self.gen_edits.get(&key).cloned().unwrap_or_else(|| cur.clone());
+                let r = ui
+                    .horizontal(|ui| {
+                        ui.add_space(8.0);
+                        ui.add(
+                            egui::TextEdit::multiline(&mut buf)
+                                .desired_rows(4)
+                                .desired_width(ui.available_width() - 8.0)
+                                .hint_text(if p.value.is_none() { "<複数>" } else { "" }),
+                        )
+                    })
+                    .inner;
+                if r.has_focus() {
+                    self.gen_edits.insert(key, buf.clone());
+                } else {
+                    self.gen_edits.remove(&key);
+                }
+                if r.lost_focus() && buf != cur {
+                    run = Some((e.command, e.call_args(&buf)));
+                }
+                ui.add_space(4.0);
+                continue;
+            }
             let cell = crate::panels::prow(ui, t, &p.label, false);
             if !p.choices.is_empty() {
                 let shown = if p.value.is_none() {
@@ -129,7 +160,9 @@ impl Shell {
             return;
         }
         self.cad.key3d = Some(key);
-        self.app.view.cad3d = cadplane::lines3d(d, 100.0);
+        let (l, t) = cadplane::geometry3d(d, 100.0);
+        self.app.view.cad3d = l;
+        self.app.view.text3d = t;
     }
 
     fn cad_layers_window(&mut self, ctx: &Context, _t: &Theme) {

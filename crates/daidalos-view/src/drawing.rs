@@ -14,6 +14,30 @@ pub enum Anchor {
     Left,
 }
 
+/// 文字の変形(幅係数・傾き・鏡像)。回転は `Shape::Text::rot`
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextTf {
+    /// 幅係数(1 = 通常)
+    pub width: f64,
+    /// 傾き(ラジアン。右に倒れる向きが正)
+    pub oblique: f64,
+    /// 文字の並びを左右反転(鏡像)
+    pub flip_x: bool,
+    /// 文字を上下逆さにする
+    pub flip_y: bool,
+}
+
+impl Default for TextTf {
+    fn default() -> Self {
+        Self {
+            width: 1.0,
+            oblique: 0.0,
+            flip_x: false,
+            flip_y: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
     /// 太さは最低 1 ピクセルで描く
@@ -40,6 +64,7 @@ pub enum Shape {
         anchor: Anchor,
         /// 反時計回りの回転(ラジアン。`at` を中心に回す)
         rot: f64,
+        tf: TextTf,
     },
 }
 
@@ -179,6 +204,7 @@ impl Drawing {
                 text: text.into(),
                 anchor,
                 rot: 0.0,
+                tf: TextTf::default(),
             },
         );
     }
@@ -410,6 +436,7 @@ impl Drawing {
                     text,
                     anchor,
                     rot,
+                    ..
                 } => writeln!(
                     s,
                     "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\" fill=\"{c}\" text-anchor=\"{}\" dominant-baseline=\"central\"{}>{}</text>",

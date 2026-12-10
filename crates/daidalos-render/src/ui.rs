@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use daidalos_core::ElementId;
-use daidalos_view::{Anchor, Drawing, Shape};
+use daidalos_view::{Anchor, Drawing, Shape, Text3, TextTf};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -357,6 +357,7 @@ pub fn tessellate(
                 text: s,
                 anchor,
                 rot,
+                tf,
             } => {
                 // 縮小表示でも読めるよう MIN_TEXT_PX までは大きくする(紙への出力は SVG なので縮尺どおり)
                 let px = (*size * x.scale) as f32;
@@ -365,11 +366,11 @@ pub fn tessellate(
                     let n0 = out.len();
                     let o = x.px(*at);
                     text.layout(s, px.max(pal.min_text_px), o, *anchor, color, out);
-                    if *rot != 0.0 {
+                    if *rot != 0.0 || *tf != TextTf::default() {
                         // 画面は y が下向きなので、反時計回りの回転は符号を逆にする
                         let (sn, cs) = (-(*rot as f32).sin(), (*rot as f32).cos());
                         for v in &mut out[n0..] {
-                            let (dx, dy) = (v.pos[0] - o[0], v.pos[1] - o[1]);
+                            let [dx, dy] = tf_local([v.pos[0] - o[0], v.pos[1] - o[1]], tf);
                             v.pos = [o[0] + dx * cs - dy * sn, o[1] + dx * sn + dy * cs];
                         }
                     }
@@ -377,4 +378,45 @@ pub fn tessellate(
             }
         }
     }
+}
+
+/// 文字の中の点(画面の向き: x 右・y 下)に、幅係数・傾き・鏡像をかける
+pub fn tf_local(p: [f32; 2], tf: &TextTf) -> [f32; 2] {
+    let (mut x, mut y) = (p[0], p[1]);
+    // 傾きは上(y が負)ほど右へ
+    x = x * tf.width as f32 - y * (tf.oblique as f32).tan();
+    if tf.flip_x {
+        x = -x;
+    }
+    if tf.flip_y {
+        y = -y;
+    }
+    [x, y]
+}
+
+/// 3D の平面に置いた文字を、画面の三角形にする。`project` は全体座標 → 画面の点(視点の後ろなら `None`)
+pub fn text3d(
+    t: &Text3,
+    px: f32,
+    project: &dyn Fn([f64; 3]) -> Option<[f32; 2]>,
+    text: &mut Text,
+    out: &mut Vec<UiVertex>,
+) {
+    let mut tmp = Vec::new();
+    text.layout(&t.text, px, [0.0, 0.0], t.anchor, linear(t.color), &mut tmp);
+    // 文字の 1 px が何 m か
+    let k = t.size / px as f64;
+    let mut proj = Vec::with_capacity(tmp.len());
+    for v in &tmp {
+        let [x, y] = tf_local(v.pos, &t.tf);
+        let (a, b) = (x as f64 * k, -y as f64 * k);
+        let w = [
+            t.at[0] + t.u[0] * a + t.v[0] * b,
+            t.at[1] + t.u[1] * a + t.v[1] * b,
+            t.at[2] + t.u[2] * a + t.v[2] * b,
+        ];
+        let Some(p) = project(w) else { return };
+        proj.push(UiVertex { pos: p, ..*v });
+    }
+    out.extend(proj);
 }

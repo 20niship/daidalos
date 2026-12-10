@@ -7,6 +7,7 @@ pub mod cadent;
 pub mod cadplane;
 pub mod cadplot;
 pub mod cadprops;
+pub mod cadtext;
 pub mod commands;
 pub mod dxf;
 pub mod export;
