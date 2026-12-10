@@ -1,0 +1,3 @@
+# 等高線の設定とサーフェススタイル(勾配の色分け)
+cmd civil.contour {"interval": 0.5, "major": 4, "smooth": 1}
+cmd civil.surface.style {"mode": "slope"}

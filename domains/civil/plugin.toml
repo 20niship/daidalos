@@ -9,8 +9,8 @@ requires = []
 activation = ["onWorkspace:civil", "onCommand:civil.*", "onOpen:*.xml"]
 
 [permissions]
-read = ["Kind", "Name", "Category", "Line", "Size", "Section", "Diameter", "System", "Transform", "Geometry", "Bridge", "RetWall", "Culvert", "Lamp", "Check"]
-write = ["Tin", "Alignment", "Profile", "Corridor", "Bridge", "RetWall", "Culvert", "Lamp", "Line", "Size", "Section", "Diameter", "System", "Transform", "Mass", "Load", "BeamLoad", "EndCond"]
+read = ["Kind", "Name", "Category", "Line", "Size", "Section", "Diameter", "System", "Transform", "Geometry", "Bridge", "RetWall", "Culvert", "Lamp", "Check", "PointCloud", "SurfaceStyle", "Earthwork"]
+write = ["Tin", "SurfaceStyle", "Earthwork", "Alignment", "Profile", "Corridor", "Bridge", "RetWall", "Culvert", "Lamp", "Line", "Size", "Section", "Diameter", "System", "Transform", "Mass", "Load", "BeamLoad", "EndCond"]
 net = false
 fs = []
 
@@ -324,7 +324,7 @@ pick = "station"
 
 [[contributes.menus]]
 command = "civil.tin"
-at = "ribbon/civil/地形"
+at = "ribbon/civil/サーフェス"
 
 [[contributes.menus]]
 command = "civil.align"
@@ -332,11 +332,11 @@ at = "ribbon/civil/線形"
 
 [[contributes.menus]]
 command = "civil.profile"
-at = "ribbon/civil/線形"
+at = "ribbon/civil/縦断"
 
 [[contributes.menus]]
 command = "civil.corridor"
-at = "ribbon/civil/線形"
+at = "ribbon/civil/断面"
 
 [[contributes.menus]]
 command = "civil.grading"
@@ -344,7 +344,7 @@ at = "ribbon/civil/造成"
 
 [[contributes.menus]]
 command = "civil.volume"
-at = "ribbon/civil/造成"
+at = "ribbon/civil/土量"
 
 [[contributes.menus]]
 command = "civil.volume"
@@ -352,7 +352,7 @@ at = "ribbon/pc/造成"
 
 [[contributes.menus]]
 command = "civil.cross"
-at = "ribbon/civil/線形"
+at = "ribbon/civil/断面"
 
 [[contributes.commands]]
 id = "civil.landxml"
@@ -839,8 +839,16 @@ title = "道路の手順"
 workspace = "civil"
 
 [[contributes.workflows.steps]]
-command = "civil.tin"
-title = "地形"
+command = "pc.import"
+title = "点群"
+
+[[contributes.workflows.steps]]
+command = "civil.surface.pc"
+title = "サーフェス"
+
+[[contributes.workflows.steps]]
+command = "civil.contour"
+title = "等高線"
 
 [[contributes.workflows.steps]]
 command = "civil.align"
@@ -851,12 +859,20 @@ command = "civil.profile"
 title = "縦断"
 
 [[contributes.workflows.steps]]
+command = "civil.assembly"
+title = "断面形状"
+
+[[contributes.workflows.steps]]
 command = "civil.corridor"
 title = "コリドー"
 
 [[contributes.workflows.steps]]
 command = "civil.volume"
 title = "土量"
+
+[[contributes.workflows.steps]]
+command = "civil.volume.surface"
+title = "造成の土量"
 
 [[contributes.commands]]
 id = "civil.align.edit"
@@ -920,7 +936,7 @@ at = "ribbon/civil/線形"
 
 [[contributes.menus]]
 command = "civil.profile.edit"
-at = "ribbon/civil/線形"
+at = "ribbon/civil/縦断"
 
 [[contributes.commands]]
 id = "civil.align.pi"
@@ -989,6 +1005,7 @@ title = "PVI を追加"
 yomi = "ぴーぶいあいをついか"
 group = "線形"
 workspaces = ["civil"]
+dialog = false
 
 
 [[contributes.commands.args]]
@@ -1007,10 +1024,29 @@ type = "number"
 title = "縦断曲線長"
 description = "m"
 default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "x"
+type = "number"
+title = "X"
+
+[[contributes.commands.args]]
+name = "y"
+type = "number"
+title = "Y"
+
+[[contributes.commands.args]]
+name = "dz"
+type = "number"
+title = "地盤からの盛り m"
+description = "クリックした位置の地盤高に足す(切土は負)"
+default = 0.0
+option = true
 
 [[contributes.menus]]
 command = "civil.profile.pvi"
-at = "ribbon/civil/線形"
+at = "ribbon/civil/縦断"
 
 [[contributes.commands]]
 id = "civil.profile.ground"
@@ -1029,7 +1065,7 @@ default = 100.0
 
 [[contributes.menus]]
 command = "civil.profile.ground"
-at = "ribbon/civil/線形"
+at = "ribbon/civil/縦断"
 
 [[contributes.commands]]
 id = "civil.assembly"
@@ -1115,8 +1151,364 @@ args = ["x", "y"]
 
 [[contributes.menus]]
 command = "civil.assembly"
-at = "ribbon/civil/線形"
+at = "ribbon/civil/断面"
 
 [[contributes.menus]]
 command = "civil.sample"
-at = "ribbon/civil/線形"
+at = "ribbon/civil/断面"
+
+[[contributes.commands]]
+id = "civil.surface.pc"
+title = "点群からサーフェスを作成"
+yomi = "てんぐんからさーふぇすをさくせい"
+group = "サーフェス"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "cloud"
+type = "string"
+title = "点群"
+description = "点群の名前(省略は最新)"
+ref = "pc.cloud"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "サーフェス名"
+default = "サーフェス"
+
+[[contributes.commands.args]]
+name = "ground"
+type = "boolean"
+title = "地面点だけを使う"
+description = "建物・樹木など地面より上の点を除く"
+default = true
+
+[[contributes.commands.args]]
+name = "tol"
+type = "number"
+title = "地面の高さ許容差 m"
+description = "地面の面からこれ以内の点を地面とする"
+default = 0.3
+
+[[contributes.commands.args]]
+name = "object"
+type = "number"
+title = "物体の最大の大きさ m"
+description = "除きたい建物・樹木の大きさ(広いほど大きな物体を除く)"
+default = 30.0
+
+[[contributes.commands.args]]
+name = "thin"
+type = "number"
+title = "間引き格子 m"
+description = "1 マスに 1 点(0 で間引かない)"
+default = 1.0
+
+[[contributes.commands.args]]
+name = "boundary"
+type = "string"
+title = "範囲(外周)"
+description = "多角形の外の点・三角形を捨てる x,y x,y ..."
+pick = "polyline"
+
+[[contributes.commands.args]]
+name = "max_edge"
+type = "number"
+title = "最大辺長 m"
+description = "これより長い辺の三角形を除く(外周の細長い三角形。0 で制限なし)"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "breaklines"
+type = "string"
+title = "ブレークライン"
+description = "折れ線を強制する。x,y,z x,y,z(z 省略は地面から補う)| で複数"
+pick = "polyline"
+
+[[contributes.commands.args]]
+name = "breakline_align"
+type = "boolean"
+title = "線形をブレークラインにする"
+default = false
+
+[[contributes.menus]]
+command = "civil.surface.pc"
+at = "ribbon/civil/サーフェス"
+
+[[contributes.commands]]
+id = "civil.surface.style"
+title = "サーフェスのスタイル"
+yomi = "さーふぇすのすたいる"
+group = "サーフェス"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "サーフェス"
+description = "省略は現況地盤"
+ref = "civil.surface"
+
+[[contributes.commands.args]]
+name = "mode"
+type = "string"
+title = "面の表示"
+enum = ["elevation", "slope", "none", "aspect", "triangles"]
+default = "elevation"
+
+[[contributes.commands.args]]
+name = "contours"
+type = "boolean"
+title = "等高線を出す"
+default = true
+
+[[contributes.commands.args]]
+name = "interval"
+type = "number"
+title = "等高線の間隔 m"
+default = 1.0
+
+[[contributes.commands.args]]
+name = "major"
+type = "integer"
+title = "主曲線(太線)の本数ごと"
+default = 5
+
+[[contributes.commands.args]]
+name = "labels"
+type = "boolean"
+title = "主曲線に標高ラベル"
+default = true
+
+[[contributes.menus]]
+command = "civil.surface.style"
+at = "ribbon/civil/サーフェス"
+
+[[contributes.commands]]
+id = "civil.contour"
+title = "等高線を作成"
+yomi = "とうこうせんをさくせい"
+group = "サーフェス"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "サーフェス"
+description = "省略は現況地盤"
+ref = "civil.surface"
+
+[[contributes.commands.args]]
+name = "interval"
+type = "number"
+title = "間隔 m"
+default = 1.0
+
+[[contributes.commands.args]]
+name = "major"
+type = "integer"
+title = "主曲線(太線)の本数ごと"
+default = 5
+
+[[contributes.commands.args]]
+name = "labels"
+type = "boolean"
+title = "主曲線に標高ラベル"
+default = true
+
+[[contributes.commands.args]]
+name = "smooth"
+type = "integer"
+title = "平滑化の回数"
+description = "0〜4(Chaikin)"
+default = 0
+
+[[contributes.commands.args]]
+name = "min_len"
+type = "number"
+title = "最小の長さ m"
+description = "これより短い開いた等高線を捨てる"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "min_area"
+type = "number"
+title = "最小の面積 m²"
+description = "これより小さい閉じた等高線を捨てる"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "z_lo"
+type = "number"
+title = "標高の下限 m"
+description = "省略は全範囲"
+
+[[contributes.commands.args]]
+name = "z_hi"
+type = "number"
+title = "標高の上限 m"
+
+[[contributes.commands.args]]
+name = "contours"
+type = "boolean"
+title = "等高線を出す"
+default = true
+
+[[contributes.menus]]
+command = "civil.contour"
+at = "ribbon/civil/サーフェス"
+
+[[contributes.commands]]
+id = "civil.grading.feature"
+title = "フィーチャラインで造成"
+yomi = "ふぃーちゃらいんでぞうせい"
+group = "造成"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "line"
+type = "string"
+title = "フィーチャライン"
+description = "図面で点を順にクリック(Enter で確定)x,y x,y ..."
+pick = "polyline"
+required = true
+
+[[contributes.commands.args]]
+name = "closed"
+type = "boolean"
+title = "閉じる(内側を平らな造成面にする)"
+default = true
+
+[[contributes.commands.args]]
+name = "level"
+type = "number"
+title = "目標標高 m"
+description = "省略は既存地盤の高さ(すり付けだけ)"
+
+[[contributes.commands.args]]
+name = "grade"
+type = "number"
+title = "勾配 %"
+description = "開いた線のとき、始点から線に沿った勾配"
+default = 0.0
+
+[[contributes.commands.args]]
+name = "cut_slope"
+type = "number"
+title = "切土法面 1:n"
+default = 1.5
+
+[[contributes.commands.args]]
+name = "fill_slope"
+type = "number"
+title = "盛土法面 1:n"
+default = 2.0
+
+[[contributes.commands.args]]
+name = "margin"
+type = "number"
+title = "法面の最大の広がり m"
+default = 60.0
+
+[[contributes.commands.args]]
+name = "cell"
+type = "number"
+title = "計画面の格子 m"
+default = 4.0
+
+[[contributes.commands.args]]
+name = "ground"
+type = "string"
+title = "既存地盤"
+description = "省略は現況地盤"
+ref = "civil.surface"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "計画面の名前"
+default = "造成面"
+
+[[contributes.menus]]
+command = "civil.grading.feature"
+at = "ribbon/civil/造成"
+
+[[contributes.commands]]
+id = "civil.volume.surface"
+title = "サーフェス間の土量"
+yomi = "さーふぇすかんのどりょう"
+group = "土量"
+workspaces = ["civil"]
+
+[[contributes.commands.args]]
+name = "from"
+type = "string"
+title = "既存地盤"
+description = "省略は現況地盤"
+ref = "civil.surface"
+
+[[contributes.commands.args]]
+name = "to"
+type = "string"
+title = "計画面"
+ref = "civil.surface"
+required = true
+
+[[contributes.commands.args]]
+name = "cell"
+type = "number"
+title = "格子 m"
+default = 2.0
+
+[[contributes.commands.args]]
+name = "region"
+type = "string"
+title = "領域(多角形)"
+description = "省略は全体"
+pick = "polyline"
+
+[[contributes.commands.args]]
+name = "l"
+type = "number"
+title = "土量変化率 L(ほぐし)"
+default = 1.2
+
+[[contributes.commands.args]]
+name = "c"
+type = "number"
+title = "土量変化率 C(締固め)"
+default = 0.9
+
+[[contributes.menus]]
+command = "civil.volume.surface"
+at = "ribbon/civil/土量"
+
+[[contributes.commands]]
+id = "civil.report"
+title = "土量レポート(CSV)"
+yomi = "どりょうれぽーと"
+group = "土量"
+workspaces = ["civil"]
+undo = false
+
+[[contributes.commands.args]]
+name = "path"
+type = "string"
+title = "書き出し先"
+description = "省略は書き出しフォルダ"
+format = "path-save"
+
+[[contributes.menus]]
+command = "civil.report"
+at = "ribbon/civil/土量"
+
+[[contributes.menus]]
+command = "pc.terrain"
+at = "ribbon/civil/サーフェス"
+
+[[contributes.tools]]
+command = "civil.profile.pvi"
+points = 1
+args = ["x", "y"]
+chain = true

@@ -21,6 +21,8 @@ daidalos-struct = { workspace = true }
 daidalos-geom = { workspace = true }
 daidalos-pointcloud = { workspace = true }
 daidalos-qto = { workspace = true }
+spade = { workspace = true }
+rayon = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 

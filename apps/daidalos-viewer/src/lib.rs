@@ -696,6 +696,8 @@ impl App {
             "grid" => daidalos_core::components::names_of(d, Kind::Grid),
             "grid-ref" => daidalos_struct::grid_refs(d),
             "level" => daidalos_arch::levels(d).into_iter().map(|l| l.1).collect(),
+            "civil.surface" => daidalos_civil::surfaces(d).into_iter().map(|s| s.1).collect(),
+            "pc.cloud" => daidalos_pointcloud::cloud_names(d),
             "mech.feature" => daidalos_mech::feature_names(d, false),
             "mech.sketch" => daidalos_mech::feature_names(d, true),
             "cam.op" => daidalos_cam::job_of(d)

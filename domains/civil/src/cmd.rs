@@ -10,7 +10,13 @@ use crate::tin::{Surface, delaunay};
 use crate::{Alignment, Corridor, Ip, Profile, Pvi, Tin, align, section};
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 30] = [
+pub const COMMANDS: [&str; 36] = [
+    "civil.surface.pc",
+    "civil.surface.style",
+    "civil.contour",
+    "civil.grading.feature",
+    "civil.volume.surface",
+    "civil.report",
     "civil.align.pi",
     "civil.align.del",
     "civil.profile.pvi",
@@ -98,6 +104,11 @@ impl Handler for Civil {
             "civil.assembly" => crate::layout::assembly(cx),
             "civil.landxml.import" => crate::layout::landxml_import(cx),
             "civil.sample" => crate::layout::sample(cx),
+            "civil.surface.pc" => crate::surf_cmd::surface_pc(cx),
+            "civil.surface.style" | "civil.contour" => crate::surf_cmd::surface_style(cx),
+            "civil.grading.feature" => crate::surf_cmd::grading_feature(cx),
+            "civil.volume.surface" => crate::surf_cmd::volume_surface(cx),
+            "civil.report" => crate::surf_cmd::report(cx),
             "civil.tin" => tin(cx),
             "civil.align" => align_cmd(cx),
             "civil.align.edit" => align_edit(cx),
@@ -281,6 +292,7 @@ fn corridor(cx: &mut Exec) -> R {
         fill_slope: n("fill_slope", d.fill_slope),
         ditch: n("ditch", d.ditch),
         c: n("c", d.c),
+        l: n("l", d.l),
         cross_at: 0.0,
         layers: d.layers.clone(),
     };
