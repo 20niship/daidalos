@@ -8,6 +8,7 @@ mod chrome;
 mod civil_tree;
 mod clash_ui;
 mod cube_ui;
+mod cut_ui;
 mod history;
 mod icons;
 pub mod inspector;

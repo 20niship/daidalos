@@ -644,6 +644,29 @@ minimum = 1
 option = true
 
 [[contributes.commands.args]]
+name = "depth"
+type = "number"
+title = "奥行き(見る範囲 m)"
+default = 6
+minimum = 0.1
+option = true
+
+[[contributes.commands.args]]
+name = "flip"
+type = "boolean"
+title = "向きを反転"
+default = false
+option = true
+
+[[contributes.commands.args]]
+name = "onface"
+type = "boolean"
+title = "壁・通り芯の面で切る"
+description = "オンなら、壁や通り芯を 1 回クリックして、その面を切断線にする"
+default = false
+option = true
+
+[[contributes.commands.args]]
 name = "name"
 type = "string"
 title = "名前"

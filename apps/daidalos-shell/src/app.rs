@@ -124,6 +124,7 @@ pub(crate) struct Shell {
     pub lx: crate::landxml_ui::LxUi,
     pub clash: crate::clash_ui::ClashUi,
     pub cube: crate::cube_ui::CubeUi,
+    pub cut: crate::cut_ui::CutUi,
     /// 計測・課題(BCF)
     pub iss: crate::issues_ui::IssuesUi,
     pub py_code: String,
@@ -268,6 +269,7 @@ impl Shell {
             lx: Default::default(),
             clash: Default::default(),
             cube: Default::default(),
+            cut: Default::default(),
             iss: Default::default(),
             py_code: crate::panels::PY_SAMPLES[0].1.into(),
             py: daidalos_py::Console::new(),
