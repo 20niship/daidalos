@@ -146,15 +146,15 @@ fn sub3(a: V3, b: V3) -> V3 {
     [0, 1, 2].map(|k| a[k] - b[k])
 }
 
-struct Seg {
-    id: ElementId,
-    kind: Kind,
-    a: V3,
-    b: V3,
-    w: f64,
-    h: f64,
-    round: bool,
-    sys: String,
+pub(crate) struct Seg {
+    pub id: ElementId,
+    pub kind: Kind,
+    pub a: V3,
+    pub b: V3,
+    pub w: f64,
+    pub h: f64,
+    pub round: bool,
+    pub sys: String,
 }
 
 impl Seg {
@@ -216,12 +216,12 @@ fn segs(doc: &Document, system: Option<&str>) -> Vec<Seg> {
 }
 
 /// 継手の生成計画(要素は作らない): 継手の一覧と、各区間の両端の縮め代
-struct Plan {
-    fittings: Vec<(Fitting, Kind, String, f64)>,
-    trims: BTreeMap<ElementId, [f64; 2]>,
+pub(crate) struct Plan {
+    pub fittings: Vec<(Fitting, Kind, String, f64)>,
+    pub trims: BTreeMap<ElementId, [f64; 2]>,
 }
 
-fn plan(segs: &[Seg]) -> Plan {
+pub(crate) fn plan(segs: &[Seg]) -> Plan {
     let mut nodes: BTreeMap<(i64, i64, i64), Vec<(usize, usize)>> = BTreeMap::new();
     for (i, s) in segs.iter().enumerate() {
         nodes.entry(key(s.a)).or_default().push((i, 0));
@@ -346,64 +346,76 @@ pub fn fittings(cx: &mut Exec<'_>) -> R {
     }
     let (mut elbows, mut reducers, mut tees) = (0, 0, 0);
     for (f, kind, sys, angle) in &p.fittings {
-        let (cat, class, name) = match (kind, f.kind.as_str()) {
-            (Kind::Duct, "elbow") => ("ダクト継手", "IFCDUCTFITTING", "ダクトエルボ"),
-            (Kind::Duct, "reducer") => ("ダクト継手", "IFCDUCTFITTING", "ダクト径違い"),
-            (Kind::Duct, _) => ("ダクト継手", "IFCDUCTFITTING", "ダクト分岐"),
-            (_, "elbow") => ("配管継手", "IFCPIPEFITTING", "配管エルボ"),
-            (_, "reducer") => ("配管継手", "IFCPIPEFITTING", "配管レジューサ"),
-            _ => ("配管継手", "IFCPIPEFITTING", "配管ティー"),
-        };
-        let predefined = match f.kind.as_str() {
-            "elbow" => "BEND",
-            "reducer" => "TRANSITION",
-            _ => "JUNCTION",
-        };
         match f.kind.as_str() {
             "elbow" => elbows += 1,
             "reducer" => reducers += 1,
             _ => tees += 1,
         }
-        let id = cx.create(Some(Kind::Equipment), &format!("{name} {sys}"), cat, None)?;
-        cx.set(id, f.clone())?;
-        cx.set(id, System(sys.clone()))?;
-        cx.set(
-            id,
-            daidalos_io::IfcType {
-                class: class.into(),
-                predefined: predefined.into(),
-            },
-        )?;
-        let mut m = BTreeMap::new();
-        m.insert("FittingClass".to_string(), f.kind.clone());
-        m.insert("System".into(), sys.clone());
-        m.insert(
-            "Size".into(),
-            if f.round {
-                format!("φ{:.0}", f.w * 1e3)
-            } else {
-                format!("{:.0}x{:.0}", f.w * 1e3, f.h * 1e3)
-            },
-        );
-        if f.kind == "elbow" {
-            m.insert("Angle".into(), format!("{angle:.0}"));
-        }
-        if f.kind == "reducer" {
-            m.insert(
-                "SizeTo".into(),
-                if f.round {
-                    format!("φ{:.0}", f.w2 * 1e3)
-                } else {
-                    format!("{:.0}x{:.0}", f.w2 * 1e3, f.h2 * 1e3)
-                },
-            );
-        }
-        cx.set(id, daidalos_io::IfcProps(m))?;
+        create_fitting(cx, f, *kind, sys, *angle)?;
     }
     Ok(json!({
         "message": format!("継手を作成: エルボ {elbows}・径違い {reducers}・分岐 {tees}(区間 {} 本)", all.len()),
         "elbows": elbows, "reducers": reducers, "tees": tees,
     }))
+}
+
+/// 継手 1 個の要素を作る(`mep.fittings` と `mep.move` などの局所の作り直しで共通)
+pub(crate) fn create_fitting(
+    cx: &mut Exec<'_>,
+    f: &Fitting,
+    kind: Kind,
+    sys: &str,
+    angle: f64,
+) -> Result<ElementId, CommandError> {
+    let (cat, class, name) = match (&kind, f.kind.as_str()) {
+        (&Kind::Duct, "elbow") => ("ダクト継手", "IFCDUCTFITTING", "ダクトエルボ"),
+        (&Kind::Duct, "reducer") => ("ダクト継手", "IFCDUCTFITTING", "ダクト径違い"),
+        (&Kind::Duct, _) => ("ダクト継手", "IFCDUCTFITTING", "ダクト分岐"),
+        (_, "elbow") => ("配管継手", "IFCPIPEFITTING", "配管エルボ"),
+        (_, "reducer") => ("配管継手", "IFCPIPEFITTING", "配管レジューサ"),
+        _ => ("配管継手", "IFCPIPEFITTING", "配管ティー"),
+    };
+    let predefined = match f.kind.as_str() {
+        "elbow" => "BEND",
+        "reducer" => "TRANSITION",
+        _ => "JUNCTION",
+    };
+    let id = cx.create(Some(Kind::Equipment), &format!("{name} {sys}"), cat, None)?;
+    cx.set(id, f.clone())?;
+    cx.set(id, System(sys.to_string()))?;
+    cx.set(
+        id,
+        daidalos_io::IfcType {
+            class: class.into(),
+            predefined: predefined.into(),
+        },
+    )?;
+    let mut m = BTreeMap::new();
+    m.insert("FittingClass".to_string(), f.kind.clone());
+    m.insert("System".into(), sys.to_string());
+    m.insert(
+        "Size".into(),
+        if f.round {
+            format!("φ{:.0}", f.w * 1e3)
+        } else {
+            format!("{:.0}x{:.0}", f.w * 1e3, f.h * 1e3)
+        },
+    );
+    if f.kind == "elbow" {
+        m.insert("Angle".into(), format!("{angle:.0}"));
+    }
+    if f.kind == "reducer" {
+        m.insert(
+            "SizeTo".into(),
+            if f.round {
+                format!("φ{:.0}", f.w2 * 1e3)
+            } else {
+                format!("{:.0}x{:.0}", f.w2 * 1e3, f.h2 * 1e3)
+            },
+        );
+    }
+    cx.set(id, daidalos_io::IfcProps(m))?;
+    Ok(id)
 }
 
 /// 継手の個数(種類別)。集計・テスト用
