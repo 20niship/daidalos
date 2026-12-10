@@ -157,6 +157,7 @@ pub(crate) fn assembly(cx: &mut Exec) -> R {
         "fill_slope" => c.fill_slope = v,
         "ditch" => c.ditch = v,
         "c" => c.c = v,
+        "l" => c.l = v,
         _ => return fail(format!("{name} は決められた値の名前ではありません")),
     }
     if c.lane <= 0.0 || c.cut_slope <= 0.0 || c.fill_slope <= 0.0 || c.c <= 0.0 {

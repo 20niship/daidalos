@@ -4,7 +4,6 @@
 use daidalos_view::{Anchor, Drawing, Item};
 use serde_json::{Value, json};
 
-use crate::tin::contours;
 use crate::{Road, road};
 
 /// 図面の墨(配色の「ink」に置き換わる色)
@@ -55,7 +54,7 @@ fn partial_sheet(doc: &daidalos_core::Document) -> Option<Vec<Item>> {
     let u = ((hi[0] - lo[0]).max(hi[1] - lo[1]) / 60.0).max(0.5);
     let mut d = Drawing::default();
     if let Some(g) = &ground {
-        terrain(&mut d, g, u);
+        terrain_styled(&mut d, g, &ground_style(doc), u);
     }
     if let Some((a, b)) = &built {
         poly(&mut d, ALIGN, &b.polyline(2.0), 0.3 * u);
@@ -104,36 +103,86 @@ pub fn sheet(doc: &daidalos_core::Document) -> Option<Vec<Item>> {
     Some(d.items)
 }
 
-/// 地形の段彩(三角形ごと)と等高線(1 m ごと、5 m ごとに太く)
-fn terrain(d: &mut Drawing, g: &crate::tin::Surface, u: f64) {
+/// サーフェスの表示: 面(標高・勾配・斜面方向・三角網)と等高線(主曲線は太く、標高のラベルつき)
+pub fn terrain_styled(d: &mut Drawing, g: &crate::tin::Surface, st: &crate::SurfaceStyle, u: f64) {
+    use daidalos_view::colormap::{ColorScale, Palette};
     let (z0, z1) = g.z_range();
+    let slope_scale = ColorScale::new(Palette::Turbo, 0.0, 30.0, "勾配", "°");
+    let aspect_scale = ColorScale::new(Palette::Jet, 0.0, 360.0, "斜面方向", "°");
     for t in &g.tin.triangles {
         let p = t.map(|i| g.tin.points[i as usize]);
-        let z = (p[0][2] + p[1][2] + p[2][2]) / 3.0;
-        d.fill(
-            None,
-            band((z - z0) / (z1 - z0).max(1e-9)),
-            vec![p.iter().map(|q| [q[0], q[1]]).collect()],
-        );
+        let poly = vec![p.iter().map(|q| [q[0], q[1]]).collect()];
+        let color = match st.mode.as_str() {
+            "none" => None,
+            "triangles" => Some([0.96, 0.97, 0.98, 1.0]),
+            "slope" | "aspect" => {
+                let (gx, gy) = gradient(&p);
+                Some(if st.mode == "slope" {
+                    slope_scale.color(gx.hypot(gy).atan().to_degrees())
+                } else {
+                    aspect_scale.color((-gy).atan2(-gx).to_degrees().rem_euclid(360.0))
+                })
+            }
+            _ => Some(band(((p[0][2] + p[1][2] + p[2][2]) / 3.0 - z0) / (z1 - z0).max(1e-9))),
+        };
+        if let Some(c) = color {
+            d.fill(None, c, poly);
+        }
     }
-    for (z, a, b) in contours(&g.tin, 1.0) {
-        let idx = (z.round() as i64) % 5 == 0;
-        d.line(
-            None,
-            if idx {
-                [0.55, 0.42, 0.3, 1.0]
-            } else {
-                [0.7, 0.6, 0.5, 1.0]
-            },
-            a,
-            b,
-            if idx { 0.14 * u } else { 0.06 * u },
-        );
+    if st.mode == "triangles" {
+        for t in &g.tin.triangles {
+            let p = t.map(|i| g.tin.points[i as usize]);
+            for e in 0..3 {
+                d.line(
+                    None,
+                    [0.45, 0.5, 0.55, 1.0],
+                    [p[e][0], p[e][1]],
+                    [p[(e + 1) % 3][0], p[(e + 1) % 3][1]],
+                    0.03 * u,
+                );
+            }
+        }
+    }
+    if !st.contours {
+        return;
+    }
+    let mut label_n = 0;
+    for l in crate::contour::lines(&g.tin, st) {
+        let (col, w) = if l.major {
+            ([0.55, 0.42, 0.3, 1.0], 0.14 * u)
+        } else {
+            ([0.7, 0.6, 0.5, 1.0], 0.06 * u)
+        };
+        let n = l.pts.len();
+        for i in 0..if l.closed { n } else { n - 1 } {
+            d.line(None, col, l.pts[i], l.pts[(i + 1) % n], w);
+        }
+        if st.labels && l.major && label_n < 400 && crate::contour::length(&l.pts, l.closed) > 12.0 * u {
+            label_n += 1;
+            d.text(
+                [0.4, 0.28, 0.15, 1.0],
+                l.pts[n / 2],
+                0.9 * u,
+                &format!("{:.0}", l.z),
+                Anchor::Center,
+            );
+        }
     }
 }
 
+/// 三角形の面の勾配ベクトル (dz/dx, dz/dy)
+pub fn gradient(p: &[[f64; 3]; 3]) -> (f64, f64) {
+    let (ax, ay, az) = (p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]);
+    let (bx, by, bz) = (p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]);
+    let d = ax * by - ay * bx;
+    if d.abs() < 1e-12 {
+        return (0.0, 0.0);
+    }
+    ((az * by - bz * ay) / d, (ax * bz - bx * az) / d)
+}
+
 fn plan(d: &mut Drawing, r: &Road, u: f64, lo: [f64; 2], hi: [f64; 2]) {
-    terrain(d, &r.ground, u);
+    terrain_styled(d, &r.ground, &r.style, u);
     // 切土・盛土の範囲(法尻の間)
     let strip = |side: usize| -> Vec<[f64; 2]> {
         r.sections
@@ -497,4 +546,10 @@ pub fn panel(doc: &daidalos_core::Document) -> Value {
             {"type": "chart", "kind": "spark", "title": "土量累加曲線 m³", "series": std::iter::once(0.0).chain(v.rows.iter().map(|x| x.mass)).collect::<Vec<_>>()},
         ]},
     ]})
+}
+
+fn ground_style(doc: &daidalos_core::Document) -> crate::SurfaceStyle {
+    crate::ground(doc)
+        .map(|g| crate::style_of(doc, g.0))
+        .unwrap_or_default()
 }

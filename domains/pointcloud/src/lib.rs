@@ -143,6 +143,17 @@ pub fn latest(doc: &Document) -> Option<(ElementId, PointCloud)> {
         .map(|(i, p)| (*i, p.clone()))
 }
 
+/// 点群の要素の名前(ID 順)
+pub fn cloud_names(doc: &Document) -> Vec<String> {
+    let mut v: Vec<_> = doc
+        .query::<(&ElementId, &daidalos_core::components::Name, &PointCloud)>()
+        .iter()
+        .map(|(i, n, _)| (*i, n.0.clone()))
+        .collect();
+    v.sort_by_key(|x| x.0);
+    v.into_iter().map(|x| x.1).collect()
+}
+
 /// 開いた八分木の置き場(同じファイルを毎フレーム開き直さない)
 pub fn open_octree(path: &str) -> Result<std::sync::Arc<octree::Octree>, String> {
     use std::collections::HashMap;

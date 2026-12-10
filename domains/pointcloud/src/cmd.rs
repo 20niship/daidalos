@@ -15,7 +15,8 @@ use crate::fit::{Shape, fit_columns};
 use crate::{Cloud, PcColumn, PcDeviation, PointCloud, filter, io, latest, octree};
 
 /// 実装しているコマンド(シェルの「未実装」表示の判定に使う)
-pub const COMMANDS: [&str; 6] = [
+pub const COMMANDS: [&str; 7] = [
+    "pc.terrain",
     "pc.import",
     "pc.filter",
     "pc.fit",
@@ -121,6 +122,7 @@ impl Heat {
 impl Handler for Pointcloud {
     fn call(&self, command: &str, cx: &mut Exec<'_>) -> R {
         match command {
+            "pc.terrain" => terrain(cx),
             "pc.import" => import(cx),
             "pc.filter" => filter_cmd(cx),
             "pc.fit" => fit(cx),
@@ -458,4 +460,25 @@ fn compare(cx: &mut Exec) -> R {
         "message": format!("設計との差: {n} 本を比較、許容 {tol_mm} mm 超 {} 本{}", over.len(), if list.is_empty() { String::new() } else { format!("({})", list.join("、")) }),
         "exceed": over,
     }))
+}
+
+/// 試験・手順確認用の合成の地形点群(うねる地面 + 建物・樹木)を作って読み込む
+fn terrain(cx: &mut Exec) -> R {
+    let (w, h) = (
+        num(cx, "w").unwrap_or(400.0).clamp(20.0, 2000.0),
+        num(cx, "h").unwrap_or(300.0).clamp(20.0, 2000.0),
+    );
+    let n = num(cx, "points").unwrap_or(200_000.0).clamp(1000.0, 5_000_000.0) as usize;
+    let c = crate::synthetic::terrain_scan(w, h, n, 7);
+    let path = pc_dir().join(format!("terrain-{n}.ply")).to_string_lossy().to_string();
+    io::write_ply(&c, &path).map_err(CommandError::Failed)?;
+    let r = make_ref(&c, &path, 0.02)?;
+    let name = text(cx, "name").unwrap_or_else(|| "地形点群".into());
+    let msg = format!(
+        "{name}: 合成の地形点群 {} 点({w:.0}×{h:.0} m。建物 5・樹木 40 を含む)",
+        c.pts.len()
+    );
+    let id = cx.create(None, &name, "点群", None)?;
+    cx.set(id, r)?;
+    Ok(json!({"message": msg, "id": id.0, "count": c.pts.len()}))
 }
