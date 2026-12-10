@@ -786,6 +786,7 @@ impl Shell {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     self.cut_properties(ui, t);
                     self.diff_properties(ui, t);
+                    self.mepconn_properties(ui, t);
                     match &model {
                         None => {
                             self.view_properties(ui, t);

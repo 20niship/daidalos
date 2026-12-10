@@ -1,0 +1,9 @@
+# 接続を保った移動のデモ(1/4): 給水の配管(主管 A-B、立ち上がり C、分岐 T)を作り、継手を入れて B を選ぶ
+cmd mep.pipe {"start":"0,0,3","end":"3,0,3","system":"給水","diameter":50,"name":"A"}
+cmd mep.pipe {"start":"3,0,3","end":"6,0,3","system":"給水","diameter":50,"name":"B"}
+cmd mep.pipe {"start":"6,0,3","end":"6,4,3","system":"給水","diameter":50,"name":"C"}
+cmd mep.pipe {"start":"3,0,3","end":"3,3,3","system":"給水","diameter":32,"name":"T"}
+cmd mep.terminal {"role":"supply","x":6,"y":4,"z":3,"flow":0,"system":"給水","name":"給水栓"}
+cmd mep.fittings
+cam 3 2 3 -60 28 13
+select B
