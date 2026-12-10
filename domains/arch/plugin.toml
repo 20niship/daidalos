@@ -10,7 +10,7 @@ activation = ["onWorkspace:arch", "onCommand:arch.*"]
 
 [permissions]
 read = ["Kind", "Level", "Transform"]
-write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Dim", "Note", "FieldSchedule", "Sheet", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet"]
+write = ["Wall", "WallType", "TypeRef", "Slab", "Roof", "Opening", "Dim", "Note", "FieldSchedule", "Sheet", "Room", "Finish", "ViewDef", "Stair", "Elevation", "GridLine", "RebarSet", "GridRef", "GridPins", "GridDim", "Line", "Transform"]
 net = false
 fs = []
 
@@ -1739,3 +1739,330 @@ option = true
 [[contributes.menus]]
 command = "arch.sheettable"
 at = "ribbon/arch/図面"
+
+[[contributes.commands]]
+id = "arch.grid.move"
+title = "通り芯を移動"
+yomi = "とおりしんをいどう"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.commands.args]]
+name = "id"
+type = "integer"
+title = "要素 ID"
+description = "省略すると選択中の要素"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると選択中の要素"
+
+[[contributes.commands.args]]
+name = "dx"
+type = "number"
+title = "dx"
+description = "m"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "dy"
+type = "number"
+title = "dy"
+description = "m"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "dz"
+type = "number"
+title = "dz"
+description = "m(通り芯は平面なので無視)"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "end"
+type = "integer"
+title = "端点"
+description = "0 なら始点、1 なら終点だけ動かす(傾きが変わる)"
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+description = "true なら何も変更せず、動く要素を返す"
+default = false
+option = true
+
+[[contributes.commands]]
+id = "arch.grid.rotate"
+title = "通り芯を回転"
+yomi = "とおりしんをかいてん"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.commands.args]]
+name = "id"
+type = "integer"
+title = "要素 ID"
+description = "省略すると選択中の要素"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると選択中の要素"
+
+[[contributes.commands.args]]
+name = "angle"
+type = "number"
+title = "角度"
+description = "度。反時計回り"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "cx"
+type = "number"
+title = "中心 x"
+description = "m。省略すると通り芯の中点"
+
+[[contributes.commands.args]]
+name = "cy"
+type = "number"
+title = "中心 y"
+description = "m"
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+description = "true なら何も変更せず、動く要素を返す"
+default = false
+option = true
+
+[[contributes.commands]]
+id = "arch.grid.bind"
+title = "通り芯に結びつける"
+yomi = "とおりしんにむすびつける"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.commands.args]]
+name = "tol"
+type = "number"
+title = "許容"
+description = "mm。通り芯からこの範囲にある壁・梁の端点、柱・杭・基礎に参照を付ける"
+default = 10.0
+option = true
+
+[[contributes.commands]]
+id = "arch.grid.dim"
+title = "通り芯の寸法"
+yomi = "とおりしんのすんぽう"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.commands.args]]
+name = "a"
+type = "string"
+title = "基準の通り芯"
+description = "名前。省略すると選択した 1 本目"
+
+[[contributes.commands.args]]
+name = "b"
+type = "string"
+title = "動く側の通り芯"
+description = "名前"
+
+[[contributes.commands.args]]
+name = "at"
+type = "number"
+title = "寸法線の位置"
+description = "m。基準の通り芯の始点から"
+default = 0.8
+option = true
+
+[[contributes.commands]]
+id = "arch.grid.dimedit"
+title = "通り芯の間隔を編集"
+yomi = "とおりしんのかんかくをへんしゅう"
+group = "注釈"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.commands.args]]
+name = "value"
+type = "string"
+title = "値 m"
+
+[[contributes.commands.args]]
+name = "fixed"
+type = "string"
+title = "固定する通り芯"
+description = "名前"
+
+[[contributes.commands.args]]
+name = "moving"
+type = "string"
+title = "動かす通り芯"
+description = "名前"
+
+[[contributes.commands.args]]
+name = "fix"
+type = "string"
+title = "固定する側"
+description = "a(基準)か b"
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+description = "true なら何も変更せず、動く要素を返す"
+default = false
+option = true
+
+[[contributes.commands]]
+id = "arch.grid.spacing"
+title = "通り芯の間隔表"
+yomi = "とおりしんのかんかくひょう"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.commands.args]]
+name = "series"
+type = "string"
+title = "シリーズ"
+description = "頭文字。例 X"
+
+[[contributes.commands.args]]
+name = "spacings"
+type = "string"
+title = "間隔"
+description = "m。カンマ区切り。省略すると現在の間隔を返す"
+
+[[contributes.commands.args]]
+name = "unit"
+type = "string"
+title = "単位"
+description = "m か mm"
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+description = "true なら何も変更せず、動く要素を返す"
+default = false
+option = true
+
+[[contributes.commands]]
+id = "arch.room.move"
+title = "室を移動"
+yomi = "しつをいどう"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.commands.args]]
+name = "id"
+type = "integer"
+title = "要素 ID"
+description = "省略すると選択中の要素"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると選択中の要素"
+
+[[contributes.commands.args]]
+name = "dx"
+type = "number"
+title = "dx"
+description = "m"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "dy"
+type = "number"
+title = "dy"
+description = "m"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "dz"
+type = "number"
+title = "dz"
+description = "m(無視)"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+description = "true なら何も変更せず、動く要素を返す"
+default = false
+option = true
+
+[[contributes.commands]]
+id = "arch.room.edge"
+title = "室の辺を動かす"
+yomi = "しつのへんをうごかす"
+group = "修正"
+workspaces = ["arch"]
+dialog = false
+undo = true
+
+[[contributes.commands.args]]
+name = "id"
+type = "integer"
+title = "要素 ID"
+description = "省略すると選択中の要素"
+
+[[contributes.commands.args]]
+name = "name"
+type = "string"
+title = "名前"
+description = "省略すると選択中の要素"
+
+[[contributes.commands.args]]
+name = "edge"
+type = "integer"
+title = "辺"
+description = "境界の頂点番号(その頂点から次の頂点まで)"
+default = 0
+option = true
+
+[[contributes.commands.args]]
+name = "d"
+type = "number"
+title = "距離"
+description = "m。外向きが正"
+default = 0.0
+option = true
+
+[[contributes.commands.args]]
+name = "dry_run"
+type = "boolean"
+title = "試算のみ"
+description = "true なら何も変更せず、動く要素を返す"
+default = false
+option = true

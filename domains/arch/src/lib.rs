@@ -4,6 +4,8 @@
 mod cmd;
 pub mod cutview;
 mod dim;
+pub mod grid;
+mod gridcmd;
 mod model;
 pub mod note;
 mod rebar;
@@ -14,6 +16,7 @@ mod view;
 
 pub use cmd::{Arch, COMMANDS, by_name, grid_lines, levels, offset, parse_points, walls};
 pub use dim::{DimDef, length_locked, solve};
+pub use grid::{GridDim, GridPins};
 pub use model::*;
 pub use room::detect as detect_rooms;
 pub use snap::{Opts as SnapOpts, Snap, SnapKind, candidates as snap_candidates, intersect, snap, snap_with};
