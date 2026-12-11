@@ -1182,7 +1182,24 @@ M6(Python)・M8.1/M8.2(意匠・工場)・M8.3(入出力)は、触るクレー�
 | ワークスペース | ドメインごとの画面構成(リボン・パネル・表示スタイル・既定ビュー) |
 | when | コマンドが使える条件の式 |
 
-## 11. 進捗と現状の課題(2026-12-06 時点)
+### UIUX 第3ラウンド(2026-12。断面・土木・CAD・比較・連動・ギズモ。PR #42〜#50)
+
+- [x] **3D 断面 → 動的な 2D 図面(#42)**: `core.cut` / `arch.sectionview`、`domains/arch/src/cutview.rs`、`apps/daidalos-viewer/src/livecut.rs`・`cut_ui.rs`。UI で切断位置を動かすと図面が動的に更新される
+- [x] **土木(#43)**: 点群 → サーフェス(拘束付きドロネー、`civil.surface.pc`)、等高線(`civil.contour`)、線形+縦断(`civil.profile.pvi`)からのグレーディング(`civil.grading.feature`)、断面アセンブリ、土量(`civil.volume.surface`)、レポート(`civil.report`)。UI だけで完結
+- [x] **DXF/DWG(#44)**: acadrust 0.6.9(serde)で読み書き。`CadDoc`/`CadLayer`/`CadLinetype`/`CadEntity`/`CadPlane` を .dai に保存(元の blocks・スタイルは `CadDoc.base`)。線種(破線の分割)・線の太さ・色・レイヤの保存/編集/表示切替、要素のクリック → 右のプロパティ、3D 上の任意の平面への貼り付け(`io.cad.plane`)
+- [x] **CAD の文字(#45)**: TEXT/MTEXT の色・向き・複数行・書式コード(`cadtext.rs`)、3D の文字(`text3d`)、文字スタイル(`io.cad.text/style`)
+- [x] **モデル比較(#46)**: 上の「モデル比較」節
+- [x] **通り芯の連動(#47)**: `GridPins`/`GridDim`、`arch.grid.move/rotate/bind/dim/dimedit/spacing`、`arch.room.move/edge`。通り芯を動かす・寸法を直すと、乗っている壁・柱・梁が追従。dry_run が `{moved,added,removed}` を返す
+- [x] **配管の連動(#48)**: `domains/mep/src/conn.rs` の接続グラフ。`mep.move/rotate/tap/connect/disconnect/select.connected/connections`。動かすと接続先が伸縮し、継手(エルボ・タップ)が自動で増える
+- [x] **ギズモ(#49・#50)**: 2D・3D 共通(`daidalos-view/src/gizmo.rs` と `daidalos-viewer/src/gizmo.rs`)。選択の強調、移動・回転、ドラッグ中は dry_run のゴースト。`[[contributes.move_handlers]]` / `[[contributes.select_expanders]]` で通り芯・室・配管・機械部品(`mech.move/rotate`)に結ぶ
+- [ ] CAD: 3D のハッチ塗り・ペーパー空間・MLINE・画像・3D ソリッドは保持するが描かない。線種の編集
+- [ ] 断面: 斜めの断面の切り出しは外接箱で近似。X/Z・Y/Z 向きのワンクリックボタン。`io.cad.open` へのドラッグ&ドロップ(パス・.dai・複数ファイル)
+- [ ] 比較: 上の「モデル比較」節の未了
+- [ ] 土木: サブアセンブリのパレット・リッパ(掘削の難易度)・LAS の分類・ジョブ化(`daidalos-job`)・PDF
+- [ ] ギズモ: X/Y まわりの回転(今は Z のみ)、3D のホバー・Tab 候補が粗い、立面での操作。dry_run の件数が移し替えたエルボ分だけ 1〜2 多い。平面の端点スナップで移動量が変わる
+- [ ] 住宅以外(プラント)のギズモ連動の画面確認
+
+## 11. 進捗と現状の課題(2026-12-11 更新)
 
 ### 進捗
 
